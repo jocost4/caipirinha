@@ -68,8 +68,8 @@ func extractMessageText(msg *waE2E.Message) string {
 }
 
 func (h *Handler) handleMessage(evt *events.Message) {
-	// Ignore messages from self or status broadcast
-	if evt.Info.IsFromMe || evt.Info.Chat.String() == "status@broadcast" {
+	// Ignore status broadcast
+	if evt.Info.Chat.String() == "status@broadcast" {
 		return
 	}
 
@@ -81,9 +81,12 @@ func (h *Handler) handleMessage(evt *events.Message) {
 	isGroup := evt.Info.IsGroup
 	sender := evt.Info.Sender
 	chat := evt.Info.Chat
+	if evt.Info.IsFromMe && sender.IsEmpty() && h.client.Store.ID != nil {
+		sender = *h.client.Store.ID
+	}
 
-	// 1. Anti-link Check in Groups
-	if isGroup && urlRegex.MatchString(rawText) {
+	// 1. Anti-link Check in Groups (ignore bot's own messages)
+	if !evt.Info.IsFromMe && isGroup && urlRegex.MatchString(rawText) {
 		if h.storage.IsAntiLink(chat.String()) {
 			go func() {
 				ctx := &commands.Context{
@@ -122,13 +125,15 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		return
 	}
 
-	// Check if sender is owner
-	isOwner := false
-	senderNonAD := sender.ToNonAD().String()
-	for _, owner := range h.cfg.OwnerNumbers {
-		if strings.Contains(senderNonAD, owner) {
-			isOwner = true
-			break
+	// Check if sender is owner (messages from own phone are always owner)
+	isOwner := evt.Info.IsFromMe
+	if !isOwner {
+		senderNonAD := sender.ToNonAD().String()
+		for _, owner := range h.cfg.OwnerNumbers {
+			if owner != "" && strings.Contains(senderNonAD, owner) {
+				isOwner = true
+				break
+			}
 		}
 	}
 
