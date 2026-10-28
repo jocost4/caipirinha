@@ -1,0 +1,69 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"caipirinha/internal/bot"
+	"caipirinha/internal/commands"
+	"caipirinha/internal/config"
+	"caipirinha/internal/storage"
+)
+
+const banner = `
+  ____      _       _       _       _           
+ / ___|__ _(_)_ __ (_)_ __ (_)_ __ | |__   __ _ 
+| |   / _` + "`" + ` | | '_ \| | '_ \| | '_ \| '_ \ / _` + "`" + ` |
+| |__| (_| | | |_) | | | | | | | | | | | | (_| |
+ \____\__,_|_| .__/|_|_| |_|_|_| |_|_| |_|\__,_|
+             |_|                                
+   🍹 Caipirinha Bot Core (Go + Whatsmeow)
+`
+
+func main() {
+	fmt.Print(banner)
+
+	cfg := config.Load()
+	log.Printf("[INFO] Inicializando %s (Prefixo: '%s', DB: '%s')...", cfg.BotName, cfg.Prefix, cfg.DBPath)
+
+	db, err := storage.New(cfg.DBPath)
+	if err != nil {
+		log.Fatalf("[FATAL] Erro ao conectar ao banco SQLite: %v", err)
+	}
+	defer db.Close()
+
+	// Register commands
+	registry := commands.NewRegistry()
+	commands.RegisterUtilCommands(registry)
+	commands.RegisterAdminCommands(registry)
+	commands.RegisterStickerCommands(registry)
+	log.Printf("[INFO] %d comandos registrados com sucesso.", len(registry.All()))
+
+	// Initialize WhatsApp client
+	client, err := bot.InitClient(cfg, db)
+	if err != nil {
+		log.Fatalf("[FATAL] Erro ao instanciar cliente Whatsmeow: %v", err)
+	}
+
+	// Register Event Dispatcher
+	handler := bot.NewHandler(client, registry, db, cfg)
+	handler.Register()
+
+	// Connect and handle QR code
+	err = bot.Start(client)
+	if err != nil {
+		log.Fatalf("[FATAL] Erro ao iniciar cliente: %v", err)
+	}
+
+	// Wait for graceful shutdown
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+	<-sigChan
+
+	log.Println("[INFO] Encerrando Caipirinha Bot graciosamente...")
+	client.Disconnect()
+	log.Println("[INFO] Desconectado. Até logo!")
+}

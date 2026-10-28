@@ -1,0 +1,16 @@
+[Unit]
+Description=Caipirinha WhatsApp Bot Core Daemon
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/caipirinha
+ExecStart=/home/ubuntu/caipirinha/caipirinha
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+EnvironmentFile=-/home/ubuntu/caipirinha/.env
+
+[Install]
+WantedBy=multi-user.target

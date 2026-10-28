@@ -1,0 +1,128 @@
+package commands
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"go.mau.fi/whatsmeow"
+)
+
+func convertToWebP(inputData []byte, isAnimated bool) ([]byte, error) {
+	tmpDir := os.TempDir()
+	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	inPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_in_%s.tmp", randSuffix))
+	outPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_out_%s.webp", randSuffix))
+
+	if err := os.WriteFile(inPath, inputData, 0600); err != nil {
+		return nil, fmt.Errorf("failed to write temp input: %w", err)
+	}
+	defer os.Remove(inPath)
+	defer os.Remove(outPath)
+
+	var cmd *exec.Cmd
+	if isAnimated {
+		// Convert up to 7 seconds of video/gif to animated WebP, 512x512 square padded
+		cmd = exec.Command(
+			"ffmpeg", "-y",
+			"-t", "7",
+			"-i", inPath,
+			"-vf", "scale=512:512:force_original_aspect_ratio=decrease,fps=15,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
+			"-c:v", "libwebp",
+			"-lossless", "0",
+			"-q:v", "40",
+			"-loop", "0",
+			"-an",
+			"-vsync", "0",
+			outPath,
+		)
+	} else {
+		// Convert image to WebP sticker 512x512 square padded
+		cmd = exec.Command(
+			"ffmpeg", "-y",
+			"-i", inPath,
+			"-vf", "scale=512:512:force_original_aspect_ratio=decrease,fps=15,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
+			"-c:v", "libwebp",
+			"-lossless", "0",
+			"-compression_level", "6",
+			"-q:v", "70",
+			"-loop", "0",
+			"-an",
+			"-vsync", "0",
+			outPath,
+		)
+	}
+
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("ffmpeg error: %v (%s)", err, string(out))
+	}
+
+	webpBytes, err := os.ReadFile(outPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read output webp: %w", err)
+	}
+
+	return webpBytes, nil
+}
+
+func RegisterStickerCommands(r *Registry) {
+	r.Register(&Command{
+		Name:        "sticker",
+		Aliases:     []string{"s", "fig"},
+		Description: "Converte imagem ou vídeo (até 7s) em figurinha",
+		Category:    "Mídia",
+		Handler: func(ctx *Context) error {
+			var mediaMsg whatsmeow.DownloadableMessage
+			isAnimated := false
+
+			// 1. Direct attachment
+			if ctx.Event.Message.GetImageMessage() != nil {
+				mediaMsg = ctx.Event.Message.GetImageMessage()
+			} else if ctx.Event.Message.GetVideoMessage() != nil {
+				mediaMsg = ctx.Event.Message.GetVideoMessage()
+				isAnimated = true
+			}
+
+			// 2. Quoted attachment
+			if mediaMsg == nil {
+				quoted := ctx.GetQuotedMessage()
+				if quoted != nil {
+					if quoted.GetImageMessage() != nil {
+						mediaMsg = quoted.GetImageMessage()
+					} else if quoted.GetVideoMessage() != nil {
+						mediaMsg = quoted.GetVideoMessage()
+						isAnimated = true
+					}
+				}
+			}
+
+			if mediaMsg == nil {
+				return ctx.ReplyQuoted("⚠️ Envie uma imagem/vídeo com a legenda `!s` ou responda a uma mídia usando `!s`.")
+			}
+
+			_ = ctx.React("⏳")
+
+			mediaBytes, err := ctx.Client.Download(context.Background(), mediaMsg)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar mídia: %v", err))
+			}
+
+			webpBytes, err := convertToWebP(mediaBytes, isAnimated)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao processar figurinha com ffmpeg: %v", err))
+			}
+
+			err = ctx.SendSticker(webpBytes)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar figurinha: %v", err))
+			}
+
+			_ = ctx.React("✨")
+			return nil
+		},
+	})
+}
