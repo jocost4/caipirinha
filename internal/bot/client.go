@@ -25,7 +25,7 @@ type Bot struct {
 
 func InitClient(cfg *config.Config, db *storage.DB) (*whatsmeow.Client, error) {
 	dbLog := waLog.Stdout("Database", "WARN", true)
-	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)", cfg.DBPath)
+	dsn := fmt.Sprintf("file:%s?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000", cfg.DBPath)
 	container, err := sqlstore.New(context.Background(), "sqlite3", dsn, dbLog)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open session store: %w", err)
