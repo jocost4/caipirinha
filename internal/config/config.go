@@ -10,6 +10,7 @@ type Config struct {
 	Prefix       string
 	DBPath       string
 	OwnerNumbers []string
+	PairPhone    string
 }
 
 func Load() *Config {
@@ -28,6 +29,8 @@ func Load() *Config {
 		dbPath = "caipirinha.db"
 	}
 
+	pairPhone := os.Getenv("BOT_PAIR_PHONE")
+
 	ownerRaw := os.Getenv("BOT_OWNERS")
 	var owners []string
 	if ownerRaw != "" {
@@ -44,5 +47,6 @@ func Load() *Config {
 		Prefix:       prefix,
 		DBPath:       dbPath,
 		OwnerNumbers: owners,
+		PairPhone:    pairPhone,
 	}
 }

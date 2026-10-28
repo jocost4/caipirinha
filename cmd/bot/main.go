@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -24,9 +25,16 @@ const banner = `
 `
 
 func main() {
+	phoneFlag := flag.String("phone", "", "Número de telefone com DDI e DDD para autenticação por código (ex: 5511999999999)")
+	flag.Parse()
+
 	fmt.Print(banner)
 
 	cfg := config.Load()
+	if *phoneFlag != "" {
+		cfg.PairPhone = *phoneFlag
+	}
+
 	log.Printf("[INFO] Inicializando %s (Prefixo: '%s', DB: '%s')...", cfg.BotName, cfg.Prefix, cfg.DBPath)
 
 	db, err := storage.New(cfg.DBPath)
@@ -52,8 +60,8 @@ func main() {
 	handler := bot.NewHandler(client, registry, db, cfg)
 	handler.Register()
 
-	// Connect and handle QR code
-	err = bot.Start(client)
+	// Connect and handle QR code / Pair Code
+	err = bot.Start(client, cfg.PairPhone)
 	if err != nil {
 		log.Fatalf("[FATAL] Erro ao iniciar cliente: %v", err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"caipirinha/internal/config"
 	"caipirinha/internal/storage"
@@ -41,7 +42,7 @@ func InitClient(cfg *config.Config, db *storage.DB) (*whatsmeow.Client, error) {
 	return client, nil
 }
 
-func Start(client *whatsmeow.Client) error {
+func Start(client *whatsmeow.Client, pairPhone string) error {
 	if client.Store.ID == nil {
 		qrChan, err := client.GetQRChannel(context.Background())
 		if err != nil {
@@ -53,13 +54,40 @@ func Start(client *whatsmeow.Client) error {
 			return fmt.Errorf("failed to connect: %w", err)
 		}
 
+		codeRequested := false
+
 		for evt := range qrChan {
 			if evt.Event == "code" {
-				fmt.Println("\n================ ESCANEIE O QR CODE NO WHATSAPP ================")
-				qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
-				fmt.Println("=================================================================")
+				if pairPhone != "" {
+					if !codeRequested {
+						codeRequested = true
+						cleanPhone := strings.Map(func(r rune) rune {
+							if r >= '0' && r <= '9' {
+								return r
+							}
+							return -1
+						}, pairPhone)
+
+						fmt.Printf("\n⏳ Solicitando código de pareamento para o número +%s...\n", cleanPhone)
+						code, err := client.PairPhone(context.Background(), cleanPhone, true, whatsmeow.PairClientChrome, "Chrome (Linux)")
+						if err != nil {
+							fmt.Printf("❌ Erro ao solicitar código de pareamento: %v\n", err)
+							fmt.Println("👉 Fallback: escaneie o QR Code abaixo no WhatsApp:")
+							qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
+						} else {
+							fmt.Println("\n================ CÓDIGO DE PAREAMENTO WHATSAPP ================")
+							fmt.Printf("📲 DIGITE ESTE CÓDIGO NO SEU WHATSAPP: %s\n", code)
+							fmt.Println("👉 No celular: Aparelhos conectados > Conectar um aparelho > Conectar com número de telefone")
+							fmt.Println("===============================================================")
+						}
+					}
+				} else {
+					fmt.Println("\n================ ESCANEIE O QR CODE NO WHATSAPP ================")
+					qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
+					fmt.Println("=================================================================")
+				}
 			} else if evt.Event == "success" {
-				fmt.Println("✅ Sessão pareada e autenticada com sucesso!")
+				fmt.Println("\n✅ Sessão pareada e autenticada com sucesso!")
 			} else {
 				fmt.Printf("Evento de pareamento: %s\n", evt.Event)
 			}
