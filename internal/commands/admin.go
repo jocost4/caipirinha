@@ -21,17 +21,23 @@ func getTargetJIDs(ctx *Context) []types.JID {
 	if extMsg != nil && extMsg.GetContextInfo() != nil {
 		for _, m := range extMsg.GetContextInfo().GetMentionedJID() {
 			jid, err := types.ParseJID(m)
-			if err == nil && !seen[jid.ToNonAD().String()] {
-				targets = append(targets, jid)
-				seen[jid.ToNonAD().String()] = true
+			if err == nil {
+				jid = jid.ToNonAD()
+				if !seen[jid.String()] {
+					targets = append(targets, jid)
+					seen[jid.String()] = true
+				}
 			}
 		}
 		// Check quoted message participant
 		if extMsg.GetContextInfo().GetParticipant() != "" {
 			jid, err := types.ParseJID(extMsg.GetContextInfo().GetParticipant())
-			if err == nil && !seen[jid.ToNonAD().String()] {
-				targets = append(targets, jid)
-				seen[jid.ToNonAD().String()] = true
+			if err == nil {
+				jid = jid.ToNonAD()
+				if !seen[jid.String()] {
+					targets = append(targets, jid)
+					seen[jid.String()] = true
+				}
 			}
 		}
 	}
@@ -41,15 +47,47 @@ func getTargetJIDs(ctx *Context) []types.JID {
 	for _, arg := range ctx.Args {
 		match := re.FindString(arg)
 		if match != "" {
-			jid := types.NewJID(match, types.DefaultUserServer)
-			if !seen[jid.ToNonAD().String()] {
+			jid := types.NewJID(match, types.DefaultUserServer).ToNonAD()
+			if !seen[jid.String()] {
 				targets = append(targets, jid)
-				seen[jid.ToNonAD().String()] = true
+				seen[jid.String()] = true
 			}
 		}
 	}
 
-	return targets
+	return resolveGroupParticipantJIDs(ctx, targets)
+}
+
+func resolveGroupParticipantJIDs(ctx *Context, targets []types.JID) []types.JID {
+	if !ctx.IsGroup || len(targets) == 0 {
+		return targets
+	}
+	info, err := ctx.GetGroupInfo()
+	if err != nil {
+		return targets
+	}
+
+	resolved := make([]types.JID, 0, len(targets))
+	for _, target := range targets {
+		matched := false
+		targetNonAD := target.ToNonAD()
+		for _, p := range info.Participants {
+			pJID := p.JID.ToNonAD()
+			pLID := p.LID.ToNonAD()
+			pPhone := p.PhoneNumber.ToNonAD()
+
+			if pJID == targetNonAD || (pLID.User != "" && pLID == targetNonAD) || (pPhone.User != "" && pPhone == targetNonAD) ||
+				pJID.User == targetNonAD.User || (pLID.User != "" && pLID.User == targetNonAD.User) || (pPhone.User != "" && pPhone.User == targetNonAD.User) {
+				resolved = append(resolved, p.JID)
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			resolved = append(resolved, targetNonAD)
+		}
+	}
+	return resolved
 }
 
 func RegisterAdminCommands(r *Registry) {

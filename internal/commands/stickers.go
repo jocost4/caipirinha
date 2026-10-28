@@ -69,6 +69,27 @@ func convertToWebP(inputData []byte, isAnimated bool) ([]byte, error) {
 	return webpBytes, nil
 }
 
+func convertWebPToPNG(inputData []byte) ([]byte, error) {
+	tmpDir := os.TempDir()
+	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	inPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_in_%s.webp", randSuffix))
+	outPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_out_%s.png", randSuffix))
+
+	if err := os.WriteFile(inPath, inputData, 0600); err != nil {
+		return nil, fmt.Errorf("failed to write temp input: %w", err)
+	}
+	defer os.Remove(inPath)
+	defer os.Remove(outPath)
+
+	cmd := exec.Command("ffmpeg", "-y", "-i", inPath, "-vframes", "1", outPath)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("ffmpeg error: %v (%s)", err, string(out))
+	}
+
+	return os.ReadFile(outPath)
+}
+
 func RegisterStickerCommands(r *Registry) {
 	r.Register(&Command{
 		Name:        "sticker",
@@ -119,6 +140,39 @@ func RegisterStickerCommands(r *Registry) {
 			err = ctx.SendSticker(webpBytes)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar figurinha: %v", err))
+			}
+
+			_ = ctx.React("✨")
+			return nil
+		},
+	})
+
+	r.Register(&Command{
+		Name:        "toimg",
+		Aliases:     []string{"toimage", "foto"},
+		Description: "Converte uma figurinha em imagem",
+		Category:    "Mídia",
+		Handler: func(ctx *Context) error {
+			quoted := ctx.GetQuotedMessage()
+			if quoted == nil || quoted.GetStickerMessage() == nil {
+				return ctx.ReplyQuoted("⚠️ Responda a uma figurinha usando `!toimg` para convertê-la em imagem.")
+			}
+
+			_ = ctx.React("⏳")
+
+			mediaBytes, err := ctx.Client.Download(context.Background(), quoted.GetStickerMessage())
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar figurinha: %v", err))
+			}
+
+			pngBytes, err := convertWebPToPNG(mediaBytes)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao converter figurinha com ffmpeg: %v", err))
+			}
+
+			err = ctx.SendImage(pngBytes, "image/png", "🖼️ Imagem extraída da figurinha")
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar imagem: %v", err))
 			}
 
 			_ = ctx.React("✨")

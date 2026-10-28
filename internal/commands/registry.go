@@ -188,7 +188,10 @@ func (c *Context) IsSenderAdmin() (bool, error) {
 
 	senderNonAD := c.Sender.ToNonAD().String()
 	for _, p := range info.Participants {
-		if p.JID.ToNonAD().String() == senderNonAD || (p.PhoneNumber.String() != "" && p.PhoneNumber.ToNonAD().String() == senderNonAD) {
+		pJID := p.JID.ToNonAD().String()
+		pPhone := p.PhoneNumber.ToNonAD().String()
+		pLID := p.LID.ToNonAD().String()
+		if pJID == senderNonAD || (pPhone != "" && pPhone == senderNonAD) || (pLID != "" && pLID == senderNonAD) {
 			return p.IsAdmin || p.IsSuperAdmin, nil
 		}
 	}
@@ -206,8 +209,16 @@ func (c *Context) IsBotAdmin() (bool, error) {
 	}
 
 	botJID := c.Client.Store.ID.ToNonAD().String()
+	botLID := ""
+	if c.Client.Store.LID.User != "" {
+		botLID = c.Client.Store.LID.ToNonAD().String()
+	}
+
 	for _, p := range info.Participants {
-		if p.JID.ToNonAD().String() == botJID || (p.PhoneNumber.String() != "" && p.PhoneNumber.ToNonAD().String() == botJID) {
+		pJID := p.JID.ToNonAD().String()
+		pPhone := p.PhoneNumber.ToNonAD().String()
+		pLID := p.LID.ToNonAD().String()
+		if pJID == botJID || (pPhone != "" && pPhone == botJID) || (botLID != "" && (pJID == botLID || pLID == botLID)) {
 			return p.IsAdmin || p.IsSuperAdmin, nil
 		}
 	}
