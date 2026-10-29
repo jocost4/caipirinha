@@ -46,11 +46,30 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 	cmd := exec.Command("yt-dlp", args...)
 
 	out, err := cmd.CombinedOutput()
+	outStr := string(out)
+	lowerOut := strings.ToLower(outStr)
+
+	if strings.Contains(lowerOut, "no video could be found") ||
+		strings.Contains(lowerOut, "there's no video") ||
+		strings.Contains(lowerOut, "no media found") ||
+		strings.Contains(lowerOut, "downloading 0 items") {
+		return nil, "", fmt.Errorf("⚠️ Nenhum áudio ou vídeo foi encontrado para este link/termo.")
+	}
+
 	if err != nil {
-		return nil, "", fmt.Errorf("yt-dlp error: %v (%s)", err, string(out))
+		return nil, "", fmt.Errorf("%v (%s)", err, outStr)
 	}
 
 	actualPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_audio_%s.mp3", randSuffix))
+	if _, statErr := os.Stat(actualPath); os.IsNotExist(statErr) {
+		matches, _ := filepath.Glob(filepath.Join(tmpDir, fmt.Sprintf("caipi_audio_%s.*", randSuffix)))
+		if len(matches) > 0 {
+			actualPath = matches[0]
+		} else {
+			return nil, "", fmt.Errorf("⚠️ Nenhum áudio foi gerado para este link.")
+		}
+	}
+
 	data, err := os.ReadFile(actualPath)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to read downloaded audio: %w", err)
@@ -72,6 +91,7 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 
 	args := []string{
 		"-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+		"--merge-output-format", "mp4",
 		"--max-filesize", "35M",
 		"--no-playlist",
 	}
@@ -83,11 +103,31 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	cmd := exec.Command("yt-dlp", args...)
 
 	out, err := cmd.CombinedOutput()
+	outStr := string(out)
+	lowerOut := strings.ToLower(outStr)
+
+	if strings.Contains(lowerOut, "no video could be found") ||
+		strings.Contains(lowerOut, "there's no video in this") ||
+		strings.Contains(lowerOut, "no video found") ||
+		strings.Contains(lowerOut, "no media found") ||
+		strings.Contains(lowerOut, "downloading 0 items") {
+		return nil, "", fmt.Errorf("⚠️ Nenhum vídeo foi encontrado neste link. Verifique se a publicação realmente possui um vídeo.")
+	}
+
 	if err != nil {
-		return nil, "", fmt.Errorf("yt-dlp error: %v (%s)", err, string(out))
+		return nil, "", fmt.Errorf("%v (%s)", err, outStr)
 	}
 
 	actualPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_video_%s.mp4", randSuffix))
+	if _, statErr := os.Stat(actualPath); os.IsNotExist(statErr) {
+		matches, _ := filepath.Glob(filepath.Join(tmpDir, fmt.Sprintf("caipi_video_%s.*", randSuffix)))
+		if len(matches) > 0 {
+			actualPath = matches[0]
+		} else {
+			return nil, "", fmt.Errorf("⚠️ Nenhum vídeo foi encontrado neste link. Verifique se a publicação realmente possui um vídeo.")
+		}
+	}
+
 	data, err := os.ReadFile(actualPath)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to read downloaded video: %w", err)
@@ -119,6 +159,11 @@ func RegisterMediaDLCommands(r *Registry) {
 
 			audioBytes, mime, err := downloadAudioYTDLP(query)
 			if err != nil {
+				if strings.HasPrefix(err.Error(), "⚠️") {
+					_ = ctx.React("⚠️")
+					return ctx.ReplyQuoted(err.Error())
+				}
+				_ = ctx.React("❌")
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar áudio: %v", err))
 			}
 
@@ -153,6 +198,11 @@ func RegisterMediaDLCommands(r *Registry) {
 
 			videoBytes, mime, err := downloadVideoYTDLP(query)
 			if err != nil {
+				if strings.HasPrefix(err.Error(), "⚠️") {
+					_ = ctx.React("⚠️")
+					return ctx.ReplyQuoted(err.Error())
+				}
+				_ = ctx.React("❌")
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar vídeo: %v", err))
 			}
 
