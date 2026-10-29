@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
 
@@ -42,6 +44,95 @@ func (h *Handler) handleEvent(evt interface{}) {
 	switch v := evt.(type) {
 	case *events.Message:
 		h.handleMessage(v)
+	case *events.GroupInfo:
+		h.handleGroupInfo(v)
+	}
+}
+
+func (h *Handler) handleGroupInfo(evt *events.GroupInfo) {
+	if evt == nil {
+		return
+	}
+	groupJID := evt.JID
+
+	// 1. Group Join: AntiFake & Welcome
+	if len(evt.Join) > 0 {
+		isAntiFake := h.storage.IsAntiFake(groupJID.String())
+		welcomeEnabled, welcomeMsg, _ := h.storage.GetWelcome(groupJID.String())
+		if welcomeMsg == "" {
+			welcomeMsg = "👋 Bem-vindo(a) ao grupo {group}, @{user}!"
+		}
+
+		for _, user := range evt.Join {
+			userNonAD := user.ToNonAD()
+
+			// AntiFake check on Join
+			if isAntiFake && !strings.HasPrefix(userNonAD.User, "55") {
+				_, err := h.client.UpdateGroupParticipants(context.Background(), groupJID, []types.JID{userNonAD}, whatsmeow.ParticipantChangeRemove)
+				if err == nil {
+					kickMsg := fmt.Sprintf("🚫 *Anti-Fake:* @%s foi removido automaticamente por utilizar número estrangeiro/virtual.", userNonAD.User)
+					_, _ = h.client.SendMessage(context.Background(), groupJID, &waE2E.Message{
+						ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+							Text: &kickMsg,
+							ContextInfo: &waE2E.ContextInfo{
+								MentionedJID: []string{userNonAD.String()},
+							},
+						},
+					})
+					continue
+				}
+			}
+
+			// Welcome message
+			if welcomeEnabled {
+				groupName := "grupo"
+				info, err := h.client.GetGroupInfo(context.Background(), groupJID)
+				if err == nil && info != nil && info.GroupName.Name != "" {
+					groupName = info.GroupName.Name
+				}
+
+				text := strings.ReplaceAll(welcomeMsg, "{group}", groupName)
+				text = strings.ReplaceAll(text, "{user}", userNonAD.User)
+				_, _ = h.client.SendMessage(context.Background(), groupJID, &waE2E.Message{
+					ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+						Text: &text,
+						ContextInfo: &waE2E.ContextInfo{
+							MentionedJID: []string{userNonAD.String()},
+						},
+					},
+				})
+			}
+		}
+	}
+
+	// 2. Group Leave: Goodbye
+	if len(evt.Leave) > 0 {
+		goodbyeEnabled, goodbyeMsg, _ := h.storage.GetGoodbye(groupJID.String())
+		if goodbyeEnabled {
+			if goodbyeMsg == "" {
+				goodbyeMsg = "👋 Adeus @{user}, sentiremos sua falta!"
+			}
+
+			groupName := "grupo"
+			info, err := h.client.GetGroupInfo(context.Background(), groupJID)
+			if err == nil && info != nil && info.GroupName.Name != "" {
+				groupName = info.GroupName.Name
+			}
+
+			for _, user := range evt.Leave {
+				userNonAD := user.ToNonAD()
+				text := strings.ReplaceAll(goodbyeMsg, "{group}", groupName)
+				text = strings.ReplaceAll(text, "{user}", userNonAD.User)
+				_, _ = h.client.SendMessage(context.Background(), groupJID, &waE2E.Message{
+					ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+						Text: &text,
+						ContextInfo: &waE2E.ContextInfo{
+							MentionedJID: []string{userNonAD.String()},
+						},
+					},
+				})
+			}
+		}
 	}
 }
 
@@ -73,11 +164,6 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		return
 	}
 
-	rawText := extractMessageText(evt.Message)
-	if rawText == "" {
-		return
-	}
-
 	isGroup := evt.Info.IsGroup
 	sender := evt.Info.Sender
 	chat := evt.Info.Chat
@@ -85,8 +171,33 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		sender = *h.client.Store.ID
 	}
 
-	// 1. Anti-link Check in Groups (ignore bot's own messages)
-	if !evt.Info.IsFromMe && isGroup && urlRegex.MatchString(rawText) {
+	// 1. AntiFake check on message sender in groups
+	if !evt.Info.IsFromMe && isGroup && h.storage.IsAntiFake(chat.String()) {
+		if !strings.HasPrefix(sender.User, "55") {
+			go func() {
+				ctx := &commands.Context{
+					Client:  h.client,
+					Event:   evt,
+					Sender:  sender,
+					Chat:    chat,
+					IsGroup: true,
+				}
+				isAdmin, _ := ctx.IsSenderAdmin()
+				if !isAdmin {
+					_, err := h.client.UpdateGroupParticipants(context.Background(), chat, []types.JID{sender.ToNonAD()}, whatsmeow.ParticipantChangeRemove)
+					if err == nil {
+						_ = ctx.Reply(fmt.Sprintf("🚫 *Anti-Fake:* @%s foi removido por não possuir número brasileiro (+55).", sender.User))
+					}
+				}
+			}()
+			return
+		}
+	}
+
+	rawText := extractMessageText(evt.Message)
+
+	// 2. Anti-link Check in Groups (ignore bot's own messages)
+	if !evt.Info.IsFromMe && isGroup && rawText != "" && urlRegex.MatchString(rawText) {
 		if h.storage.IsAntiLink(chat.String()) {
 			go func() {
 				ctx := &commands.Context{
@@ -104,7 +215,34 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		}
 	}
 
-	// 2. Command Dispatcher
+	// 3. Auto-Sticker in Groups (when an image is received without a command prefix)
+	if !evt.Info.IsFromMe && isGroup && h.storage.IsAutoSticker(chat.String()) {
+		trimmed := strings.TrimSpace(rawText)
+		if !strings.HasPrefix(trimmed, h.cfg.Prefix) && evt.Message != nil && evt.Message.GetImageMessage() != nil {
+			go func() {
+				ctx := &commands.Context{
+					Client:  h.client,
+					Event:   evt,
+					Sender:  sender,
+					Chat:    chat,
+					IsGroup: true,
+				}
+				mediaBytes, err := h.client.Download(context.Background(), evt.Message.GetImageMessage())
+				if err == nil {
+					webpBytes, err := commands.ConvertToWebP(mediaBytes, false)
+					if err == nil {
+						_ = ctx.SendSticker(webpBytes)
+					}
+				}
+			}()
+		}
+	}
+
+	if rawText == "" {
+		return
+	}
+
+	// 4. Command Dispatcher
 	trimmed := strings.TrimSpace(rawText)
 	if !strings.HasPrefix(trimmed, h.cfg.Prefix) {
 		return

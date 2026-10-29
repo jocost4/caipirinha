@@ -11,7 +11,7 @@ import (
 	"go.mau.fi/whatsmeow"
 )
 
-func convertToWebP(inputData []byte, isAnimated bool) ([]byte, error) {
+func ConvertToWebP(inputData []byte, isAnimated bool) ([]byte, error) {
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	inPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_in_%s.tmp", randSuffix))
@@ -153,7 +153,7 @@ func RegisterStickerCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar mídia: %v", err))
 			}
 
-			webpBytes, err := convertToWebP(mediaBytes, isAnimated)
+			webpBytes, err := ConvertToWebP(mediaBytes, isAnimated)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao processar figurinha com ffmpeg: %v", err))
 			}
