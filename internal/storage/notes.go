@@ -61,9 +61,13 @@ func (d *DB) ListNotes(groupJID string) ([]string, error) {
 	var keys []string
 	for rows.Next() {
 		var k string
-		if err := rows.Scan(&k); err == nil {
-			keys = append(keys, k)
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
 		}
+		keys = append(keys, k)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return keys, nil
 }

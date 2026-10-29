@@ -44,10 +44,8 @@ func RegisterSocialCommands(r *Registry) {
 			for _, c := range combined {
 				hash = int(c) + ((hash << 5) - hash)
 			}
-			if hash < 0 {
-				hash = -hash
-			}
-			percent := hash % 101
+			uHash := uint(hash)
+			percent := int(uHash % 101)
 
 			// Build progress bar (10 blocks)
 			filled := percent / 10

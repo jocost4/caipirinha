@@ -10,20 +10,22 @@ import (
 
 // Anagram Game Session
 type AnagramSession struct {
-	Original string
+	sync.Mutex
+	Original  string
 	Scrambled string
-	Clue string
+	Clue      string
 	StartedAt time.Time
 }
 
 // Hangman Game Session
 type HangmanSession struct {
-	Word string
-	Clue string
+	sync.Mutex
+	Word           string
+	Clue           string
 	GuessedLetters map[rune]bool
-	WrongGuesses int
-	MaxWrong int
-	StartedAt time.Time
+	WrongGuesses   int
+	MaxWrong       int
+	StartedAt      time.Time
 }
 
 var (
@@ -154,6 +156,11 @@ func RegisterRPGGameCommands(r *Registry) {
 
 			anagramMutex.Lock()
 			sess, exists := activeAnagrams[groupJID]
+			if exists && time.Since(sess.StartedAt) > 10*time.Minute {
+				delete(activeAnagrams, groupJID)
+				exists = false
+				sess = nil
+			}
 			anagramMutex.Unlock()
 
 			// Case 1: Answering an ongoing anagram
@@ -165,6 +172,12 @@ func RegisterRPGGameCommands(r *Registry) {
 				guess := strings.ToUpper(strings.TrimSpace(ctx.Args[0]))
 				if guess == sess.Original {
 					anagramMutex.Lock()
+					// Double check under lock to avoid TOCTOU double payout
+					curr, stillActive := activeAnagrams[groupJID]
+					if !stillActive || curr != sess {
+						anagramMutex.Unlock()
+						return ctx.ReplyQuoted("⚡ Outro membro acabou de responder esse anagrama!")
+					}
 					delete(activeAnagrams, groupJID)
 					anagramMutex.Unlock()
 
@@ -231,6 +244,11 @@ func RegisterRPGGameCommands(r *Registry) {
 
 			hangmanMutex.Lock()
 			sess, exists := activeHangmans[groupJID]
+			if exists && time.Since(sess.StartedAt) > 15*time.Minute {
+				delete(activeHangmans, groupJID)
+				exists = false
+				sess = nil
+			}
 			hangmanMutex.Unlock()
 
 			// If no session exists or user typed !forca novo / !forca reset
@@ -259,6 +277,9 @@ func RegisterRPGGameCommands(r *Registry) {
 				return ctx.ReplyQuoted(msg)
 			}
 
+			sess.Lock()
+			defer sess.Unlock()
+
 			// If no letter provided, display current state
 			if len(ctx.Args) == 0 {
 				display := renderWord(sess.Word, sess.GuessedLetters)
@@ -279,6 +300,11 @@ func RegisterRPGGameCommands(r *Registry) {
 			if len(inputRunes) > 1 {
 				if input == sess.Word {
 					hangmanMutex.Lock()
+					curr, stillActive := activeHangmans[groupJID]
+					if !stillActive || curr != sess {
+						hangmanMutex.Unlock()
+						return ctx.ReplyQuoted("⚡ Outro membro acabou de finalizar o jogo da forca!")
+					}
 					delete(activeHangmans, groupJID)
 					hangmanMutex.Unlock()
 
@@ -316,6 +342,11 @@ func RegisterRPGGameCommands(r *Registry) {
 
 			if hasWon {
 				hangmanMutex.Lock()
+				curr, stillActive := activeHangmans[groupJID]
+				if !stillActive || curr != sess {
+					hangmanMutex.Unlock()
+					return ctx.ReplyQuoted("⚡ Outro membro acabou de finalizar o jogo da forca!")
+				}
 				delete(activeHangmans, groupJID)
 				hangmanMutex.Unlock()
 
@@ -332,6 +363,11 @@ func RegisterRPGGameCommands(r *Registry) {
 			// Check game over
 			if sess.WrongGuesses >= sess.MaxWrong {
 				hangmanMutex.Lock()
+				curr, stillActive := activeHangmans[groupJID]
+				if !stillActive || curr != sess {
+					hangmanMutex.Unlock()
+					return nil
+				}
 				delete(activeHangmans, groupJID)
 				hangmanMutex.Unlock()
 
