@@ -41,6 +41,7 @@ func setupTestEnv(t *testing.T) (*commands.Registry, *storage.DB, *config.Config
 	commands.RegisterExtraUtilCommands(reg)
 	commands.RegisterChatCommands(reg)
 	commands.RegisterMemeCommands(reg)
+	commands.RegisterTicTacToeCommands(reg)
 
 	return reg, db, cfg
 }
@@ -447,6 +448,55 @@ func TestMemeCommands(t *testing.T) {
 	_ = invert.Handler(ctx)
 	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Envie uma imagem") {
 		t.Errorf("expected warning reply when invert has no media, got %v", ctx.MockReplies)
+	}
+}
+
+func TestTicTacToeCommand(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	ttt := reg.Get("tictactoe")
+	if ttt == nil {
+		t.Fatal("tictactoe command not registered")
+	}
+
+	chatJID := types.NewJID("123-game", types.GroupServer)
+	userJID := types.NewJID("556599990001", types.DefaultUserServer)
+
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Chat:     chatJID,
+		Sender:   userJID,
+	}
+
+	// 1. Instructions when no args
+	_ = ttt.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Como jogar") {
+		t.Errorf("expected instructions, got %v", ctx.MockReplies)
+	}
+	ctx.MockReplies = nil
+
+	// 2. Start game vs bot
+	ctx.Args = []string{"bot"}
+	_ = ttt.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "iniciado contra") {
+		t.Errorf("expected game start reply, got %v", ctx.MockReplies)
+	}
+	ctx.MockReplies = nil
+
+	// 3. Make move 5 (center)
+	ctx.Args = []string{"5"}
+	_ = ttt.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "❌") {
+		t.Errorf("expected board with X, got %v", ctx.MockReplies)
+	}
+	ctx.MockReplies = nil
+
+	// 4. Cancel/Reset game
+	ctx.Args = []string{"reset"}
+	_ = ttt.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "encerrada") {
+		t.Errorf("expected game cancel reply, got %v", ctx.MockReplies)
 	}
 }
 
