@@ -294,11 +294,17 @@ func (h *Handler) handleMessage(evt *events.Message) {
 	// Check if sender is owner (messages from own phone are always owner)
 	isOwner := evt.Info.IsFromMe
 	if !isOwner {
-		senderNonAD := sender.ToNonAD().String()
-		for _, owner := range h.cfg.OwnerNumbers {
-			if owner != "" && strings.Contains(senderNonAD, owner) {
-				isOwner = true
-				break
+		u := sender.ToNonAD().User
+		s := sender.ToNonAD().String()
+		if h.cfg.OwnerSet[u] || h.cfg.OwnerSet[s] {
+			isOwner = true
+		} else {
+			// Fallback for partial prefix matches
+			for _, owner := range h.cfg.OwnerNumbers {
+				if owner != "" && (strings.Contains(s, owner) || strings.Contains(u, owner)) {
+					isOwner = true
+					break
+				}
 			}
 		}
 	}

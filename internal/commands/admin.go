@@ -12,6 +12,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+var reDigitsTarget = regexp.MustCompile(`\d{7,15}`)
+
 func getTargetJIDs(ctx *Context) []types.JID {
 	var targets []types.JID
 	seen := make(map[string]bool)
@@ -45,9 +47,8 @@ func getTargetJIDs(ctx *Context) []types.JID {
 	}
 
 	// Check raw arguments for digits/numbers
-	re := regexp.MustCompile(`\d{7,15}`)
 	for _, arg := range ctx.Args {
-		match := re.FindString(arg)
+		match := reDigitsTarget.FindString(arg)
 		if match != "" {
 			jid := types.NewJID(match, types.DefaultUserServer).ToNonAD()
 			if !seen[jid.String()] {
@@ -69,24 +70,34 @@ func resolveGroupParticipantJIDs(ctx *Context, targets []types.JID) []types.JID 
 		return targets
 	}
 
-	resolved := make([]types.JID, 0, len(targets))
-	for _, target := range targets {
-		matched := false
-		targetNonAD := target.ToNonAD()
-		for _, p := range info.Participants {
-			pJID := p.JID.ToNonAD()
-			pLID := p.LID.ToNonAD()
-			pPhone := p.PhoneNumber.ToNonAD()
+	// Build O(1) hash table index for participant resolution
+	lookup := make(map[string]types.JID, len(info.Participants)*3)
+	for _, p := range info.Participants {
+		pJID := p.JID.ToNonAD()
+		lookup[pJID.String()] = p.JID
+		lookup[pJID.User] = p.JID
 
-			if pJID == targetNonAD || (pLID.User != "" && pLID == targetNonAD) || (pPhone.User != "" && pPhone == targetNonAD) ||
-				pJID.User == targetNonAD.User || (pLID.User != "" && pLID.User == targetNonAD.User) || (pPhone.User != "" && pPhone.User == targetNonAD.User) {
-				resolved = append(resolved, p.JID)
-				matched = true
-				break
-			}
+		if p.LID.User != "" {
+			pLID := p.LID.ToNonAD()
+			lookup[pLID.String()] = p.JID
+			lookup[pLID.User] = p.JID
 		}
-		if !matched {
-			resolved = append(resolved, targetNonAD)
+		if p.PhoneNumber.User != "" {
+			pPhone := p.PhoneNumber.ToNonAD()
+			lookup[pPhone.String()] = p.JID
+			lookup[pPhone.User] = p.JID
+		}
+	}
+
+	resolved := make([]types.JID, len(targets))
+	for i, target := range targets {
+		t := target.ToNonAD()
+		if jid, ok := lookup[t.String()]; ok {
+			resolved[i] = jid
+		} else if jid, ok := lookup[t.User]; ok {
+			resolved[i] = jid
+		} else {
+			resolved[i] = t
 		}
 	}
 	return resolved

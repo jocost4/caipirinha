@@ -10,6 +10,7 @@ type Config struct {
 	Prefix       string
 	DBPath       string
 	OwnerNumbers []string
+	OwnerSet     map[string]bool
 	PairPhone    string
 }
 
@@ -33,11 +34,13 @@ func Load() *Config {
 
 	ownerRaw := os.Getenv("BOT_OWNERS")
 	var owners []string
+	ownerSet := make(map[string]bool)
 	if ownerRaw != "" {
 		for _, o := range strings.Split(ownerRaw, ",") {
 			o = strings.TrimSpace(o)
 			if o != "" {
 				owners = append(owners, o)
+				ownerSet[o] = true
 			}
 		}
 	}
@@ -47,6 +50,7 @@ func Load() *Config {
 		Prefix:       prefix,
 		DBPath:       dbPath,
 		OwnerNumbers: owners,
+		OwnerSet:     ownerSet,
 		PairPhone:    pairPhone,
 	}
 }

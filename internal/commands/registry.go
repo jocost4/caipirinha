@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"caipirinha/internal/config"
@@ -55,6 +56,10 @@ type Context struct {
 	MockImages   [][]byte
 }
 
+var (
+	reMention = regexp.MustCompile(`@(\d{7,16})`)
+)
+
 // Reply sends a plain text message to the chat
 func (c *Context) Reply(text string) error {
 	if c.Client == nil {
@@ -64,7 +69,6 @@ func (c *Context) Reply(text string) error {
 
 	// Extract mentioned JIDs from @digits pattern in text (e.g. @5511999998888)
 	var mentionedJIDs []string
-	reMention := regexp.MustCompile(`@(\d{7,16})`)
 	matches := reMention.FindAllStringSubmatch(text, -1)
 	seenMentions := make(map[string]bool)
 	for _, m := range matches {
@@ -114,7 +118,6 @@ func (c *Context) ReplyQuoted(text string) error {
 
 	// Extract mentioned JIDs from @digits pattern in text (e.g. @5511999998888)
 	var mentionedJIDs []string
-	reMention := regexp.MustCompile(`@(\d{7,16})`)
 	matches := reMention.FindAllStringSubmatch(text, -1)
 	seenMentions := make(map[string]bool)
 	for _, m := range matches {
@@ -314,26 +317,71 @@ func (c *Context) GetGroupInfo() (*types.GroupInfo, error) {
 	return c.Client.GetGroupInfo(context.Background(), c.Chat)
 }
 
+type cachedAdmins struct {
+	adminSet  map[string]bool
+	expiresAt time.Time
+}
+
+var (
+	adminCacheMutex sync.RWMutex
+	groupAdminCache = make(map[string]cachedAdmins)
+)
+
+func (c *Context) getCachedAdminSet() (map[string]bool, error) {
+	groupKey := c.Chat.String()
+	adminCacheMutex.RLock()
+	cached, exists := groupAdminCache[groupKey]
+	if exists && time.Now().Before(cached.expiresAt) {
+		adminCacheMutex.RUnlock()
+		return cached.adminSet, nil
+	}
+	adminCacheMutex.RUnlock()
+
+	info, err := c.GetGroupInfo()
+	if err != nil {
+		return nil, err
+	}
+
+	set := make(map[string]bool, len(info.Participants)*3)
+	for _, p := range info.Participants {
+		if p.IsAdmin || p.IsSuperAdmin {
+			pJID := p.JID.ToNonAD()
+			set[pJID.String()] = true
+			set[pJID.User] = true
+			if p.LID.User != "" {
+				pLID := p.LID.ToNonAD()
+				set[pLID.String()] = true
+				set[pLID.User] = true
+			}
+			if p.PhoneNumber.User != "" {
+				pPhone := p.PhoneNumber.ToNonAD()
+				set[pPhone.String()] = true
+				set[pPhone.User] = true
+			}
+		}
+	}
+
+	adminCacheMutex.Lock()
+	groupAdminCache[groupKey] = cachedAdmins{
+		adminSet:  set,
+		expiresAt: time.Now().Add(45 * time.Second),
+	}
+	adminCacheMutex.Unlock()
+
+	return set, nil
+}
+
 // IsSenderAdmin verifies if the sender is an admin of the group
 func (c *Context) IsSenderAdmin() (bool, error) {
 	if !c.IsGroup {
 		return false, nil
 	}
-	info, err := c.GetGroupInfo()
+	adminSet, err := c.getCachedAdminSet()
 	if err != nil {
 		return false, err
 	}
-
-	senderNonAD := c.Sender.ToNonAD().String()
-	for _, p := range info.Participants {
-		pJID := p.JID.ToNonAD().String()
-		pPhone := p.PhoneNumber.ToNonAD().String()
-		pLID := p.LID.ToNonAD().String()
-		if pJID == senderNonAD || (pPhone != "" && pPhone == senderNonAD) || (pLID != "" && pLID == senderNonAD) {
-			return p.IsAdmin || p.IsSuperAdmin, nil
-		}
-	}
-	return false, nil
+	senderNonAD := c.Sender.ToNonAD()
+	return adminSet[senderNonAD.String()] || adminSet[senderNonAD.User], nil
 }
 
 // IsBotAdmin verifies if the bot itself is an admin in the group
@@ -341,23 +389,18 @@ func (c *Context) IsBotAdmin() (bool, error) {
 	if !c.IsGroup || c.Client.Store.ID == nil {
 		return false, nil
 	}
-	info, err := c.GetGroupInfo()
+	adminSet, err := c.getCachedAdminSet()
 	if err != nil {
 		return false, err
 	}
-
-	botJID := c.Client.Store.ID.ToNonAD().String()
-	botLID := ""
-	if c.Client.Store.LID.User != "" {
-		botLID = c.Client.Store.LID.ToNonAD().String()
+	botJID := c.Client.Store.ID.ToNonAD()
+	if adminSet[botJID.String()] || adminSet[botJID.User] {
+		return true, nil
 	}
-
-	for _, p := range info.Participants {
-		pJID := p.JID.ToNonAD().String()
-		pPhone := p.PhoneNumber.ToNonAD().String()
-		pLID := p.LID.ToNonAD().String()
-		if pJID == botJID || (pPhone != "" && pPhone == botJID) || (botLID != "" && (pJID == botLID || pLID == botLID)) {
-			return p.IsAdmin || p.IsSuperAdmin, nil
+	if c.Client.Store.LID.User != "" {
+		botLID := c.Client.Store.LID.ToNonAD()
+		if adminSet[botLID.String()] || adminSet[botLID.User] {
+			return true, nil
 		}
 	}
 	return false, nil

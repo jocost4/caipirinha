@@ -11,7 +11,13 @@ import (
 	"go.mau.fi/whatsmeow"
 )
 
+// mediaSemaphore limits concurrent ffmpeg/conversion processes to prevent CPU/RAM exhaustion on low-spec VPS (1 OCPU)
+var mediaSemaphore = make(chan struct{}, 2)
+
 func ConvertToWebP(inputData []byte, isAnimated bool) ([]byte, error) {
+	mediaSemaphore <- struct{}{}
+	defer func() { <-mediaSemaphore }()
+
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	inPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_in_%s.tmp", randSuffix))
@@ -91,6 +97,9 @@ func convertWebPToPNG(inputData []byte) ([]byte, error) {
 }
 
 func convertWebPToMP4(inputData []byte) ([]byte, error) {
+	mediaSemaphore <- struct{}{}
+	defer func() { <-mediaSemaphore }()
+
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	inPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_in_%s.webp", randSuffix))
