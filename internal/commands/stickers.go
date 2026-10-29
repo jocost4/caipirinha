@@ -203,7 +203,7 @@ func RegisterStickerCommands(r *Registry) {
 
 	r.Register(&Command{
 		Name:        "tovideo",
-		Aliases:     []string{"tomp4", "togif", "video"},
+		Aliases:     []string{"tomp4", "togif"},
 		Description: "Converte uma figurinha animada em vídeo MP4 / GIF",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {

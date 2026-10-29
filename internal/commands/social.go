@@ -145,6 +145,57 @@ func RegisterSocialCommands(r *Registry) {
 
 	// !conselho / !conselhob (Provérbios e reflexões)
 	r.Register(&Command{
+		Name:        "chance",
+		Aliases:     []string{"probabilidade", "porcentagem"},
+		Description: "Calcula a probabilidade/chance de algo acontecer ou ser verdade",
+		Category:    "Social & Diversão",
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("🎲 Pergunte algo para calcular a chance!\nExemplo: `%schance de eu ganhar na loteria`", ctx.Config.Prefix))
+			}
+			question := strings.TrimSpace(strings.Join(ctx.Args, " "))
+			percent := rand.Intn(101)
+			_ = ctx.React("🔮")
+			return ctx.ReplyQuoted(fmt.Sprintf("🔮 *ORÁCULO DA CHANCE* 🔮\n\n❓ Pergunta: *%s*\n📊 Probabilidade: *%d%%*", question, percent))
+		},
+	})
+
+	// !tapa / !slap
+	r.Register(&Command{
+		Name:         "tapa",
+		Aliases:      []string{"slap", "bofete"},
+		Description:  "Dá um tapa virtual em outro membro do grupo",
+		Category:     "Social & Diversão",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			targets := getTargetJIDs(ctx)
+			if len(targets) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("👋 Mencione ou cite a mensagem de quem você quer dar um tapa!\nExemplo: `%stapa @usuario`", ctx.Config.Prefix))
+			}
+			_ = ctx.React("👋")
+			return ctx.ReplyQuoted(fmt.Sprintf("👋💥 *POW!* @%s deu um tapa estalado na cara de @%s!", ctx.Sender.User, targets[0].User))
+		},
+	})
+
+	// !beijar / !kiss
+	r.Register(&Command{
+		Name:         "beijar",
+		Aliases:      []string{"kiss", "beijo"},
+		Description:  "Dá um beijo carinhoso em outro membro do grupo",
+		Category:     "Social & Diversão",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			targets := getTargetJIDs(ctx)
+			if len(targets) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("💋 Mencione ou cite quem você quer beijar!\nExemplo: `%sbeijar @usuario`", ctx.Config.Prefix))
+			}
+			_ = ctx.React("😘")
+			return ctx.ReplyQuoted(fmt.Sprintf("💋✨ @%s deu um beijo cheio de carinho em @%s! Que fofos! 💕", ctx.Sender.User, targets[0].User))
+		},
+	})
+
+	// !conselho / !conselhob (Provérbios e reflexões)
+	r.Register(&Command{
 		Name:        "conselho",
 		Aliases:     []string{"conselhos", "sabedoria", "proverbio"},
 		Description: "Recebe uma pílula de sabedoria, conselho de vida ou provérbio",
