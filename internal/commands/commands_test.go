@@ -40,6 +40,7 @@ func setupTestEnv(t *testing.T) (*commands.Registry, *storage.DB, *config.Config
 	commands.RegisterMediaDLCommands(reg)
 	commands.RegisterExtraUtilCommands(reg)
 	commands.RegisterChatCommands(reg)
+	commands.RegisterMemeCommands(reg)
 
 	return reg, db, cfg
 }
@@ -423,6 +424,29 @@ func TestGroupHandlersConfig(t *testing.T) {
 	goodbyeEnabled, _, _ := db.GetGoodbye(groupJID.String())
 	if !goodbyeEnabled {
 		t.Errorf("expected goodbye to be enabled in db")
+	}
+}
+
+func TestMemeCommands(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	invert := reg.Get("invert")
+	blur := reg.Get("blur")
+	sepia := reg.Get("sepia")
+	if invert == nil || blur == nil || sepia == nil {
+		t.Fatal("meme filter commands not registered")
+	}
+
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Chat:     types.NewJID("123", types.DefaultUserServer),
+	}
+
+	// Should warn when no image is provided
+	_ = invert.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Envie uma imagem") {
+		t.Errorf("expected warning reply when invert has no media, got %v", ctx.MockReplies)
 	}
 }
 
