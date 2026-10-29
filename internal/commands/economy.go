@@ -10,7 +10,168 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
+// GetMilitaryRank returns the military rank title and insignia based on level (Aleatory 3.5 inspired)
+func GetMilitaryRank(level int) string {
+	switch {
+	case level < 1:
+		return "🥉 Aspirante"
+	case level == 1:
+		return "🔰 Recruta"
+	case level == 2:
+		return "🪖 Soldado"
+	case level == 3:
+		return "🎗️ Cabo"
+	case level == 4:
+		return "🎖️ 3º Sargento"
+	case level == 5:
+		return "🎖️ 2º Sargento"
+	case level == 6:
+		return "🎖️ 1º Sargento"
+	case level == 7:
+		return "⭐ Subtenente"
+	case level == 8:
+		return "🌟 2º Tenente"
+	case level == 9:
+		return "🌟 1º Tenente"
+	case level == 10:
+		return "⚔️ Capitão"
+	case level <= 12:
+		return "🛡️ Major"
+	case level <= 14:
+		return "🦅 Tenente-Coronel"
+	case level <= 16:
+		return "👑 Coronel"
+	case level <= 18:
+		return "⚡ General de Brigada"
+	case level <= 20:
+		return "🌟 General de Exército"
+	default:
+		return "⚜️ Marechal"
+	}
+}
+
 func RegisterEconomyCommands(r *Registry) {
+	// Patentes militares
+	r.Register(&Command{
+		Name:        "patente",
+		Aliases:     []string{"patentes", "hierarquia", "posto"},
+		Description: "Mostra sua patente militar atual e o quadro geral do exército",
+		Category:    "Economia & RPG",
+		Handler: func(ctx *Context) error {
+			targetJID := ctx.Sender.ToNonAD().String()
+			targetName := ctx.Sender.User
+
+			targets := getTargetJIDs(ctx)
+			if len(targets) > 0 {
+				targetJID = targets[0].ToNonAD().String()
+				targetName = targets[0].User
+			}
+
+			data, err := ctx.Storage.GetUserEconomy(targetJID)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao consultar patente: %v", err))
+			}
+
+			_ = ctx.React("🎖️")
+			rank := GetMilitaryRank(data.Level)
+
+			msg := fmt.Sprintf("🪖 *HIERARQUIA MILITAR CAIPIRINHA* 🪖\n\n"+
+				"👤 Soldado: @%s\n"+
+				"🎖️ Posto Atual: *%s*\n"+
+				"⭐ Nível: *%d* (%d XP)\n\n"+
+				"📋 *Quadro de Patentes:*\n"+
+				"• Nv. 0: 🥉 Aspirante\n"+
+				"• Nv. 1: 🔰 Recruta\n"+
+				"• Nv. 2: 🪖 Soldado\n"+
+				"• Nv. 3: 🎗️ Cabo\n"+
+				"• Nv. 4-6: 🎖️ Sargentos (3º, 2º e 1º)\n"+
+				"• Nv. 7: ⭐ Subtenente\n"+
+				"• Nv. 8-9: 🌟 Tenentes\n"+
+				"• Nv. 10: ⚔️ Capitão\n"+
+				"• Nv. 11-12: 🛡️ Major\n"+
+				"• Nv. 13-14: 🦅 Tenente-Coronel\n"+
+				"• Nv. 15-16: 👑 Coronel\n"+
+				"• Nv. 17-20: ⚡ Generais\n"+
+				"• Nv. 21+: ⚜️ Marechal\n\n"+
+				"_Ganhe XP participando do grupo e minerando para ser promovido!_",
+				targetName, rank, data.Level, data.XP)
+
+			return ctx.ReplyQuoted(msg)
+		},
+	})
+
+	// Minerar (Mineração com gemas raras e XP)
+	r.Register(&Command{
+		Name:        "minerar",
+		Aliases:     []string{"mine", "mineracao", "garimpar"},
+		Description: "Minera recursos, minérios raros, moedas e ganha XP",
+		Category:    "Economia & RPG",
+		Handler: func(ctx *Context) error {
+			userJID := ctx.Sender.ToNonAD().String()
+			cooldownSecs := int64(900) // 15 minutos de recarga
+
+			allowed, rem, err := ctx.Storage.AttemptMine(userJID, cooldownSecs)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao acessar mina: %v", err))
+			}
+
+			if !allowed {
+				_ = ctx.React("⏳")
+				mins := rem / 60
+				secs := rem % 60
+				return ctx.ReplyQuoted(fmt.Sprintf("⛏️ @%s, seus braços e picareta estão exaustos!\nDescanse e tente minerar novamente em *%dm %ds*.", ctx.Sender.User, mins, secs))
+			}
+
+			_ = ctx.React("⛏️")
+
+			roll := rand.Intn(100)
+			var rewardCoins int
+			var rewardXP int
+			var resultMsg string
+
+			switch {
+			case roll < 15: // 15% azar
+				rewardXP = 5
+				resultMsg = "💥 Sua picareta bateu numa pedra vulcânica dura e entortou! Você encontrou apenas um pouco de cascalho."
+			case roll < 55: // 40% comum
+				rewardCoins = rand.Intn(50) + 20
+				rewardXP = 15
+				resultMsg = fmt.Sprintf("🪨 Você escavou e encontrou carvão e ferro bruto!\nVendido por *%d moedas*.", rewardCoins)
+			case roll < 85: // 30% bom
+				rewardCoins = rand.Intn(120) + 70
+				rewardXP = 35
+				resultMsg = fmt.Sprintf("✨ Brilhou forte! Você encontrou uma generosa pepita de *OURO* puro!\nVendido por *%d moedas*.", rewardCoins)
+			case roll < 97: // 12% raro
+				rewardCoins = rand.Intn(250) + 150
+				rewardXP = 75
+				resultMsg = fmt.Sprintf("💎 *DEPÓSITO DE DIAMANTE!* Você encontrou um diamante bruto reluzente!\nVendendo aos mercadores por *%d moedas*!", rewardCoins)
+			default: // 3% lendário
+				rewardCoins = rand.Intn(600) + 400
+				rewardXP = 200
+				resultMsg = fmt.Sprintf("🔮 *ARTEFATO ANCESTRAL LENDÁRIO!* Você desenterrou uma relíquia mística banhada em platina!\nOs colecionadores pagaram *%d moedas*!", rewardCoins)
+			}
+
+			if rewardCoins > 0 {
+				_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
+			}
+			newXP, newLevel, leveledUp, _ := ctx.Storage.AddXP(userJID, rewardXP)
+
+			msg := fmt.Sprintf("⛏️ *MINERAÇÃO CAIPIRINHA* ⛏️\n\n👤 Minerador: @%s\n%s\n\n⭐ Ganho: +%d XP",
+				ctx.Sender.User, resultMsg, rewardXP)
+
+			if rewardCoins > 0 {
+				msg += fmt.Sprintf(" | +%d Moedas 💰", rewardCoins)
+			}
+
+			if leveledUp {
+				newRank := GetMilitaryRank(newLevel)
+				msg += fmt.Sprintf("\n\n🎉 *UPGRADE DE NÍVEL!* Você atingiu o Nível *%d* (%d XP) e foi promovido a *%s*! 🪖", newLevel, newXP, newRank)
+			}
+
+			return ctx.ReplyQuoted(msg)
+		},
+	})
+
 	// Saldo / Bank / Carteira
 	r.Register(&Command{
 		Name:        "saldo",
@@ -33,8 +194,14 @@ func RegisterEconomyCommands(r *Registry) {
 			}
 
 			_ = ctx.React("💰")
-			msg := fmt.Sprintf("🏦 *BANCO CAIPIRINHA* 🏦\n\n👤 Usuário: @%s\n💰 Saldo: *%d moedas*\n⭐ Nível: *%d* (%d XP)\n\nUse `%sdaily` para resgatar sua recompensa diária!",
-				targetName, data.Balance, data.Level, data.XP, ctx.Config.Prefix)
+			rank := GetMilitaryRank(data.Level)
+			msg := fmt.Sprintf("🏦 *BANCO CAIPIRINHA* 🏦\n\n"+
+				"👤 Usuário: @%s\n"+
+				"🎖️ Patente: *%s*\n"+
+				"💰 Saldo: *%d moedas*\n"+
+				"⭐ Nível: *%d* (%d XP)\n\n"+
+				"Use `%sdaily` para recompensa diária ou `%sminerar` para garimpar!",
+				targetName, rank, data.Balance, data.Level, data.XP, ctx.Config.Prefix, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})
@@ -120,8 +287,15 @@ func RegisterEconomyCommands(r *Registry) {
 			}
 
 			_ = ctx.React("⭐")
-			msg := fmt.Sprintf("🌟 *PERFIL RPG DO USUÁRIO* 🌟\n\n👤 @%s\n⭐ Nível: *%d*\n✨ Experiência (XP): *%d*\n💰 Carteira: *%d moedas*",
-				ctx.Sender.User, u.Level, u.XP, u.Balance)
+			rank := GetMilitaryRank(u.Level)
+			msg := fmt.Sprintf("🌟 *PERFIL MILITAR RPG* 🌟\n\n"+
+				"👤 Soldado: @%s\n"+
+				"🎖️ Patente: *%s*\n"+
+				"⭐ Nível: *%d*\n"+
+				"✨ Experiência (XP): *%d*\n"+
+				"💰 Carteira: *%d moedas*\n\n"+
+				"_Use `%sminerar` e interaja no grupo para subir de nível e patente!_",
+				ctx.Sender.User, rank, u.Level, u.XP, u.Balance, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})

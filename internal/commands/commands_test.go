@@ -44,6 +44,8 @@ func setupTestEnv(t *testing.T) (*commands.Registry, *storage.DB, *config.Config
 	commands.RegisterTicTacToeCommands(reg)
 	commands.RegisterTTPCommands(reg)
 	commands.RegisterEconomyCommands(reg)
+	commands.RegisterSocialCommands(reg)
+	commands.RegisterRPGGameCommands(reg)
 
 	return reg, db, cfg
 }
@@ -640,6 +642,166 @@ func TestEconomyCommands(t *testing.T) {
 	_ = sorteio.Handler(ctx)
 	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Sorteio Concluído") {
 		t.Errorf("expected sorteio mock reply, got %v", ctx.MockReplies)
+	}
+}
+
+func TestAleatoryPortedCommands(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+
+	sender := types.NewJID("5511999999999", types.DefaultUserServer)
+	chat := types.NewJID("12036302@g.us", types.GroupServer)
+
+	// 1. Test !patente
+	ctxPatente := &commands.Context{
+		Command: "patente",
+		Sender:  sender,
+		Chat:    chat,
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	cmdPatente := reg.Get("patente")
+	if cmdPatente == nil {
+		t.Fatal("Command patente not registered")
+	}
+	if err := cmdPatente.Handler(ctxPatente); err != nil {
+		t.Fatalf("patente failed: %v", err)
+	}
+	if len(ctxPatente.MockReplies) == 0 || !strings.Contains(ctxPatente.MockReplies[0], "HIERARQUIA MILITAR") {
+		t.Fatalf("Expected hierarchy reply, got: %v", ctxPatente.MockReplies)
+	}
+
+	// 2. Test !minerar
+	ctxMinerar := &commands.Context{
+		Command: "minerar",
+		Sender:  sender,
+		Chat:    chat,
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	cmdMinerar := reg.Get("minerar")
+	if cmdMinerar == nil {
+		t.Fatal("Command minerar not registered")
+	}
+	if err := cmdMinerar.Handler(ctxMinerar); err != nil {
+		t.Fatalf("minerar failed: %v", err)
+	}
+	if len(ctxMinerar.MockReplies) == 0 || !strings.Contains(ctxMinerar.MockReplies[0], "MINERAÇÃO CAIPIRINHA") {
+		t.Fatalf("Expected mining reply, got: %v", ctxMinerar.MockReplies)
+	}
+
+	// 3. Test !ship
+	ctxShip := &commands.Context{
+		Command: "ship",
+		Sender:  sender,
+		Chat:    chat,
+		Args:    []string{"Alice", "Bob"},
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	cmdShip := reg.Get("ship")
+	if err := cmdShip.Handler(ctxShip); err != nil {
+		t.Fatalf("ship failed: %v", err)
+	}
+	if len(ctxShip.MockReplies) == 0 || !strings.Contains(ctxShip.MockReplies[0], "CALCULADORA DO AMOR") {
+		t.Fatalf("Expected ship reply, got: %v", ctxShip.MockReplies)
+	}
+
+	// 4. Test !gado
+	ctxGado := &commands.Context{
+		Command: "gado",
+		Sender:  sender,
+		Chat:    chat,
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	cmdGado := reg.Get("gado")
+	if err := cmdGado.Handler(ctxGado); err != nil {
+		t.Fatalf("gado failed: %v", err)
+	}
+	if len(ctxGado.MockReplies) == 0 || !strings.Contains(ctxGado.MockReplies[0], "GADÔMETRO") {
+		t.Fatalf("Expected gadometro reply, got: %v", ctxGado.MockReplies)
+	}
+
+	// 5. Test !conselho
+	ctxConselho := &commands.Context{
+		Command: "conselho",
+		Sender:  sender,
+		Chat:    chat,
+		Storage: db,
+		Config:  cfg,
+	}
+	cmdConselho := reg.Get("conselho")
+	if err := cmdConselho.Handler(ctxConselho); err != nil {
+		t.Fatalf("conselho failed: %v", err)
+	}
+	if len(ctxConselho.MockReplies) == 0 || !strings.Contains(ctxConselho.MockReplies[0], "CONSELHO DA CAIPIRINHA") {
+		t.Fatalf("Expected conselho reply, got: %v", ctxConselho.MockReplies)
+	}
+
+	// 6. Test Group Notes: !anotar, !nota
+	ctxAnotar := &commands.Context{
+		Command: "anotar",
+		Sender:  sender,
+		Chat:    chat,
+		Args:    []string{"regras", "1.", "Respeitar", "todos"},
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	if err := reg.Get("anotar").Handler(ctxAnotar); err != nil {
+		t.Fatalf("anotar failed: %v", err)
+	}
+
+	ctxNota := &commands.Context{
+		Command: "nota",
+		Sender:  sender,
+		Chat:    chat,
+		Args:    []string{"regras"},
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	if err := reg.Get("nota").Handler(ctxNota); err != nil {
+		t.Fatalf("nota failed: %v", err)
+	}
+	if len(ctxNota.MockReplies) == 0 || !strings.Contains(ctxNota.MockReplies[0], "Respeitar todos") {
+		t.Fatalf("Expected note content, got: %v", ctxNota.MockReplies)
+	}
+
+	// 7. Test !anagrama
+	ctxAnagrama := &commands.Context{
+		Command: "anagrama",
+		Sender:  sender,
+		Chat:    chat,
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	if err := reg.Get("anagrama").Handler(ctxAnagrama); err != nil {
+		t.Fatalf("anagrama failed: %v", err)
+	}
+	if len(ctxAnagrama.MockReplies) == 0 || !strings.Contains(ctxAnagrama.MockReplies[0], "JOGO DO ANAGRAMA") {
+		t.Fatalf("Expected anagram start, got: %v", ctxAnagrama.MockReplies)
+	}
+
+	// 8. Test !forca
+	ctxForca := &commands.Context{
+		Command: "forca",
+		Sender:  sender,
+		Chat:    chat,
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	if err := reg.Get("forca").Handler(ctxForca); err != nil {
+		t.Fatalf("forca failed: %v", err)
+	}
+	if len(ctxForca.MockReplies) == 0 || !strings.Contains(ctxForca.MockReplies[0], "JOGO DA FORCA") {
+		t.Fatalf("Expected forca start, got: %v", ctxForca.MockReplies)
 	}
 }
 

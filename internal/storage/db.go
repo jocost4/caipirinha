@@ -72,6 +72,15 @@ func (d *DB) initSchema() error {
 		last_warn_date DATETIME DEFAULT CURRENT_TIMESTAMP,
 		PRIMARY KEY(group_jid, user_jid)
 	);
+
+	CREATE TABLE IF NOT EXISTS group_notes (
+		group_jid TEXT NOT NULL,
+		note_key TEXT NOT NULL,
+		content TEXT NOT NULL,
+		created_by TEXT NOT NULL,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY(group_jid, note_key)
+	);
 	`
 	_, err := d.sql.Exec(query)
 	if err != nil {
@@ -83,6 +92,7 @@ func (d *DB) initSchema() error {
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN xp INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN level INTEGER DEFAULT 1;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_daily TEXT DEFAULT '';`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_mine INTEGER DEFAULT 0;`)
 	return nil
 }
 
@@ -268,23 +278,46 @@ type UserData struct {
 	XP        int
 	Level     int
 	LastDaily string
+	LastMine  int64
 }
 
 func (d *DB) GetUserEconomy(jid string) (*UserData, error) {
 	var u UserData
 	u.JID = jid
 	err := d.sql.QueryRow(`
-		SELECT balance, xp, level, COALESCE(last_daily, '')
+		SELECT balance, xp, level, COALESCE(last_daily, ''), COALESCE(last_mine, 0)
 		FROM users WHERE jid = ?
-	`, jid).Scan(&u.Balance, &u.XP, &u.Level, &u.LastDaily)
+	`, jid).Scan(&u.Balance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine)
 	if err == sql.ErrNoRows {
-		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, xp, level, last_daily) VALUES (?, 100, 0, 1, '')`, jid)
-		return &UserData{JID: jid, Balance: 100, XP: 0, Level: 1}, nil
+		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, xp, level, last_daily, last_mine) VALUES (?, 100, 0, 1, '', 0)`, jid)
+		return &UserData{JID: jid, Balance: 100, XP: 0, Level: 1, LastMine: 0}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &u, nil
+}
+
+// CanMine checks if user can mine (cooldown: 15 minutes, 900 seconds)
+func (d *DB) AttemptMine(jid string, cooldownSeconds int64) (allowed bool, remainingSeconds int64, err error) {
+	u, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return false, 0, err
+	}
+
+	now := time.Now().Unix()
+	if now-u.LastMine < cooldownSeconds {
+		return false, cooldownSeconds - (now - u.LastMine), nil
+	}
+
+	_, err = d.sql.Exec(`
+		INSERT INTO users (jid, last_mine) VALUES (?, ?)
+		ON CONFLICT(jid) DO UPDATE SET last_mine = ?;
+	`, jid, now, now)
+	if err != nil {
+		return false, 0, err
+	}
+	return true, 0, nil
 }
 
 func (d *DB) AddBalance(jid string, amount int) (int, error) {

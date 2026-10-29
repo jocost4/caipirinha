@@ -1,0 +1,288 @@
+package commands
+
+import (
+	"fmt"
+	"math/rand"
+	"strings"
+)
+
+func RegisterSocialCommands(r *Registry) {
+	// !ship / !casal
+	r.Register(&Command{
+		Name:        "ship",
+		Aliases:     []string{"casal", "amor", "shippar"},
+		Description: "Calcula o medidor de amor e compatibilidade entre duas pessoas",
+		Category:    "Social & Diversão",
+		Handler: func(ctx *Context) error {
+			targets := getTargetJIDs(ctx)
+			var p1, p2 string
+
+			if len(targets) >= 2 {
+				p1 = targets[0].User
+				p2 = targets[1].User
+			} else if len(targets) == 1 {
+				p1 = ctx.Sender.User
+				p2 = targets[0].User
+			} else if len(ctx.Args) >= 2 {
+				p1 = ctx.Args[0]
+				p2 = ctx.Args[1]
+			} else if len(ctx.Args) == 1 {
+				p1 = ctx.Sender.User
+				p2 = ctx.Args[0]
+			} else {
+				return ctx.ReplyQuoted("❤️ Mencione ou digite o nome de uma ou duas pessoas para shippar! Exemplo: `!ship @usuario`")
+			}
+
+			_ = ctx.React("💘")
+
+			// Deterministic seed based on sorted names so results stay consistent for a pair today
+			combined := p1 + ":" + p2
+			if p1 > p2 {
+				combined = p2 + ":" + p1
+			}
+			hash := 0
+			for _, c := range combined {
+				hash = int(c) + ((hash << 5) - hash)
+			}
+			if hash < 0 {
+				hash = -hash
+			}
+			percent := hash % 101
+
+			// Build progress bar (10 blocks)
+			filled := percent / 10
+			empty := 10 - filled
+			bar := strings.Repeat("█", filled) + strings.Repeat("░", empty)
+
+			var comment string
+			switch {
+			case percent <= 15:
+				comment = "💔 Vixi... Incompatibilidade total! É melhor continuarem apenas como estranhos."
+			case percent <= 35:
+				comment = "👀 Amizade colorida no máximo. Romance aqui vai dar faísca errada!"
+			case percent <= 55:
+				comment = "🤔 Tem um clima no ar, mas alguém vai precisar tomar coragem primeiro."
+			case percent <= 75:
+				comment = "🔥 O romance tá esquentando! Combinação ótima, rola até casamento de cartório!"
+			case percent <= 95:
+				comment = "💍 Almas gêmeas detectadas! O amor de vocês foi escrito nas estrelas!"
+			default:
+				comment = "💖 PERFEIÇÃO ABSOLUTA (100%)! Preparem o buquê e os padrinhos agora mesmo!"
+			}
+
+			msg := fmt.Sprintf("💘 *CALCULADORA DO AMOR (SHIP)* 💘\n\n"+
+				"👩‍❤️‍👨 Casal: @%s  +  @%s\n"+
+				"📊 Afinidade: *%d%%*\n"+
+				"[%s]\n\n"+
+				"💌 Diagnóstico:\n%s",
+				p1, p2, percent, bar, comment)
+
+			return ctx.ReplyQuoted(msg)
+		},
+	})
+
+	// !gado / !gadometro
+	r.Register(&Command{
+		Name:        "gado",
+		Aliases:     []string{"gadometro", "gado-metro"},
+		Description: "Mede o nível de gado de um usuário no grupo",
+		Category:    "Social & Diversão",
+		Handler: func(ctx *Context) error {
+			target := ctx.Sender.User
+			targets := getTargetJIDs(ctx)
+			if len(targets) > 0 {
+				target = targets[0].User
+			} else if len(ctx.Args) > 0 {
+				target = ctx.Args[0]
+			}
+
+			_ = ctx.React("🐂")
+			percent := rand.Intn(101)
+
+			var desc string
+			switch {
+			case percent <= 20:
+				desc = "Coração blindado de ferro! Não gasta 1 centavo com elogio furado."
+			case percent <= 50:
+				desc = "Gado moderado. Curte os stories mas ainda finge desinteresse."
+			case percent <= 80:
+				desc = "Gado clássico! Manda 'bom dia meu raio de sol' e responde em 2 segundos."
+			default:
+				desc = "🚨 GADO MESTRE SUPREMO! Já comprou aliança no primeiro encontro e pasta na frente de casa!"
+			}
+
+			msg := fmt.Sprintf("🐂 *GADÔMETRO OFICIAL* 🐂\n\n"+
+				"👤 Avaliado: @%s\n"+
+				"📊 Nível: *%d%%*\n"+
+				"📢 Veredito: %s", target, percent, desc)
+			return ctx.ReplyQuoted(msg)
+		},
+	})
+
+	// !gay / !gaymetro
+	r.Register(&Command{
+		Name:        "gay",
+		Aliases:     []string{"gaymetro"},
+		Description: "Mede a porcentagem gaymetro bem-humorada de um participante",
+		Category:    "Social & Diversão",
+		Handler: func(ctx *Context) error {
+			target := ctx.Sender.User
+			targets := getTargetJIDs(ctx)
+			if len(targets) > 0 {
+				target = targets[0].User
+			} else if len(ctx.Args) > 0 {
+				target = ctx.Args[0]
+			}
+
+			_ = ctx.React("🌈")
+			percent := rand.Intn(101)
+
+			msg := fmt.Sprintf("🌈 *GAYMETRO CAIPIRINHA* 🌈\n\n"+
+				"👤 Avaliado: @%s\n"+
+				"📊 Medição: *%d%%*\n"+
+				"✨ Brilho e purpurina certificados pelo bot!", target, percent)
+			return ctx.ReplyQuoted(msg)
+		},
+	})
+
+	// !conselho / !conselhob (Provérbios e reflexões)
+	r.Register(&Command{
+		Name:        "conselho",
+		Aliases:     []string{"conselhos", "sabedoria", "proverbio"},
+		Description: "Recebe uma pílula de sabedoria, conselho de vida ou provérbio",
+		Category:    "Social & Diversão",
+		Handler: func(ctx *Context) error {
+			conselhos := []string{
+				"Nunca tome decisões importantes quando estiver com raiva, nem faça promessas quando estiver feliz demais.",
+				"O maior erro que você pode cometer na vida é o medo constante de cometer um erro.",
+				"Não conte seus planos a ninguém antes que eles se concretizem. A inveja tem sono leve.",
+				"Seja como a água: contorne os obstáculos com calma, mas seja forte o bastante para mover montanhas quando necessário.",
+				"Trate as pessoas bem na subida, porque você poderá encontrá-las na descida.",
+				"O tolo pensa que sabe tudo; o sábio sabe que tem muito a aprender a cada dia.",
+				"Trabalhe em silêncio e deixe que o seu sucesso faça o barulho por você.",
+				"Quem planta vento colhe tempestade, mas quem semeia paciência colhe paz.",
+				"A resposta calma desvia a fúria, mas a palavra dura desperta a ira. (Provérbios 15:1)",
+				"Acima de tudo, guarde o seu coração, pois dele brotam as fontes da vida. (Provérbios 4:23)",
+				"Não espere as condições ideais para começar. Comece com o que tem e faça o melhor que pode.",
+				"Valorize quem ficou com você no escuro, porque no claro todo mundo é amigo.",
+			}
+
+			_ = ctx.React("📜")
+			pick := conselhos[rand.Intn(len(conselhos))]
+			msg := fmt.Sprintf("📜 *CONSELHO DA CAIPIRINHA* 📜\n\n\"%s\"\n\n💡 _Reflita e leve consigo para o dia de hoje._", pick)
+			return ctx.ReplyQuoted(msg)
+		},
+	})
+
+	// Bloco de Notas do Grupo: !anotar [chave] [texto]
+	r.Register(&Command{
+		Name:         "anotar",
+		Aliases:      []string{"salvarnota", "setnota"},
+		Description:  "Salva uma anotação vinculada a uma palavra-chave no grupo",
+		Category:     "Utilidades & Grupo",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) < 2 {
+				return ctx.ReplyQuoted("📝 Uso correto: `!anotar [chave] [conteúdo]`\nExemplo: `!anotar pix Chave: meuemail@gmail.com`")
+			}
+
+			key := strings.ToLower(ctx.Args[0])
+			content := strings.TrimSpace(strings.Join(ctx.Args[1:], " "))
+			groupJID := ctx.Chat.ToNonAD().String()
+			creator := ctx.Sender.User
+
+			err := ctx.Storage.SetNote(groupJID, key, content, creator)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao salvar nota: %v", err))
+			}
+
+			_ = ctx.React("📌")
+			return ctx.ReplyQuoted(fmt.Sprintf("📌 Anotação *%s* salva com sucesso no grupo!\nPara ler: `%snota %s`", key, ctx.Config.Prefix, key))
+		},
+	})
+
+	// Ler nota: !nota [chave]
+	r.Register(&Command{
+		Name:         "nota",
+		Aliases:      []string{"lembrete", "anotacao"},
+		Description:  "Lê o conteúdo de uma anotação salva",
+		Category:     "Utilidades & Grupo",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("📝 Digite a palavra-chave da nota. Exemplo: `%snota pix` ou veja a lista com `%snotas`", ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
+			key := strings.ToLower(ctx.Args[0])
+			groupJID := ctx.Chat.ToNonAD().String()
+
+			content, err := ctx.Storage.GetNote(groupJID, key)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao buscar nota: %v", err))
+			}
+			if content == "" {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Nenhuma anotação encontrada para `%s`. Use `%snotas` para ver as existentes.", key, ctx.Config.Prefix))
+			}
+
+			_ = ctx.React("📖")
+			return ctx.ReplyQuoted(fmt.Sprintf("📌 *ANOTAÇÃO: %s*\n\n%s", strings.ToUpper(key), content))
+		},
+	})
+
+	// Listar notas: !notas
+	r.Register(&Command{
+		Name:         "notas",
+		Aliases:      []string{"listarnotas", "anotacoes"},
+		Description:  "Lista todas as anotações salvas neste grupo",
+		Category:     "Utilidades & Grupo",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			groupJID := ctx.Chat.ToNonAD().String()
+			keys, err := ctx.Storage.ListNotes(groupJID)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao listar notas: %v", err))
+			}
+
+			if len(keys) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("📝 O bloco de notas deste grupo está vazio! Crie uma com `%sanotar [chave] [texto]`.", ctx.Config.Prefix))
+			}
+
+			_ = ctx.React("📋")
+			var sb strings.Builder
+			sb.WriteString("📋 *NOTAS SALVAS DO GRUPO* 📋\n\n")
+			for i, k := range keys {
+				sb.WriteString(fmt.Sprintf("%d. `%s`\n", i+1, k))
+			}
+			sb.WriteString(fmt.Sprintf("\nUse `%snota [nome]` para visualizar ou `%srmnota [nome]` para deletar.", ctx.Config.Prefix, ctx.Config.Prefix))
+			return ctx.ReplyQuoted(sb.String())
+		},
+	})
+
+	// Deletar nota: !rmnota [chave]
+	r.Register(&Command{
+		Name:         "rmnota",
+		Aliases:      []string{"delnota", "tirarnota"},
+		Description:  "Deleta uma anotação salva no grupo",
+		Category:     "Utilidades & Grupo",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				return ctx.ReplyQuoted("🗑️ Digite a chave da nota a ser apagada. Exemplo: `!rmnota pix`")
+			}
+
+			key := strings.ToLower(ctx.Args[0])
+			groupJID := ctx.Chat.ToNonAD().String()
+
+			done, err := ctx.Storage.DeleteNote(groupJID, key)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao remover nota: %v", err))
+			}
+			if !done {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ A anotação `%s` não existe neste grupo.", key))
+			}
+
+			_ = ctx.React("🗑️")
+			return ctx.ReplyQuoted(fmt.Sprintf("🗑️ Anotação *%s* foi excluída com sucesso!", key))
+		},
+	})
+}

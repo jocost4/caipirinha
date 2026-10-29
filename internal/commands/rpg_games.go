@@ -1,0 +1,366 @@
+package commands
+
+import (
+	"fmt"
+	"math/rand"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Anagram Game Session
+type AnagramSession struct {
+	Original string
+	Scrambled string
+	Clue string
+	StartedAt time.Time
+}
+
+// Hangman Game Session
+type HangmanSession struct {
+	Word string
+	Clue string
+	GuessedLetters map[rune]bool
+	WrongGuesses int
+	MaxWrong int
+	StartedAt time.Time
+}
+
+var (
+	anagramMutex sync.Mutex
+	activeAnagrams = make(map[string]*AnagramSession) // groupJID -> session
+
+	hangmanMutex sync.Mutex
+	activeHangmans = make(map[string]*HangmanSession) // groupJID -> session
+)
+
+type WordItem struct {
+	Original string
+	Clue string
+}
+
+var gameWords = []WordItem{
+	{"BANANA", "Comida / Fruta"},
+	{"CHOCOLATE", "Comida / Doce"},
+	{"PIZZA", "Comida / Fast Food"},
+	{"HAMBURGUER", "Comida / Lanche"},
+	{"MELANCIA", "Comida / Fruta"},
+	{"NETFLIX", "Aplicativo / Streaming"},
+	{"WHATSAPP", "Aplicativo / Mensagens"},
+	{"YOUTUBE", "Aplicativo / Vídeos"},
+	{"SPOTIFY", "Aplicativo / Música"},
+	{"INSTAGRAM", "Aplicativo / Rede Social"},
+	{"COMPUTADOR", "Tecnologia / Eletrônico"},
+	{"TECLADO", "Tecnologia / Periférico"},
+	{"CELULAR", "Tecnologia / Dispositivo"},
+	{"GUITARRA", "Instrumento Musical"},
+	{"FUTEBOL", "Esporte / Paixão Nacional"},
+	{"CAIPIRINHA", "Bebida Típica Brasileira"},
+	{"PARADOXO", "Filosofia / Conceito"},
+	{"NARUTO", "Anime / Personagem"},
+	{"GOKU", "Anime / Guerreiro Saiyajin"},
+	{"PIKACHU", "Anime / Pokémon Elétrico"},
+	{"ASTRONAUTA", "Profissão / Espaço"},
+	{"DINOSSAURO", "Animal Pré-histórico"},
+	{"GIRAFA", "Animal / Pescoçudo"},
+	{"ELEFANTE", "Animal / Tromba Grande"},
+	{"TUBARAO", "Animal Marinho / Predador"},
+}
+
+func scrambleWord(s string) string {
+	runes := []rune(s)
+	for i := range runes {
+		j := rand.Intn(len(runes))
+		runes[i], runes[j] = runes[j], runes[i]
+	}
+	res := string(runes)
+	if res == s && len(runes) > 1 {
+		// Swap first two if happened to be identical
+		runes[0], runes[1] = runes[1], runes[0]
+		res = string(runes)
+	}
+	return res
+}
+
+var hangmanStages = []string{
+	`
+  +---+
+  |   |
+      |
+      |
+      |
+      |
+=========`,
+	`
+  +---+
+  |   |
+  O   |
+      |
+      |
+      |
+=========`,
+	`
+  +---+
+  |   |
+  O   |
+  |   |
+      |
+      |
+=========`,
+	`
+  +---+
+  |   |
+  O   |
+ /|   |
+      |
+      |
+=========`,
+	`
+  +---+
+  |   |
+  O   |
+ /|\  |
+      |
+      |
+=========`,
+	`
+  +---+
+  |   |
+  O   |
+ /|\  |
+ /    |
+      |
+=========`,
+	`
+  +---+
+  |   |
+  O   |
+ /|\  |
+ / \  |
+      |
+=========`,
+}
+
+func RegisterRPGGameCommands(r *Registry) {
+	// !anagrama [resposta opcional]
+	r.Register(&Command{
+		Name:         "anagrama",
+		Aliases:      []string{"palavra", "ana"},
+		Description:  "Inicia ou responde a um jogo de anagrama no grupo",
+		Category:     "Jogos & RPG",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			groupJID := ctx.Chat.ToNonAD().String()
+
+			anagramMutex.Lock()
+			sess, exists := activeAnagrams[groupJID]
+			anagramMutex.Unlock()
+
+			// Case 1: Answering an ongoing anagram
+			if len(ctx.Args) > 0 {
+				if !exists {
+					return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Não há nenhum anagrama ativo no momento! Comece um com `%sanagrama`.", ctx.Config.Prefix))
+				}
+
+				guess := strings.ToUpper(strings.TrimSpace(ctx.Args[0]))
+				if guess == sess.Original {
+					anagramMutex.Lock()
+					delete(activeAnagrams, groupJID)
+					anagramMutex.Unlock()
+
+					rewardCoins := 150
+					rewardXP := 50
+					userJID := ctx.Sender.ToNonAD().String()
+					_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
+					_, newLevel, leveledUp, _ := ctx.Storage.AddXP(userJID, rewardXP)
+
+					_ = ctx.React("🎉")
+					msg := fmt.Sprintf("🎊 *PARABÉNS @%s!* 🎊\n\nVocê decifrou o anagrama!\n🔤 Palavra: *%s*\n\n🎁 Recompensas: +%d Moedas 💰 | +%d XP ⭐",
+						ctx.Sender.User, sess.Original, rewardCoins, rewardXP)
+					if leveledUp {
+						msg += fmt.Sprintf("\n🎖️ *SUBIU DE NÍVEL!* Você agora é Nível *%d* (%s)!", newLevel, GetMilitaryRank(newLevel))
+					}
+					return ctx.ReplyQuoted(msg)
+				}
+
+				_ = ctx.React("❌")
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Resposta incorreta, @%s! Tente novamente decifrar: *%s*", ctx.Sender.User, sess.Scrambled))
+			}
+
+			// Case 2: Starting a new anagram or showing active one
+			if exists {
+				return ctx.ReplyQuoted(fmt.Sprintf("⏳ Já existe um anagrama rolando neste grupo!\n\n🔤 Embaralhada: *%s*\n💡 Dica: *%s*\n\nResponda com `%sanagrama [palavra]`!", sess.Scrambled, sess.Clue, ctx.Config.Prefix))
+			}
+
+			// Pick a random word
+			item := gameWords[rand.Intn(len(gameWords))]
+			scrambled := scrambleWord(item.Original)
+
+			newSess := &AnagramSession{
+				Original:  item.Original,
+				Scrambled: scrambled,
+				Clue:      item.Clue,
+				StartedAt: time.Now(),
+			}
+
+			anagramMutex.Lock()
+			activeAnagrams[groupJID] = newSess
+			anagramMutex.Unlock()
+
+			_ = ctx.React("🔤")
+			msg := fmt.Sprintf("🧩 *JOGO DO ANAGRAMA* 🧩\n\n"+
+				"Descubra a palavra correta antes de todo mundo!\n\n"+
+				"🔤 Letras: *%s*\n"+
+				"💡 Dica: *%s*\n"+
+				"🏆 Recompensa: 150 moedas + 50 XP\n\n"+
+				"Envie: `%sanagrama [sua resposta]`",
+				scrambled, item.Clue, ctx.Config.Prefix)
+			return ctx.ReplyQuoted(msg)
+		},
+	})
+
+	// !forca [letra / palavra / reiniciar]
+	r.Register(&Command{
+		Name:         "forca",
+		Aliases:      []string{"hangman", "jogodaforca"},
+		Description:  "Joga o clássico Jogo da Forca com os membros do grupo",
+		Category:     "Jogos & RPG",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			groupJID := ctx.Chat.ToNonAD().String()
+
+			hangmanMutex.Lock()
+			sess, exists := activeHangmans[groupJID]
+			hangmanMutex.Unlock()
+
+			// If no session exists or user typed !forca novo / !forca reset
+			if !exists || (len(ctx.Args) > 0 && (ctx.Args[0] == "novo" || ctx.Args[0] == "reset")) {
+				item := gameWords[rand.Intn(len(gameWords))]
+				newSess := &HangmanSession{
+					Word:           item.Original,
+					Clue:           item.Clue,
+					GuessedLetters: make(map[rune]bool),
+					WrongGuesses:   0,
+					MaxWrong:       6,
+					StartedAt:      time.Now(),
+				}
+
+				hangmanMutex.Lock()
+				activeHangmans[groupJID] = newSess
+				hangmanMutex.Unlock()
+
+				_ = ctx.React("🪢")
+				display := renderWord(newSess.Word, newSess.GuessedLetters)
+				msg := fmt.Sprintf("🪢 *JOGO DA FORCA INICIADO!* 🪢\n```%s```\n\n"+
+					"Palavra: *%s* (%d letras)\n"+
+					"💡 Dica: *%s*\n\n"+
+					"Palpite uma letra com: `%sforca [letra]`",
+					hangmanStages[0], display, len([]rune(newSess.Word)), newSess.Clue, ctx.Config.Prefix)
+				return ctx.ReplyQuoted(msg)
+			}
+
+			// If no letter provided, display current state
+			if len(ctx.Args) == 0 {
+				display := renderWord(sess.Word, sess.GuessedLetters)
+				stage := hangmanStages[sess.WrongGuesses]
+				msg := fmt.Sprintf("🪢 *JOGO DA FORCA EM ANDAMENTO* 🪢\n```%s```\n\n"+
+					"Palavra: *%s*\n"+
+					"💡 Dica: *%s*\n"+
+					"Erros: *%d / %d*\n\n"+
+					"Palpite uma letra com: `%sforca [letra]`",
+					stage, display, sess.Clue, sess.WrongGuesses, sess.MaxWrong, ctx.Config.Prefix)
+				return ctx.ReplyQuoted(msg)
+			}
+
+			input := strings.ToUpper(strings.TrimSpace(ctx.Args[0]))
+			inputRunes := []rune(input)
+
+			// Case: Direct full word guess
+			if len(inputRunes) > 1 {
+				if input == sess.Word {
+					hangmanMutex.Lock()
+					delete(activeHangmans, groupJID)
+					hangmanMutex.Unlock()
+
+					rewardCoins := 200
+					rewardXP := 70
+					userJID := ctx.Sender.ToNonAD().String()
+					_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
+					_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
+
+					_ = ctx.React("👑")
+					return ctx.ReplyQuoted(fmt.Sprintf("🎉 *GENIAL!* @%s acertou a palavra secreta na lata!\nPalavra: *%s*\n\n🎁 Recompensa: +%d Moedas | +%d XP", ctx.Sender.User, sess.Word, rewardCoins, rewardXP))
+				}
+				sess.WrongGuesses++
+			} else {
+				// Single letter guess
+				letter := inputRunes[0]
+				if sess.GuessedLetters[letter] {
+					return ctx.ReplyQuoted(fmt.Sprintf("⚠️ A letra '%c' já foi tentada anteriormente!", letter))
+				}
+				sess.GuessedLetters[letter] = true
+
+				if !strings.ContainsRune(sess.Word, letter) {
+					sess.WrongGuesses++
+				}
+			}
+
+			// Check win
+			hasWon := true
+			for _, r := range sess.Word {
+				if !sess.GuessedLetters[r] {
+					hasWon = false
+					break
+				}
+			}
+
+			if hasWon {
+				hangmanMutex.Lock()
+				delete(activeHangmans, groupJID)
+				hangmanMutex.Unlock()
+
+				rewardCoins := 180
+				rewardXP := 60
+				userJID := ctx.Sender.ToNonAD().String()
+				_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
+				_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
+
+				_ = ctx.React("🏆")
+				return ctx.ReplyQuoted(fmt.Sprintf("🎉 *VITÓRIA!* Todas as letras foram descobertas!\nPalavra: *%s*\n\n🎁 @%s e o grupo salvaram o enforcado! (+%d Moedas e +%d XP)", sess.Word, ctx.Sender.User, rewardCoins, rewardXP))
+			}
+
+			// Check game over
+			if sess.WrongGuesses >= sess.MaxWrong {
+				hangmanMutex.Lock()
+				delete(activeHangmans, groupJID)
+				hangmanMutex.Unlock()
+
+				_ = ctx.React("⚰️")
+				stage := hangmanStages[sess.MaxWrong]
+				return ctx.ReplyQuoted(fmt.Sprintf("⚰️ *ENFORCADO! GAME OVER!* ⚰️\n```%s```\n\nA palavra secreta era: *%s*!\nComece um novo jogo com `%sforca novo`.", stage, sess.Word, ctx.Config.Prefix))
+			}
+
+			// Continue game
+			display := renderWord(sess.Word, sess.GuessedLetters)
+			stage := hangmanStages[sess.WrongGuesses]
+			return ctx.ReplyQuoted(fmt.Sprintf("🪢 *FORCA* 🪢\n```%s```\n\n"+
+				"Palavra: *%s*\n"+
+				"Dica: *%s* | Erros: *%d / %d*\n"+
+				"Envie `%sforca [letra]` para o próximo palpite!",
+				stage, display, sess.Clue, sess.WrongGuesses, sess.MaxWrong, ctx.Config.Prefix))
+		},
+	})
+}
+
+func renderWord(word string, guessed map[rune]bool) string {
+	var b strings.Builder
+	for _, r := range word {
+		if guessed[r] {
+			b.WriteRune(r)
+			b.WriteByte(' ')
+		} else {
+			b.WriteString("_ ")
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
