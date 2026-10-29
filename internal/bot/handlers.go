@@ -19,7 +19,10 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 )
 
-var urlRegex = regexp.MustCompile(`(?i)(https?:\/\/|chat\.whatsapp\.com\/|wa\.me\/)`)
+var (
+	urlRegex     = regexp.MustCompile(`(?i)(https?:\/\/|chat\.whatsapp\.com\/|wa\.me\/)`)
+	botStartTime = time.Now()
+)
 
 type Handler struct {
 	client   *whatsmeow.Client
@@ -314,6 +317,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		IsGroup:   isGroup,
 		IsOwner:   isOwner,
 		StartTime: time.Now(),
+	BotStartTime: botStartTime,
 	}
 
 	// Execute command in dedicated goroutine with panic protection

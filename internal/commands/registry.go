@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -45,6 +46,7 @@ type Context struct {
 	IsGroup   bool
 	IsOwner   bool
 	StartTime time.Time
+	BotStartTime time.Time
 
 	// Mock testing hooks
 	MockReplies  []string
@@ -59,9 +61,39 @@ func (c *Context) Reply(text string) error {
 		c.MockReplies = append(c.MockReplies, text)
 		return nil
 	}
-	msg := &waE2E.Message{
-		Conversation: proto.String(text),
+
+	// Extract mentioned JIDs from @digits pattern in text (e.g. @5511999998888)
+	var mentionedJIDs []string
+	reMention := regexp.MustCompile(`@(\d{7,16})`)
+	matches := reMention.FindAllStringSubmatch(text, -1)
+	seenMentions := make(map[string]bool)
+	for _, m := range matches {
+		if len(m) > 1 {
+			phone := m[1]
+			jidStr := fmt.Sprintf("%s@s.whatsapp.net", phone)
+			if !seenMentions[jidStr] {
+				mentionedJIDs = append(mentionedJIDs, jidStr)
+				seenMentions[jidStr] = true
+			}
+		}
 	}
+
+	var msg *waE2E.Message
+	if len(mentionedJIDs) > 0 {
+		msg = &waE2E.Message{
+			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+				Text: proto.String(text),
+				ContextInfo: &waE2E.ContextInfo{
+					MentionedJID: mentionedJIDs,
+				},
+			},
+		}
+	} else {
+		msg = &waE2E.Message{
+			Conversation: proto.String(text),
+		}
+	}
+
 	_, err := c.Client.SendMessage(context.Background(), c.Chat, msg)
 	return err
 }
@@ -79,10 +111,28 @@ func (c *Context) ReplyQuoted(text string) error {
 		stanzaID = c.Event.Info.ID
 		quotedMsg = c.Event.Message
 	}
+
+	// Extract mentioned JIDs from @digits pattern in text (e.g. @5511999998888)
+	var mentionedJIDs []string
+	reMention := regexp.MustCompile(`@(\d{7,16})`)
+	matches := reMention.FindAllStringSubmatch(text, -1)
+	seenMentions := make(map[string]bool)
+	for _, m := range matches {
+		if len(m) > 1 {
+			phone := m[1]
+			jidStr := fmt.Sprintf("%s@s.whatsapp.net", phone)
+			if !seenMentions[jidStr] {
+				mentionedJIDs = append(mentionedJIDs, jidStr)
+				seenMentions[jidStr] = true
+			}
+		}
+	}
+
 	contextInfo := &waE2E.ContextInfo{
 		StanzaID:      proto.String(stanzaID),
 		Participant:   proto.String(participant),
 		QuotedMessage: quotedMsg,
+		MentionedJID:  mentionedJIDs,
 	}
 
 	msg := &waE2E.Message{

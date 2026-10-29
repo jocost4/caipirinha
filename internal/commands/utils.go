@@ -33,7 +33,11 @@ func RegisterUtilCommands(r *Registry) {
 		Handler: func(ctx *Context) error {
 			var m runtime.MemStats
 			runtime.ReadMemStats(&m)
-			uptime := time.Since(ctx.StartTime).Round(time.Second)
+			uptimeRef := ctx.BotStartTime
+			if uptimeRef.IsZero() {
+				uptimeRef = ctx.StartTime
+			}
+			uptime := time.Since(uptimeRef).Round(time.Second)
 
 			allocMB := float64(m.Alloc) / 1024 / 1024
 			sysMB := float64(m.Sys) / 1024 / 1024
