@@ -39,6 +39,7 @@ func setupTestEnv(t *testing.T) (*commands.Registry, *storage.DB, *config.Config
 	commands.RegisterGameCommands(reg)
 	commands.RegisterMediaDLCommands(reg)
 	commands.RegisterExtraUtilCommands(reg)
+	commands.RegisterChatCommands(reg)
 
 	return reg, db, cfg
 }
@@ -344,6 +345,36 @@ func TestExtraUtilCommands(t *testing.T) {
 		t.Errorf("expected wame link in reply, got %v", ctx.MockReplies)
 	}
 }
+
+func TestTTSGuards(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	tts := reg.Get("tts")
+	if tts == nil {
+		t.Fatal("tts command not registered")
+	}
+
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Chat:     types.NewJID("123", types.DefaultUserServer),
+	}
+
+	// Empty text should warn
+	_ = tts.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Digite o texto") {
+		t.Errorf("expected warning reply when tts has no text, got %v", ctx.MockReplies)
+	}
+
+	// Too long text should warn
+	ctx.MockReplies = nil
+	ctx.Body = strings.Repeat("a", 350)
+	_ = tts.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "muito longo") {
+		t.Errorf("expected warning reply when tts text is too long, got %v", ctx.MockReplies)
+	}
+}
+
 
 
 
