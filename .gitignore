@@ -6,4 +6,6 @@ bin/
 tmp/
 logs/
 *.log
+cookies.txt
+*.cookies
 

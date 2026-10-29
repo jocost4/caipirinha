@@ -57,6 +57,9 @@ caipirinha/
 ### 1. Pré-requisitos
 - **Go** 1.22+ instalado
 - **ffmpeg** instalado (`sudo apt install ffmpeg`)
+- **yt-dlp** atualizado instalado (`pip install -U yt-dlp`)
+- **deno** (ou node) instalado (exigido pelo yt-dlp para decodificação JS do YouTube)
+- *(Opcional para VPS)*: Arquivo `cookies.txt` na raiz para autenticação do YouTube e bypass de anti-bot
 
 ### 2. Configuração
 Copie o arquivo de exemplo:

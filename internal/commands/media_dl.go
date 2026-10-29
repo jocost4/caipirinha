@@ -9,6 +9,18 @@ import (
 	"time"
 )
 
+func getYTDLPCookiesArg() []string {
+	if path := os.Getenv("YTDLP_COOKIES"); path != "" {
+		if _, err := os.Stat(path); err == nil {
+			return []string{"--cookies", path}
+		}
+	}
+	if _, err := os.Stat("cookies.txt"); err == nil {
+		return []string{"--cookies", "cookies.txt"}
+	}
+	return nil
+}
+
 func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
@@ -19,16 +31,19 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 		searchArg = fmt.Sprintf("ytsearch1:%s", queryOrURL)
 	}
 
-	cmd := exec.Command(
-		"yt-dlp",
+	args := []string{
 		"--extract-audio",
 		"--audio-format", "mp3",
 		"--audio-quality", "5",
 		"--max-filesize", "25M",
 		"--no-playlist",
-		"-o", outTemplate,
-		searchArg,
-	)
+	}
+	if cArgs := getYTDLPCookiesArg(); len(cArgs) > 0 {
+		args = append(args, cArgs...)
+	}
+	args = append(args, "-o", outTemplate, searchArg)
+
+	cmd := exec.Command("yt-dlp", args...)
 
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -55,14 +70,17 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 		searchArg = fmt.Sprintf("ytsearch1:%s", queryOrURL)
 	}
 
-	cmd := exec.Command(
-		"yt-dlp",
+	args := []string{
 		"-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
 		"--max-filesize", "35M",
 		"--no-playlist",
-		"-o", outTemplate,
-		searchArg,
-	)
+	}
+	if cArgs := getYTDLPCookiesArg(); len(cArgs) > 0 {
+		args = append(args, cArgs...)
+	}
+	args = append(args, "-o", outTemplate, searchArg)
+
+	cmd := exec.Command("yt-dlp", args...)
 
 	out, err := cmd.CombinedOutput()
 	if err != nil {
