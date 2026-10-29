@@ -10,6 +10,7 @@ import (
 
 	"caipirinha/internal/commands"
 	"caipirinha/internal/config"
+	"caipirinha/internal/logger"
 	"caipirinha/internal/storage"
 
 	"go.mau.fi/whatsmeow"
@@ -245,6 +246,30 @@ func (h *Handler) handleMessage(evt *events.Message) {
 	// 4. Command Dispatcher
 	trimmed := strings.TrimSpace(rawText)
 	if !strings.HasPrefix(trimmed, h.cfg.Prefix) {
+		hasMedia := evt.Message != nil && (evt.Message.ImageMessage != nil || evt.Message.VideoMessage != nil || evt.Message.StickerMessage != nil || evt.Message.AudioMessage != nil)
+		mediaType := ""
+		if evt.Message != nil {
+			if evt.Message.ImageMessage != nil {
+				mediaType = "imagem"
+			} else if evt.Message.VideoMessage != nil {
+				mediaType = "vídeo"
+			} else if evt.Message.StickerMessage != nil {
+				mediaType = "figurinha"
+			} else if evt.Message.AudioMessage != nil {
+				mediaType = "áudio"
+			}
+		}
+
+		logger.LogMessage(logger.MessageLogInfo{
+			IsCmd:        false,
+			TextPreview:  rawText,
+			SenderName:   evt.Info.PushName,
+			SenderNumber: sender.User,
+			ChatID:       chat.String(),
+			IsGroup:      isGroup,
+			HasMedia:     hasMedia,
+			MediaType:    mediaType,
+		})
 		return
 	}
 
@@ -328,13 +353,41 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		}
 
 		h.storage.IncrementCommandCount(cmd.Name)
-		_, newLevel, leveledUp, _ := h.storage.AddXP(sender.ToNonAD().String(), 10)
+		userEco, _ := h.storage.GetUserEconomy(sender.ToNonAD().String())
+		newXP, newLevel, leveledUp, _ := h.storage.AddXP(sender.ToNonAD().String(), 10)
 		if leveledUp {
 			_ = ctx.Reply(fmt.Sprintf("🎉 Parabéns @%s! Você subiu para o *Nível %d*! 🌟", sender.User, newLevel))
 		}
+
+		startTime := time.Now()
 		err := cmd.Handler(ctx)
+		duration := time.Since(startTime)
+
+		levelVal := newLevel
+		xpVal := newXP
+		if userEco != nil && !leveledUp {
+			levelVal = userEco.Level
+		}
+
+		isAdmin, _ := ctx.IsSenderAdmin()
+
+		logger.LogMessage(logger.MessageLogInfo{
+			IsCmd:        true,
+			Command:      cmdName,
+			TextPreview:  rawText,
+			SenderName:   evt.Info.PushName,
+			SenderNumber: sender.User,
+			ChatID:       chat.String(),
+			IsGroup:      isGroup,
+			IsAdmin:      isAdmin,
+			IsOwner:      isOwner,
+			Level:        levelVal,
+			XP:           xpVal,
+			ProcDuration: duration,
+		})
+
 		if err != nil {
-			log.Printf("[WARN] Command %s failed: %v", cmdName, err)
+			logger.Warn("Command %s failed: %v", cmdName, err)
 		}
 	}()
 }

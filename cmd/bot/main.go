@@ -11,6 +11,7 @@ import (
 	"caipirinha/internal/bot"
 	"caipirinha/internal/commands"
 	"caipirinha/internal/config"
+	"caipirinha/internal/logger"
 	"caipirinha/internal/storage"
 )
 
@@ -29,13 +30,14 @@ func main() {
 	flag.Parse()
 
 	fmt.Print(banner)
+	_ = logger.Init("logs")
 
 	cfg := config.Load()
 	if *phoneFlag != "" {
 		cfg.PairPhone = *phoneFlag
 	}
 
-	log.Printf("[INFO] Inicializando %s (Prefixo: '%s', DB: '%s')...", cfg.BotName, cfg.Prefix, cfg.DBPath)
+	logger.Info("Inicializando %s (Prefixo: '%s', DB: '%s')...", cfg.BotName, cfg.Prefix, cfg.DBPath)
 
 	db, err := storage.New(cfg.DBPath)
 	if err != nil {
