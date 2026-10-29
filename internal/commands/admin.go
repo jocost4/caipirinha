@@ -351,4 +351,155 @@ func RegisterAdminCommands(r *Registry) {
 			return ctx.ReplyQuoted(strings.Join(msgs, "\n"))
 		},
 	})
+
+	// AntiFake (bloqueio de números internacionais não +55)
+	r.Register(&Command{
+		Name:         "antifake",
+		Aliases:      []string{"bloquearfake", "antifakes"},
+		Description:  "Ativa ou desativa a expulsão automática de números internacionais/virtuais (on/off)",
+		Category:     "Administração",
+		RequireGroup: true,
+		RequireAdmin: true,
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				current := ctx.Storage.IsAntiFake(ctx.Chat.String())
+				status := "desativado"
+				if current {
+					status = "ativado"
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("🎭 *Anti-Fake está atualmente %s.*\nUse `%santifake on` ou `%santifake off` para alterar.", status, ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
+			arg := strings.ToLower(ctx.Args[0])
+			switch arg {
+			case "on", "ativar", "1":
+				_ = ctx.Storage.SetAntiFake(ctx.Chat.String(), true)
+				return ctx.ReplyQuoted("🎭 *Anti-Fake ativado com sucesso!* Números internacionais suspeitos serão expulsos ao entrar ou enviar mensagens.")
+			case "off", "desativar", "0":
+				_ = ctx.Storage.SetAntiFake(ctx.Chat.String(), false)
+				return ctx.ReplyQuoted("🎭 *Anti-Fake desativado com sucesso.*\n")
+			default:
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Opção inválida. Use `%santifake on` ou `%santifake off`.", ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+		},
+	})
+
+	// AutoSticker (criação automática de figurinhas para qualquer foto enviada)
+	r.Register(&Command{
+		Name:         "autosticker",
+		Aliases:      []string{"autofig", "autofigurinha"},
+		Description:  "Ativa ou desativa a conversão automática de imagens enviadas em figurinhas (on/off)",
+		Category:     "Administração",
+		RequireGroup: true,
+		RequireAdmin: true,
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				current := ctx.Storage.IsAutoSticker(ctx.Chat.String())
+				status := "desativado"
+				if current {
+					status = "ativado"
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("🖼️ *Auto-Sticker está atualmente %s.*\nUse `%sautosticker on` ou `%sautosticker off` para alterar.", status, ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
+			arg := strings.ToLower(ctx.Args[0])
+			switch arg {
+			case "on", "ativar", "1":
+				_ = ctx.Storage.SetAutoSticker(ctx.Chat.String(), true)
+				return ctx.ReplyQuoted("🖼️ *Auto-Sticker ativado com sucesso!* Qualquer imagem enviada será convertida automaticamente em figurinha.")
+			case "off", "desativar", "0":
+				_ = ctx.Storage.SetAutoSticker(ctx.Chat.String(), false)
+				return ctx.ReplyQuoted("🖼️ *Auto-Sticker desativado com sucesso.*\n")
+			default:
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Opção inválida. Use `%sautosticker on` ou `%sautosticker off`.", ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+		},
+	})
+
+	// Welcome (Boas-vindas)
+	r.Register(&Command{
+		Name:         "welcome",
+		Aliases:      []string{"bemvindo", "bv"},
+		Description:  "Configura mensagem de boas-vindas do grupo (on/off ou mensagem personalizada)",
+		Category:     "Administração",
+		RequireGroup: true,
+		RequireAdmin: true,
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				enabled, msg, _ := ctx.Storage.GetWelcome(ctx.Chat.String())
+				status := "desativado"
+				if enabled {
+					status = "ativado"
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("👋 *Boas-Vindas está atualmente %s.*\nMensagem atual: \"%s\"\n\nPara ativar: `%swelcome on`\nPara desativar: `%swelcome off`\nPara definir mensagem: `%swelcome Olá {user}, seja bem-vindo ao {group}!`", status, msg, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
+			arg := strings.ToLower(ctx.Args[0])
+			if arg == "on" || arg == "ativar" {
+				_, currentMsg, _ := ctx.Storage.GetWelcome(ctx.Chat.String())
+				if currentMsg == "" {
+					currentMsg = "👋 Bem-vindo(a) ao grupo {group}, @{user}!"
+				}
+				_ = ctx.Storage.SetWelcome(ctx.Chat.String(), true, currentMsg)
+				return ctx.ReplyQuoted("👋 *Mensagem de boas-vindas ativada com sucesso!*")
+			} else if arg == "off" || arg == "desativar" {
+				_, currentMsg, _ := ctx.Storage.GetWelcome(ctx.Chat.String())
+				_ = ctx.Storage.SetWelcome(ctx.Chat.String(), false, currentMsg)
+				return ctx.ReplyQuoted("👋 *Mensagem de boas-vindas desativada com sucesso!*")
+			}
+
+			// Custom message
+			customMsg := ctx.Body
+			if customMsg == "" {
+				customMsg = strings.Join(ctx.Args, " ")
+			}
+			_ = ctx.Storage.SetWelcome(ctx.Chat.String(), true, customMsg)
+			return ctx.ReplyQuoted(fmt.Sprintf("👋 *Mensagem de boas-vindas atualizada e ativada!*\nNova mensagem: \"%s\"", customMsg))
+		},
+	})
+
+	// Goodbye (Despedida)
+	r.Register(&Command{
+		Name:         "goodbye",
+		Aliases:      []string{"adeus", "sair"},
+		Description:  "Configura ou ativa/desativa mensagens de despedida (on/off/[mensagem])",
+		Category:     "Administração",
+		RequireGroup: true,
+		RequireAdmin: true,
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				enabled, msg, _ := ctx.Storage.GetGoodbye(ctx.Chat.String())
+				status := "desativado"
+				if enabled {
+					status = "ativado"
+				}
+				if msg == "" {
+					msg = "👋 Adeus @{user}, sentiremos sua falta!"
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("👋 *Mensagem de despedida está atualmente %s.*\nMensagem atual: \"%s\"\n\nUse `%sgoodbye on`, `%sgoodbye off` ou `%sgoodbye [mensagem personalizada]`.", status, msg, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
+			arg := strings.ToLower(ctx.Args[0])
+			if arg == "on" || arg == "ativar" {
+				_, currentMsg, _ := ctx.Storage.GetGoodbye(ctx.Chat.String())
+				if currentMsg == "" {
+					currentMsg = "👋 Adeus @{user}, sentiremos sua falta!"
+				}
+				_ = ctx.Storage.SetGoodbye(ctx.Chat.String(), true, currentMsg)
+				return ctx.ReplyQuoted("👋 *Mensagem de despedida ativada com sucesso!*")
+			} else if arg == "off" || arg == "desativar" {
+				_, currentMsg, _ := ctx.Storage.GetGoodbye(ctx.Chat.String())
+				_ = ctx.Storage.SetGoodbye(ctx.Chat.String(), false, currentMsg)
+				return ctx.ReplyQuoted("👋 *Mensagem de despedida desativada com sucesso!*")
+			}
+
+			// Custom message
+			customMsg := ctx.Body
+			if customMsg == "" {
+				customMsg = strings.Join(ctx.Args, " ")
+			}
+			_ = ctx.Storage.SetGoodbye(ctx.Chat.String(), true, customMsg)
+			return ctx.ReplyQuoted(fmt.Sprintf("👋 *Mensagem de despedida atualizada e ativada!*\nNova mensagem: \"%s\"", customMsg))
+		},
+	})
 }

@@ -40,8 +40,12 @@ func (d *DB) initSchema() error {
 		jid TEXT PRIMARY KEY,
 		name TEXT,
 		antilink INTEGER DEFAULT 0,
-		muted INTEGER DEFAULT 0,
-		welcome_msg TEXT
+		antifake INTEGER DEFAULT 0,
+		autosticker INTEGER DEFAULT 0,
+		welcome_enabled INTEGER DEFAULT 0,
+		welcome_msg TEXT,
+		goodbye_enabled INTEGER DEFAULT 0,
+		goodbye_msg TEXT
 	);
 
 	CREATE TABLE IF NOT EXISTS users (
@@ -87,6 +91,96 @@ func (d *DB) IsAntiLink(groupJID string) bool {
 		return false
 	}
 	return antilink == 1
+}
+
+// AntiFake helpers
+func (d *DB) SetAntiFake(groupJID string, enabled bool) error {
+	val := 0
+	if enabled {
+		val = 1
+	}
+	_, err := d.sql.Exec(`
+		INSERT INTO groups (jid, antifake) VALUES (?, ?)
+		ON CONFLICT(jid) DO UPDATE SET antifake = excluded.antifake;
+	`, groupJID, val)
+	return err
+}
+
+func (d *DB) IsAntiFake(groupJID string) bool {
+	var antifake int
+	err := d.sql.QueryRow(`SELECT antifake FROM groups WHERE jid = ?`, groupJID).Scan(&antifake)
+	if err != nil {
+		return false
+	}
+	return antifake == 1
+}
+
+// AutoSticker helpers
+func (d *DB) SetAutoSticker(groupJID string, enabled bool) error {
+	val := 0
+	if enabled {
+		val = 1
+	}
+	_, err := d.sql.Exec(`
+		INSERT INTO groups (jid, autosticker) VALUES (?, ?)
+		ON CONFLICT(jid) DO UPDATE SET autosticker = excluded.autosticker;
+	`, groupJID, val)
+	return err
+}
+
+func (d *DB) IsAutoSticker(groupJID string) bool {
+	var autosticker int
+	err := d.sql.QueryRow(`SELECT autosticker FROM groups WHERE jid = ?`, groupJID).Scan(&autosticker)
+	if err != nil {
+		return false
+	}
+	return autosticker == 1
+}
+
+// Welcome helpers
+func (d *DB) SetWelcome(groupJID string, enabled bool, customMsg string) error {
+	val := 0
+	if enabled {
+		val = 1
+	}
+	_, err := d.sql.Exec(`
+		INSERT INTO groups (jid, welcome_enabled, welcome_msg) VALUES (?, ?, ?)
+		ON CONFLICT(jid) DO UPDATE SET welcome_enabled = excluded.welcome_enabled, welcome_msg = excluded.welcome_msg;
+	`, groupJID, val, customMsg)
+	return err
+}
+
+func (d *DB) GetWelcome(groupJID string) (bool, string, error) {
+	var enabled int
+	var msg sql.NullString
+	err := d.sql.QueryRow(`SELECT welcome_enabled, welcome_msg FROM groups WHERE jid = ?`, groupJID).Scan(&enabled, &msg)
+	if err != nil {
+		return false, "", nil
+	}
+	return enabled == 1, msg.String, nil
+}
+
+// Goodbye helpers
+func (d *DB) SetGoodbye(groupJID string, enabled bool, customMsg string) error {
+	val := 0
+	if enabled {
+		val = 1
+	}
+	_, err := d.sql.Exec(`
+		INSERT INTO groups (jid, goodbye_enabled, goodbye_msg) VALUES (?, ?, ?)
+		ON CONFLICT(jid) DO UPDATE SET goodbye_enabled = excluded.goodbye_enabled, goodbye_msg = excluded.goodbye_msg;
+	`, groupJID, val, customMsg)
+	return err
+}
+
+func (d *DB) GetGoodbye(groupJID string) (bool, string, error) {
+	var enabled int
+	var msg sql.NullString
+	err := d.sql.QueryRow(`SELECT goodbye_enabled, goodbye_msg FROM groups WHERE jid = ?`, groupJID).Scan(&enabled, &msg)
+	if err != nil {
+		return false, "", nil
+	}
+	return enabled == 1, msg.String, nil
 }
 
 func (d *DB) IncrementCommandCount(name string) {

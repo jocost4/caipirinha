@@ -375,6 +375,58 @@ func TestTTSGuards(t *testing.T) {
 	}
 }
 
+func TestGroupHandlersConfig(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	antifake := reg.Get("antifake")
+	autosticker := reg.Get("autosticker")
+	welcome := reg.Get("welcome")
+	goodbye := reg.Get("goodbye")
+	if antifake == nil || autosticker == nil || welcome == nil || goodbye == nil {
+		t.Fatal("handler commands not registered")
+	}
+
+	groupJID := types.NewJID("12345678-group", types.GroupServer)
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Chat:     groupJID,
+		IsGroup:  true,
+		IsOwner:  true,
+	}
+
+	// Test AntiFake
+	ctx.Args = []string{"on"}
+	_ = antifake.Handler(ctx)
+	if !db.IsAntiFake(groupJID.String()) {
+		t.Errorf("expected antifake to be true in db")
+	}
+
+	// Test AutoSticker
+	ctx.Args = []string{"on"}
+	_ = autosticker.Handler(ctx)
+	if !db.IsAutoSticker(groupJID.String()) {
+		t.Errorf("expected autosticker to be true in db")
+	}
+
+	// Test Welcome
+	ctx.Args = []string{"on"}
+	_ = welcome.Handler(ctx)
+	enabled, _, _ := db.GetWelcome(groupJID.String())
+	if !enabled {
+		t.Errorf("expected welcome to be enabled in db")
+	}
+
+	// Test Goodbye
+	ctx.Args = []string{"on"}
+	_ = goodbye.Handler(ctx)
+	goodbyeEnabled, _, _ := db.GetGoodbye(groupJID.String())
+	if !goodbyeEnabled {
+		t.Errorf("expected goodbye to be enabled in db")
+	}
+}
+
+
 
 
 
