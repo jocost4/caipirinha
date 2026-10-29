@@ -42,6 +42,7 @@ func setupTestEnv(t *testing.T) (*commands.Registry, *storage.DB, *config.Config
 	commands.RegisterChatCommands(reg)
 	commands.RegisterMemeCommands(reg)
 	commands.RegisterTicTacToeCommands(reg)
+	commands.RegisterTTPCommands(reg)
 
 	return reg, db, cfg
 }
@@ -537,6 +538,45 @@ func TestTicTacToeCommand(t *testing.T) {
 	_ = ttt.Handler(ctx)
 	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "encerrada") {
 		t.Errorf("expected game cancel reply, got %v", ctx.MockReplies)
+	}
+}
+
+func TestTTPCommands(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	ttp := reg.Get("ttp")
+	attp := reg.Get("attp")
+	if ttp == nil || attp == nil {
+		t.Fatal("ttp/attp commands not registered")
+	}
+
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Chat:     types.NewJID("123", types.DefaultUserServer),
+	}
+
+	// Empty text should warn
+	_ = ttp.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Digite o texto") {
+		t.Errorf("expected warning reply when ttp has no text, got %v", ctx.MockReplies)
+	}
+
+	// With text, should create sticker
+	ctx.MockReplies = nil
+	ctx.Body = "Olá Mundo"
+	_ = ttp.Handler(ctx)
+	if len(ctx.MockStickers) == 0 {
+		t.Errorf("expected sticker in mock stickers, got %v", ctx.MockStickers)
+	}
+
+	// Test ATTP
+	ctx.MockReplies = nil
+	ctx.MockStickers = nil
+	ctx.Body = "Bom Dia"
+	_ = attp.Handler(ctx)
+	if len(ctx.MockStickers) == 0 {
+		t.Errorf("expected animated sticker in mock stickers, got %v", ctx.MockStickers)
 	}
 }
 
