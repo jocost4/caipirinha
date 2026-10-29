@@ -251,8 +251,13 @@ func RegisterEconomyCommands(r *Registry) {
 
 			amount := 0
 			for _, arg := range ctx.Args {
-				clean := strings.TrimPrefix(arg, "@")
-				if val, err := strconv.Atoi(clean); err == nil && val > 0 {
+				if strings.HasPrefix(arg, "@") {
+					continue
+				}
+				if len(targets) > 0 && (arg == targets[0].User || strings.Contains(arg, targets[0].User)) {
+					continue
+				}
+				if val, err := strconv.Atoi(arg); err == nil && val > 0 {
 					amount = val
 					break
 				}

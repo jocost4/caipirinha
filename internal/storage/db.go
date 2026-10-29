@@ -368,8 +368,15 @@ func (d *DB) TransferBalance(fromJID, toJID string, amount int) (int, error) {
 
 	var fromBal int
 	err = tx.QueryRow(`SELECT balance FROM users WHERE jid = ?`, fromJID).Scan(&fromBal)
-	if err == sql.ErrNoRows || fromBal < amount {
-		return fromBal, fmt.Errorf("saldo insuficiente")
+	if err == sql.ErrNoRows {
+		fromBal = 100
+		_, _ = tx.Exec(`INSERT INTO users (jid, balance, xp, level, last_daily, last_mine) VALUES (?, 100, 0, 1, '', 0)`, fromJID)
+	} else if err != nil {
+		return 0, err
+	}
+
+	if fromBal < amount {
+		return fromBal, fmt.Errorf("saldo insuficiente (seu saldo é de %d moedas)", fromBal)
 	}
 
 	_, err = tx.Exec(`UPDATE users SET balance = balance - ? WHERE jid = ?`, amount, fromJID)
