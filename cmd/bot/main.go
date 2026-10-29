@@ -55,6 +55,7 @@ func main() {
 	commands.RegisterMemeCommands(registry)
 	commands.RegisterTicTacToeCommands(registry)
 	commands.RegisterTTPCommands(registry)
+	commands.RegisterEconomyCommands(registry)
 	log.Printf("[INFO] %d comandos registrados com sucesso.", len(registry.All()))
 
 	// Initialize WhatsApp client

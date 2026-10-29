@@ -3,6 +3,8 @@ package storage
 import (
 	"database/sql"
 	"fmt"
+	"math"
+	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -51,7 +53,11 @@ func (d *DB) initSchema() error {
 	CREATE TABLE IF NOT EXISTS users (
 		jid TEXT PRIMARY KEY,
 		warnings INTEGER DEFAULT 0,
-		is_banned INTEGER DEFAULT 0
+		is_banned INTEGER DEFAULT 0,
+		balance INTEGER DEFAULT 100,
+		xp INTEGER DEFAULT 0,
+		level INTEGER DEFAULT 1,
+		last_daily TEXT DEFAULT ''
 	);
 
 	CREATE TABLE IF NOT EXISTS bot_stats (
@@ -68,7 +74,16 @@ func (d *DB) initSchema() error {
 	);
 	`
 	_, err := d.sql.Exec(query)
-	return err
+	if err != nil {
+		return err
+	}
+
+	// Run migrations for existing databases
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN balance INTEGER DEFAULT 100;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN xp INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN level INTEGER DEFAULT 1;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_daily TEXT DEFAULT '';`)
+	return nil
 }
 
 // Group settings helpers
@@ -243,4 +258,168 @@ func (d *DB) GetWarnings(groupJID, userJID string) (int, error) {
 		return 0, nil
 	}
 	return warnings, nil
+}
+
+// User Economy & Leveling
+
+type UserData struct {
+	JID       string
+	Balance   int
+	XP        int
+	Level     int
+	LastDaily string
+}
+
+func (d *DB) GetUserEconomy(jid string) (*UserData, error) {
+	var u UserData
+	u.JID = jid
+	err := d.sql.QueryRow(`
+		SELECT balance, xp, level, COALESCE(last_daily, '')
+		FROM users WHERE jid = ?
+	`, jid).Scan(&u.Balance, &u.XP, &u.Level, &u.LastDaily)
+	if err == sql.ErrNoRows {
+		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, xp, level, last_daily) VALUES (?, 100, 0, 1, '')`, jid)
+		return &UserData{JID: jid, Balance: 100, XP: 0, Level: 1}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+func (d *DB) AddBalance(jid string, amount int) (int, error) {
+	_, err := d.sql.Exec(`
+		INSERT INTO users (jid, balance, xp, level, last_daily) VALUES (?, 100 + ?, 0, 1, '')
+		ON CONFLICT(jid) DO UPDATE SET balance = balance + excluded.balance - 100;
+	`, jid, amount)
+	if err != nil {
+		return 0, err
+	}
+	var newBal int
+	_ = d.sql.QueryRow(`SELECT balance FROM users WHERE jid = ?`, jid).Scan(&newBal)
+	return newBal, nil
+}
+
+func (d *DB) ClaimDaily(jid string, bonus int) (bool, int, error) {
+	u, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return false, 0, err
+	}
+	today := time.Now().Format("2006-01-02")
+	if u.LastDaily == today {
+		return false, u.Balance, nil
+	}
+
+	newBal := u.Balance + bonus
+	_, err = d.sql.Exec(`
+		INSERT INTO users (jid, balance, last_daily) VALUES (?, ?, ?)
+		ON CONFLICT(jid) DO UPDATE SET balance = balance + ?, last_daily = ?;
+	`, jid, newBal, today, bonus, today)
+	if err != nil {
+		return false, 0, err
+	}
+	return true, newBal, nil
+}
+
+func (d *DB) TransferBalance(fromJID, toJID string, amount int) (int, error) {
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var fromBal int
+	err = tx.QueryRow(`SELECT balance FROM users WHERE jid = ?`, fromJID).Scan(&fromBal)
+	if err == sql.ErrNoRows || fromBal < amount {
+		return fromBal, fmt.Errorf("saldo insuficiente")
+	}
+
+	_, err = tx.Exec(`UPDATE users SET balance = balance - ? WHERE jid = ?`, amount, fromJID)
+	if err != nil {
+		return 0, err
+	}
+
+	_, err = tx.Exec(`
+		INSERT INTO users (jid, balance) VALUES (?, 100 + ?)
+		ON CONFLICT(jid) DO UPDATE SET balance = balance + ?;
+	`, toJID, amount, amount)
+	if err != nil {
+		return 0, err
+	}
+
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+
+	return fromBal - amount, nil
+}
+
+func (d *DB) AddXP(jid string, amount int) (newXP, newLevel int, leveledUp bool, err error) {
+	u, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return 0, 0, false, err
+	}
+
+	newXP = u.XP + amount
+	calcLevel := int(math.Sqrt(float64(newXP)/50.0)) + 1
+	if calcLevel < 1 {
+		calcLevel = 1
+	}
+	if calcLevel > u.Level {
+		leveledUp = true
+		newLevel = calcLevel
+	} else {
+		newLevel = u.Level
+	}
+
+	_, err = d.sql.Exec(`
+		INSERT INTO users (jid, xp, level) VALUES (?, ?, ?)
+		ON CONFLICT(jid) DO UPDATE SET xp = excluded.xp, level = excluded.level;
+	`, jid, newXP, newLevel)
+	return newXP, newLevel, leveledUp, err
+}
+
+type UserRank struct {
+	JID     string
+	Balance int
+	XP      int
+	Level   int
+}
+
+func (d *DB) GetTopBalance(limit int) ([]UserRank, error) {
+	rows, err := d.sql.Query(`
+		SELECT jid, balance, xp, level FROM users ORDER BY balance DESC LIMIT ?
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ranks []UserRank
+	for rows.Next() {
+		var r UserRank
+		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level); err == nil {
+			ranks = append(ranks, r)
+		}
+	}
+	return ranks, nil
+}
+
+func (d *DB) GetTopLevel(limit int) ([]UserRank, error) {
+	rows, err := d.sql.Query(`
+		SELECT jid, balance, xp, level FROM users ORDER BY xp DESC LIMIT ?
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ranks []UserRank
+	for rows.Next() {
+		var r UserRank
+		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level); err == nil {
+			ranks = append(ranks, r)
+		}
+	}
+	return ranks, nil
 }

@@ -43,6 +43,7 @@ func setupTestEnv(t *testing.T) (*commands.Registry, *storage.DB, *config.Config
 	commands.RegisterMemeCommands(reg)
 	commands.RegisterTicTacToeCommands(reg)
 	commands.RegisterTTPCommands(reg)
+	commands.RegisterEconomyCommands(reg)
 
 	return reg, db, cfg
 }
@@ -577,6 +578,68 @@ func TestTTPCommands(t *testing.T) {
 	_ = attp.Handler(ctx)
 	if len(ctx.MockStickers) == 0 {
 		t.Errorf("expected animated sticker in mock stickers, got %v", ctx.MockStickers)
+	}
+}
+
+func TestEconomyCommands(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	saldo := reg.Get("saldo")
+	daily := reg.Get("daily")
+	level := reg.Get("level")
+	rank := reg.Get("rank")
+	sorteio := reg.Get("sorteio")
+	if saldo == nil || daily == nil || level == nil || rank == nil || sorteio == nil {
+		t.Fatal("economy commands not registered")
+	}
+
+	userJID := types.NewJID("556599991234", types.DefaultUserServer)
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Sender:   userJID,
+		Chat:     userJID,
+	}
+
+	// 1. Initial Saldo (default 100)
+	_ = saldo.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "100 moedas") {
+		t.Errorf("expected default 100 coins in saldo, got %v", ctx.MockReplies)
+	}
+	ctx.MockReplies = nil
+
+	// 2. Claim Daily (+500 -> 600)
+	_ = daily.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "600 moedas") {
+		t.Errorf("expected 600 coins after daily, got %v", ctx.MockReplies)
+	}
+	ctx.MockReplies = nil
+
+	// 3. Second daily today should be blocked
+	_ = daily.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "já resgatou") {
+		t.Errorf("expected daily cooldown notice, got %v", ctx.MockReplies)
+	}
+	ctx.MockReplies = nil
+
+	// 4. Level command
+	_ = level.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Nível: *1*") {
+		t.Errorf("expected level 1 profile, got %v", ctx.MockReplies)
+	}
+	ctx.MockReplies = nil
+
+	// 5. Ranking command
+	_ = rank.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "TOP 10") {
+		t.Errorf("expected ranking reply, got %v", ctx.MockReplies)
+	}
+	ctx.MockReplies = nil
+
+	// 6. Sorteio mock
+	_ = sorteio.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Sorteio Concluído") {
+		t.Errorf("expected sorteio mock reply, got %v", ctx.MockReplies)
 	}
 }
 

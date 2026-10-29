@@ -328,6 +328,10 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		}
 
 		h.storage.IncrementCommandCount(cmd.Name)
+		_, newLevel, leveledUp, _ := h.storage.AddXP(sender.ToNonAD().String(), 10)
+		if leveledUp {
+			_ = ctx.Reply(fmt.Sprintf("🎉 Parabéns @%s! Você subiu para o *Nível %d*! 🌟", sender.User, newLevel))
+		}
 		err := cmd.Handler(ctx)
 		if err != nil {
 			log.Printf("[WARN] Command %s failed: %v", cmdName, err)
