@@ -17,26 +17,28 @@ func getTargetJIDs(ctx *Context) []types.JID {
 	seen := make(map[string]bool)
 
 	// Check mentioned JIDs in message
-	extMsg := ctx.Event.Message.GetExtendedTextMessage()
-	if extMsg != nil && extMsg.GetContextInfo() != nil {
-		for _, m := range extMsg.GetContextInfo().GetMentionedJID() {
-			jid, err := types.ParseJID(m)
-			if err == nil {
-				jid = jid.ToNonAD()
-				if !seen[jid.String()] {
-					targets = append(targets, jid)
-					seen[jid.String()] = true
+	if ctx.Event != nil && ctx.Event.Message != nil {
+		extMsg := ctx.Event.Message.GetExtendedTextMessage()
+		if extMsg != nil && extMsg.GetContextInfo() != nil {
+			for _, m := range extMsg.GetContextInfo().GetMentionedJID() {
+				jid, err := types.ParseJID(m)
+				if err == nil {
+					jid = jid.ToNonAD()
+					if !seen[jid.String()] {
+						targets = append(targets, jid)
+						seen[jid.String()] = true
+					}
 				}
 			}
-		}
-		// Check quoted message participant
-		if extMsg.GetContextInfo().GetParticipant() != "" {
-			jid, err := types.ParseJID(extMsg.GetContextInfo().GetParticipant())
-			if err == nil {
-				jid = jid.ToNonAD()
-				if !seen[jid.String()] {
-					targets = append(targets, jid)
-					seen[jid.String()] = true
+			// Check quoted message participant
+			if extMsg.GetContextInfo().GetParticipant() != "" {
+				jid, err := types.ParseJID(extMsg.GetContextInfo().GetParticipant())
+				if err == nil {
+					jid = jid.ToNonAD()
+					if !seen[jid.String()] {
+						targets = append(targets, jid)
+						seen[jid.String()] = true
+					}
 				}
 			}
 		}
@@ -239,6 +241,114 @@ func RegisterAdminCommands(r *Registry) {
 			default:
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Opção inválida. Use `%santilink on` ou `%santilink off`.", ctx.Config.Prefix, ctx.Config.Prefix))
 			}
+		},
+	})
+
+	r.Register(&Command{
+		Name:            "soadm",
+		Aliases:         []string{"onlyadms", "fechar", "abrir", "lock"},
+		Description:     "Alterna permissão de envio de mensagens no grupo (apenas admins ou todos)",
+		Category:        "Administração",
+		RequireGroup:    true,
+		RequireAdmin:    true,
+		RequireBotAdmin: true,
+		Handler: func(ctx *Context) error {
+			if ctx.Client == nil {
+				return ctx.ReplyQuoted("✅ Configuração do grupo alterada com sucesso.")
+			}
+			info, err := ctx.GetGroupInfo()
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao obter dados do grupo: %v", err))
+			}
+
+			// Toggle announcement mode or follow argument
+			newAnnounce := !info.GroupAnnounce.IsAnnounce
+			if len(ctx.Args) > 0 {
+				arg := strings.ToLower(ctx.Args[0])
+				if arg == "on" || arg == "fechar" || arg == "fechado" {
+					newAnnounce = true
+				} else if arg == "off" || arg == "abrir" || arg == "aberto" {
+					newAnnounce = false
+				}
+			}
+
+			err = ctx.Client.SetGroupAnnounce(context.Background(), ctx.Chat, newAnnounce)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao alterar configuração do grupo: %v", err))
+			}
+
+			if newAnnounce {
+				return ctx.ReplyQuoted("🔒 *Grupo fechado!* Apenas administradores podem enviar mensagens.")
+			}
+			return ctx.ReplyQuoted("🔓 *Grupo aberto!* Todos os participantes podem enviar mensagens.")
+		},
+	})
+
+	r.Register(&Command{
+		Name:            "warn",
+		Aliases:         []string{"aviso", "advertir"},
+		Description:     "Adiciona uma advertência a um membro (3 advertências = ban)",
+		Category:        "Administração",
+		RequireGroup:    true,
+		RequireAdmin:    true,
+		Handler: func(ctx *Context) error {
+			targets := getTargetJIDs(ctx)
+			if len(targets) == 0 {
+				return ctx.ReplyQuoted("⚠️ Mencione o usuário ou responda à mensagem de quem deseja advertir.")
+			}
+
+			var msgs []string
+			for _, target := range targets {
+				userStr := target.ToNonAD().String()
+				count, err := ctx.Storage.AddWarning(ctx.Chat.String(), userStr)
+				if err != nil {
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao registrar advertência: %v", err))
+				}
+
+				if count >= 3 {
+					_ = ctx.Storage.ResetWarnings(ctx.Chat.String(), userStr)
+					if ctx.Client != nil {
+						isBotAdmin, _ := ctx.IsBotAdmin()
+						if isBotAdmin {
+							_, _ = ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{target}, whatsmeow.ParticipantChangeRemove)
+							msgs = append(msgs, fmt.Sprintf("🚨 @%s atingiu 3/3 advertências e foi *banido* do grupo!", target.User))
+							continue
+						}
+					}
+					msgs = append(msgs, fmt.Sprintf("🚨 @%s atingiu 3/3 advertências! (O bot não tem permissão de admin para expulsar)", target.User))
+				} else {
+					msgs = append(msgs, fmt.Sprintf("⚠️ @%s recebeu uma advertência! [%d/3]", target.User, count))
+				}
+			}
+
+			return ctx.ReplyQuoted(strings.Join(msgs, "\n"))
+		},
+	})
+
+	r.Register(&Command{
+		Name:            "unwarn",
+		Aliases:         []string{"desavisar", "tiraraviso"},
+		Description:     "Remove uma advertência de um membro",
+		Category:        "Administração",
+		RequireGroup:    true,
+		RequireAdmin:    true,
+		Handler: func(ctx *Context) error {
+			targets := getTargetJIDs(ctx)
+			if len(targets) == 0 {
+				return ctx.ReplyQuoted("⚠️ Mencione o usuário ou responda à mensagem de quem deseja remover o aviso.")
+			}
+
+			var msgs []string
+			for _, target := range targets {
+				userStr := target.ToNonAD().String()
+				count, err := ctx.Storage.RemoveWarning(ctx.Chat.String(), userStr)
+				if err != nil {
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao remover advertência: %v", err))
+				}
+				msgs = append(msgs, fmt.Sprintf("✅ Advertência removida de @%s! Restam: [%d/3]", target.User, count))
+			}
+
+			return ctx.ReplyQuoted(strings.Join(msgs, "\n"))
 		},
 	})
 }

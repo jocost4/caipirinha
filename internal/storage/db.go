@@ -54,6 +54,14 @@ func (d *DB) initSchema() error {
 		key TEXT PRIMARY KEY,
 		value INTEGER DEFAULT 0
 	);
+
+	CREATE TABLE IF NOT EXISTS group_warnings (
+		group_jid TEXT,
+		user_jid TEXT,
+		warnings INTEGER DEFAULT 0,
+		last_warn_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY(group_jid, user_jid)
+	);
 	`
 	_, err := d.sql.Exec(query)
 	return err
@@ -86,4 +94,59 @@ func (d *DB) IncrementCommandCount(name string) {
 		INSERT INTO bot_stats (key, value) VALUES (?, 1)
 		ON CONFLICT(key) DO UPDATE SET value = value + 1;
 	`, "cmd:"+name)
+}
+
+// AddWarning increments a user's warnings in a group and returns the new count
+func (d *DB) AddWarning(groupJID, userJID string) (int, error) {
+	_, err := d.sql.Exec(`
+		INSERT INTO group_warnings (group_jid, user_jid, warnings, last_warn_date)
+		VALUES (?, ?, 1, CURRENT_TIMESTAMP)
+		ON CONFLICT(group_jid, user_jid) DO UPDATE SET
+			warnings = warnings + 1,
+			last_warn_date = CURRENT_TIMESTAMP;
+	`, groupJID, userJID)
+	if err != nil {
+		return 0, err
+	}
+	return d.GetWarnings(groupJID, userJID)
+}
+
+// RemoveWarning decrements a user's warnings in a group
+func (d *DB) RemoveWarning(groupJID, userJID string) (int, error) {
+	count, err := d.GetWarnings(groupJID, userJID)
+	if err != nil {
+		return 0, err
+	}
+	if count <= 0 {
+		return 0, nil
+	}
+	count--
+	_, err = d.sql.Exec(`
+		UPDATE group_warnings SET warnings = ?, last_warn_date = CURRENT_TIMESTAMP
+		WHERE group_jid = ? AND user_jid = ?;
+	`, count, groupJID, userJID)
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+// ResetWarnings resets a user's warnings in a group to 0
+func (d *DB) ResetWarnings(groupJID, userJID string) error {
+	_, err := d.sql.Exec(`
+		DELETE FROM group_warnings WHERE group_jid = ? AND user_jid = ?;
+	`, groupJID, userJID)
+	return err
+}
+
+// GetWarnings returns current warning count
+func (d *DB) GetWarnings(groupJID, userJID string) (int, error) {
+	var warnings int
+	err := d.sql.QueryRow(`
+		SELECT warnings FROM group_warnings WHERE group_jid = ? AND user_jid = ?;
+	`, groupJID, userJID).Scan(&warnings)
+	if err != nil {
+		return 0, nil
+	}
+	return warnings, nil
 }

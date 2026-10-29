@@ -1,0 +1,351 @@
+package commands_test
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"caipirinha/internal/commands"
+	"caipirinha/internal/config"
+	"caipirinha/internal/storage"
+
+	"go.mau.fi/whatsmeow/types"
+)
+
+func setupTestEnv(t *testing.T) (*commands.Registry, *storage.DB, *config.Config) {
+	tmpDB := "test_caipirinha_" + t.Name() + ".db"
+	db, err := storage.New(tmpDB)
+	if err != nil {
+		t.Fatalf("failed to open test db: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = db.Close()
+		_ = os.Remove(tmpDB)
+		_ = os.Remove(tmpDB + "-wal")
+		_ = os.Remove(tmpDB + "-shm")
+	})
+
+	cfg := &config.Config{
+		BotName:      "Caipirinha Test",
+		Prefix:       "!",
+		OwnerNumbers: []string{"5565999999999"},
+	}
+
+	reg := commands.NewRegistry()
+	commands.RegisterUtilCommands(reg)
+	commands.RegisterAdminCommands(reg)
+	commands.RegisterStickerCommands(reg)
+	commands.RegisterGameCommands(reg)
+	commands.RegisterMediaDLCommands(reg)
+	commands.RegisterExtraUtilCommands(reg)
+
+	return reg, db, cfg
+}
+
+func TestPingCommand(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	cmd := reg.Get("ping")
+	if cmd == nil {
+		t.Fatal("ping command not registered")
+	}
+
+	ctx := &commands.Context{
+		Storage:   db,
+		Config:    cfg,
+		Registry:  reg,
+		Command:   "ping",
+		StartTime: time.Now(),
+		Chat:      types.NewJID("12345", types.DefaultUserServer),
+		Sender:    types.NewJID("12345", types.DefaultUserServer),
+	}
+
+	err := cmd.Handler(ctx)
+	if err != nil {
+		t.Fatalf("ping handler returned error: %v", err)
+	}
+
+	if len(ctx.MockReplies) == 0 {
+		t.Fatal("expected a reply from ping, got none")
+	}
+
+	reply := ctx.MockReplies[0]
+	if !strings.Contains(reply, "Pong!") {
+		t.Errorf("expected 'Pong!' in reply, got: %s", reply)
+	}
+}
+
+func TestMenuCommand(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	cmd := reg.Get("menu")
+	if cmd == nil {
+		t.Fatal("menu command not registered")
+	}
+
+	ctx := &commands.Context{
+		Storage:   db,
+		Config:    cfg,
+		Registry:  reg,
+		Command:   "menu",
+		StartTime: time.Now(),
+		Chat:      types.NewJID("12345", types.DefaultUserServer),
+		Sender:    types.NewJID("12345", types.DefaultUserServer),
+	}
+
+	err := cmd.Handler(ctx)
+	if err != nil {
+		t.Fatalf("menu handler returned error: %v", err)
+	}
+
+	if len(ctx.MockReplies) == 0 {
+		t.Fatal("expected reply from menu")
+	}
+
+	reply := ctx.MockReplies[0]
+	if !strings.Contains(reply, "Caipirinha") || !strings.Contains(reply, "!ping") {
+		t.Errorf("unexpected menu content: %s", reply)
+	}
+}
+
+func TestAntiLinkConfig(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	cmd := reg.Get("antilink")
+	if cmd == nil {
+		t.Fatal("antilink command not registered")
+	}
+
+	groupJID := types.NewJID("12345678-group", types.GroupServer)
+
+	// Test enabling antilink
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Command:  "antilink",
+		Args:     []string{"on"},
+		Chat:     groupJID,
+		IsGroup:  true,
+		IsOwner:  true,
+	}
+
+	err := cmd.Handler(ctx)
+	if err != nil {
+		t.Fatalf("antilink on failed: %v", err)
+	}
+
+	if !db.IsAntiLink(groupJID.String()) {
+		t.Errorf("expected antilink to be true in db")
+	}
+
+	// Test disabling antilink
+	ctx.Args = []string{"off"}
+	err = cmd.Handler(ctx)
+	if err != nil {
+		t.Fatalf("antilink off failed: %v", err)
+	}
+
+	if db.IsAntiLink(groupJID.String()) {
+		t.Errorf("expected antilink to be false in db")
+	}
+}
+
+func TestWarnAndUnwarnCommands(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	warnCmd := reg.Get("warn")
+	unwarnCmd := reg.Get("unwarn")
+	if warnCmd == nil || unwarnCmd == nil {
+		t.Fatal("warn or unwarn command not registered")
+	}
+
+	groupJID := types.NewJID("12345678-group", types.GroupServer)
+	targetUser := "556511112222"
+
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Command:  "warn",
+		Args:     []string{targetUser},
+		Chat:     groupJID,
+		IsGroup:  true,
+		IsOwner:  true,
+	}
+
+	// 1st warning
+	err := warnCmd.Handler(ctx)
+	if err != nil {
+		t.Fatalf("warn 1 failed: %v", err)
+	}
+	warns, _ := db.GetWarnings(groupJID.String(), targetUser+"@s.whatsapp.net")
+	if warns != 1 {
+		t.Errorf("expected 1 warning, got %d", warns)
+	}
+
+	// 2nd warning
+	ctx.MockReplies = nil
+	_ = warnCmd.Handler(ctx)
+	warns, _ = db.GetWarnings(groupJID.String(), targetUser+"@s.whatsapp.net")
+	if warns != 2 {
+		t.Errorf("expected 2 warnings, got %d", warns)
+	}
+
+	// Unwarn
+	ctx.Command = "unwarn"
+	ctx.MockReplies = nil
+	err = unwarnCmd.Handler(ctx)
+	if err != nil {
+		t.Fatalf("unwarn failed: %v", err)
+	}
+	warns, _ = db.GetWarnings(groupJID.String(), targetUser+"@s.whatsapp.net")
+	if warns != 1 {
+		t.Errorf("expected 1 warning after unwarn, got %d", warns)
+	}
+}
+
+func TestMediaConversionGuards(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	toimg := reg.Get("toimg")
+	tovideo := reg.Get("tovideo")
+	if toimg == nil || tovideo == nil {
+		t.Fatal("toimg or tovideo not registered")
+	}
+
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Command:  "toimg",
+		Chat:     types.NewJID("123", types.DefaultUserServer),
+	}
+
+	// Should reject when not quoting a sticker
+	_ = toimg.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Responda a uma figurinha") {
+		t.Errorf("expected warning reply when not quoting sticker, got %v", ctx.MockReplies)
+	}
+
+	ctx.MockReplies = nil
+	ctx.Command = "tovideo"
+	_ = tovideo.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Responda a uma figurinha animada") {
+		t.Errorf("expected warning reply when not quoting animated sticker, got %v", ctx.MockReplies)
+	}
+}
+
+func TestGameCommands(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	cassino := reg.Get("cassino")
+	moeda := reg.Get("moeda")
+	dado := reg.Get("dado")
+	ppt := reg.Get("ppt")
+	if cassino == nil || moeda == nil || dado == nil || ppt == nil {
+		t.Fatal("games commands not registered")
+	}
+
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Chat:     types.NewJID("123", types.DefaultUserServer),
+	}
+
+	// Test cassino
+	_ = cassino.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "CAÇA-NÍQUEIS") {
+		t.Errorf("expected cassino reply, got %v", ctx.MockReplies)
+	}
+
+	// Test moeda
+	ctx.MockReplies = nil
+	ctx.Args = []string{"cara"}
+	_ = moeda.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "moeda girou") {
+		t.Errorf("expected moeda reply, got %v", ctx.MockReplies)
+	}
+
+	// Test dado
+	ctx.MockReplies = nil
+	_ = dado.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "dado rolou") {
+		t.Errorf("expected dado reply, got %v", ctx.MockReplies)
+	}
+
+	// Test ppt
+	ctx.MockReplies = nil
+	ctx.Args = []string{"pedra"}
+	_ = ppt.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Você: 🪨") {
+		t.Errorf("expected ppt reply, got %v", ctx.MockReplies)
+	}
+}
+
+func TestMediaDLGuards(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	play := reg.Get("play")
+	video := reg.Get("video")
+	if play == nil || video == nil {
+		t.Fatal("play or video command not registered")
+	}
+
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Chat:     types.NewJID("123", types.DefaultUserServer),
+	}
+
+	// Should warn when no query/link is given
+	_ = play.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Informe o nome da música") {
+		t.Errorf("expected warning reply when play has no args, got %v", ctx.MockReplies)
+	}
+
+	ctx.MockReplies = nil
+	_ = video.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Informe o nome do vídeo") {
+		t.Errorf("expected warning reply when video has no args, got %v", ctx.MockReplies)
+	}
+}
+
+func TestExtraUtilCommands(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	qr := reg.Get("qr")
+	wame := reg.Get("wame")
+	if qr == nil || wame == nil {
+		t.Fatal("qr or wame command not registered")
+	}
+
+	ctx := &commands.Context{
+		Storage:  db,
+		Config:   cfg,
+		Registry: reg,
+		Chat:     types.NewJID("123", types.DefaultUserServer),
+		Sender:   types.NewJID("556599999999", types.DefaultUserServer),
+	}
+
+	// Test QR code generation
+	ctx.Body = "https://google.com"
+	err := qr.Handler(ctx)
+	if err != nil {
+		t.Fatalf("qr failed: %v", err)
+	}
+	if len(ctx.MockImages) == 0 {
+		t.Fatal("expected generated QR image")
+	}
+
+	// Test wame link
+	ctx.MockReplies = nil
+	ctx.Args = []string{"556588887777"}
+	err = wame.Handler(ctx)
+	if err != nil {
+		t.Fatalf("wame failed: %v", err)
+	}
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "wa.me/556588887777") {
+		t.Errorf("expected wame link in reply, got %v", ctx.MockReplies)
+	}
+}
+
+
+
+
+

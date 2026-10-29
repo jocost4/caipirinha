@@ -45,10 +45,20 @@ type Context struct {
 	IsGroup   bool
 	IsOwner   bool
 	StartTime time.Time
+
+	// Mock testing hooks
+	MockReplies  []string
+	MockReacts   []string
+	MockStickers [][]byte
+	MockImages   [][]byte
 }
 
 // Reply sends a plain text message to the chat
 func (c *Context) Reply(text string) error {
+	if c.Client == nil {
+		c.MockReplies = append(c.MockReplies, text)
+		return nil
+	}
 	msg := &waE2E.Message{
 		Conversation: proto.String(text),
 	}
@@ -58,11 +68,21 @@ func (c *Context) Reply(text string) error {
 
 // ReplyQuoted sends a text message quoting the original message
 func (c *Context) ReplyQuoted(text string) error {
+	if c.Client == nil {
+		c.MockReplies = append(c.MockReplies, text)
+		return nil
+	}
 	participant := c.Sender.ToNonAD().String()
+	var stanzaID string
+	var quotedMsg *waE2E.Message
+	if c.Event != nil {
+		stanzaID = c.Event.Info.ID
+		quotedMsg = c.Event.Message
+	}
 	contextInfo := &waE2E.ContextInfo{
-		StanzaID:      proto.String(c.Event.Info.ID),
+		StanzaID:      proto.String(stanzaID),
 		Participant:   proto.String(participant),
-		QuotedMessage: c.Event.Message,
+		QuotedMessage: quotedMsg,
 	}
 
 	msg := &waE2E.Message{
@@ -77,6 +97,13 @@ func (c *Context) ReplyQuoted(text string) error {
 
 // React adds an emoji reaction to the triggering message
 func (c *Context) React(emoji string) error {
+	if c.Client == nil {
+		c.MockReacts = append(c.MockReacts, emoji)
+		return nil
+	}
+	if c.Event == nil {
+		return nil
+	}
 	key := &waCommon.MessageKey{
 		RemoteJID: proto.String(c.Chat.String()),
 		FromMe:    proto.Bool(c.Event.Info.IsFromMe),
@@ -101,6 +128,10 @@ func (c *Context) React(emoji string) error {
 
 // SendSticker uploads and sends a WebP sticker
 func (c *Context) SendSticker(data []byte) error {
+	if c.Client == nil {
+		c.MockStickers = append(c.MockStickers, data)
+		return nil
+	}
 	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaImage)
 	if err != nil {
 		return fmt.Errorf("failed to upload sticker: %w", err)
@@ -123,6 +154,10 @@ func (c *Context) SendSticker(data []byte) error {
 
 // SendImage uploads and sends an image with optional caption
 func (c *Context) SendImage(data []byte, mimeType string, caption string) error {
+	if c.Client == nil {
+		c.MockImages = append(c.MockImages, data)
+		return nil
+	}
 	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaImage)
 	if err != nil {
 		return fmt.Errorf("failed to upload image: %w", err)
@@ -144,9 +179,62 @@ func (c *Context) SendImage(data []byte, mimeType string, caption string) error 
 	return err
 }
 
+// SendVideo uploads and sends an MP4 video or GIF
+func (c *Context) SendVideo(data []byte, mimeType string, caption string, isGifPlayback bool) error {
+	if c.Client == nil {
+		return nil
+	}
+	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaVideo)
+	if err != nil {
+		return fmt.Errorf("failed to upload video: %w", err)
+	}
+
+	msg := &waE2E.Message{
+		VideoMessage: &waE2E.VideoMessage{
+			URL:           proto.String(resp.URL),
+			DirectPath:    proto.String(resp.DirectPath),
+			MediaKey:      resp.MediaKey,
+			Mimetype:      proto.String(mimeType),
+			FileEncSHA256: resp.FileEncSHA256,
+			FileSHA256:    resp.FileSHA256,
+			FileLength:    proto.Uint64(resp.FileLength),
+			Caption:       proto.String(caption),
+			GifPlayback:   proto.Bool(isGifPlayback),
+		},
+	}
+	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
+	return err
+}
+
+// SendAudio uploads and sends an audio file or voice note (PTT)
+func (c *Context) SendAudio(data []byte, mimeType string, isPTT bool) error {
+	if c.Client == nil {
+		return nil
+	}
+	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaAudio)
+	if err != nil {
+		return fmt.Errorf("failed to upload audio: %w", err)
+	}
+
+	msg := &waE2E.Message{
+		AudioMessage: &waE2E.AudioMessage{
+			URL:           proto.String(resp.URL),
+			DirectPath:    proto.String(resp.DirectPath),
+			MediaKey:      resp.MediaKey,
+			Mimetype:      proto.String(mimeType),
+			FileEncSHA256: resp.FileEncSHA256,
+			FileSHA256:    resp.FileSHA256,
+			FileLength:    proto.Uint64(resp.FileLength),
+			PTT:           proto.Bool(isPTT),
+		},
+	}
+	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
+	return err
+}
+
 // GetQuotedMessage returns the quoted message if any
 func (c *Context) GetQuotedMessage() *waE2E.Message {
-	if c.Event.Message == nil {
+	if c.Event == nil || c.Event.Message == nil {
 		return nil
 	}
 
