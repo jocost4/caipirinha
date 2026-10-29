@@ -368,27 +368,37 @@ func (c *Context) SendAudio(data []byte, mimeType string, isPTT bool) error {
 	return err
 }
 
-// GetQuotedMessage returns the quoted message if any
-func (c *Context) GetQuotedMessage() *waE2E.Message {
+// GetContextInfo returns the ContextInfo from the event message if present
+func (c *Context) GetContextInfo() *waE2E.ContextInfo {
 	if c.Event == nil || c.Event.Message == nil {
 		return nil
 	}
-
-	extMsg := c.Event.Message.GetExtendedTextMessage()
-	if extMsg != nil && extMsg.GetContextInfo() != nil {
-		return extMsg.GetContextInfo().GetQuotedMessage()
+	if ext := c.Event.Message.GetExtendedTextMessage(); ext != nil && ext.GetContextInfo() != nil {
+		return ext.GetContextInfo()
 	}
-
-	imgMsg := c.Event.Message.GetImageMessage()
-	if imgMsg != nil && imgMsg.GetContextInfo() != nil {
-		return imgMsg.GetContextInfo().GetQuotedMessage()
+	if img := c.Event.Message.GetImageMessage(); img != nil && img.GetContextInfo() != nil {
+		return img.GetContextInfo()
 	}
-
-	vidMsg := c.Event.Message.GetVideoMessage()
-	if vidMsg != nil && vidMsg.GetContextInfo() != nil {
-		return vidMsg.GetContextInfo().GetQuotedMessage()
+	if vid := c.Event.Message.GetVideoMessage(); vid != nil && vid.GetContextInfo() != nil {
+		return vid.GetContextInfo()
 	}
+	if aud := c.Event.Message.GetAudioMessage(); aud != nil && aud.GetContextInfo() != nil {
+		return aud.GetContextInfo()
+	}
+	if doc := c.Event.Message.GetDocumentMessage(); doc != nil && doc.GetContextInfo() != nil {
+		return doc.GetContextInfo()
+	}
+	if stk := c.Event.Message.GetStickerMessage(); stk != nil && stk.GetContextInfo() != nil {
+		return stk.GetContextInfo()
+	}
+	return nil
+}
 
+// GetQuotedMessage returns the quoted message if any
+func (c *Context) GetQuotedMessage() *waE2E.Message {
+	if ci := c.GetContextInfo(); ci != nil {
+		return ci.GetQuotedMessage()
+	}
 	return nil
 }
 

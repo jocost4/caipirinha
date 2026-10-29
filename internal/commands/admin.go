@@ -149,6 +149,207 @@ func RegisterAdminCommands(r *Registry) {
 	})
 
 	r.Register(&Command{
+		Name:            "totag",
+		Aliases:         []string{"hidetag", "marcarinvisivel", "taginvisivel", "everyone", "mentionall"},
+		Description:     "Menciona todos os membros de forma invisível/fantasma",
+		Category:        "Administração",
+		RequireGroup:    true,
+		RequireAdmin:    true,
+		Handler: func(ctx *Context) error {
+			if ctx.Client == nil {
+				return nil
+			}
+
+			info, err := ctx.GetGroupInfo()
+			if err != nil {
+				return ctx.ReplyQuoted("❌ Não foi possível obter os participantes do grupo.")
+			}
+
+			var mentions []string
+			for _, p := range info.Participants {
+				mentions = append(mentions, p.JID.ToNonAD().String())
+			}
+
+			ci := ctx.GetContextInfo()
+			quoted := ctx.GetQuotedMessage()
+
+			// 1. Imagem
+			if (quoted != nil && quoted.GetImageMessage() != nil) || (ctx.Event != nil && ctx.Event.Message != nil && ctx.Event.Message.GetImageMessage() != nil) {
+				var imgMsg *waE2E.ImageMessage
+				if quoted != nil && quoted.GetImageMessage() != nil {
+					imgMsg = quoted.GetImageMessage()
+				} else {
+					imgMsg = ctx.Event.Message.GetImageMessage()
+				}
+				data, err := ctx.Client.Download(context.Background(), imgMsg)
+				if err == nil && len(data) > 0 {
+					caption := strings.TrimSpace(ctx.Body)
+					if caption == "" {
+						caption = imgMsg.GetCaption()
+					}
+					resp, err := ctx.Client.Upload(context.Background(), data, whatsmeow.MediaImage)
+				if err == nil {
+						msg := &waE2E.Message{
+							ImageMessage: &waE2E.ImageMessage{
+								URL:           proto.String(resp.URL),
+								DirectPath:    proto.String(resp.DirectPath),
+								MediaKey:      resp.MediaKey,
+								Mimetype:      proto.String("image/jpeg"),
+								FileEncSHA256: resp.FileEncSHA256,
+								FileSHA256:    resp.FileSHA256,
+								FileLength:    proto.Uint64(resp.FileLength),
+								Caption:       proto.String(caption),
+								ContextInfo: &waE2E.ContextInfo{
+									MentionedJID: mentions,
+								},
+							},
+						}
+						_, err = ctx.Client.SendMessage(context.Background(), ctx.Chat, msg)
+						return err
+					}
+				}
+			}
+
+			// 2. Vídeo / GIF
+			if (quoted != nil && quoted.GetVideoMessage() != nil) || (ctx.Event != nil && ctx.Event.Message != nil && ctx.Event.Message.GetVideoMessage() != nil) {
+				var vidMsg *waE2E.VideoMessage
+				if quoted != nil && quoted.GetVideoMessage() != nil {
+					vidMsg = quoted.GetVideoMessage()
+				} else {
+					vidMsg = ctx.Event.Message.GetVideoMessage()
+				}
+				data, err := ctx.Client.Download(context.Background(), vidMsg)
+				if err == nil && len(data) > 0 {
+					caption := strings.TrimSpace(ctx.Body)
+					if caption == "" {
+						caption = vidMsg.GetCaption()
+					}
+					resp, err := ctx.Client.Upload(context.Background(), data, whatsmeow.MediaVideo)
+				if err == nil {
+						msg := &waE2E.Message{
+							VideoMessage: &waE2E.VideoMessage{
+								URL:           proto.String(resp.URL),
+								DirectPath:    proto.String(resp.DirectPath),
+								MediaKey:      resp.MediaKey,
+								Mimetype:      proto.String("video/mp4"),
+								FileEncSHA256: resp.FileEncSHA256,
+								FileSHA256:    resp.FileSHA256,
+								FileLength:    proto.Uint64(resp.FileLength),
+								Caption:       proto.String(caption),
+								GifPlayback:   proto.Bool(vidMsg.GetGifPlayback()),
+								ContextInfo: &waE2E.ContextInfo{
+									MentionedJID: mentions,
+								},
+							},
+						}
+						_, err = ctx.Client.SendMessage(context.Background(), ctx.Chat, msg)
+						return err
+					}
+				}
+			}
+
+			// 3. Sticker
+			if (quoted != nil && quoted.GetStickerMessage() != nil) || (ctx.Event != nil && ctx.Event.Message != nil && ctx.Event.Message.GetStickerMessage() != nil) {
+				var stkMsg *waE2E.StickerMessage
+				if quoted != nil && quoted.GetStickerMessage() != nil {
+					stkMsg = quoted.GetStickerMessage()
+				} else {
+					stkMsg = ctx.Event.Message.GetStickerMessage()
+				}
+				data, err := ctx.Client.Download(context.Background(), stkMsg)
+				if err == nil && len(data) > 0 {
+					resp, err := ctx.Client.Upload(context.Background(), data, whatsmeow.MediaImage)
+				if err == nil {
+						msg := &waE2E.Message{
+							StickerMessage: &waE2E.StickerMessage{
+								URL:           proto.String(resp.URL),
+								DirectPath:    proto.String(resp.DirectPath),
+								MediaKey:      resp.MediaKey,
+								Mimetype:      proto.String("image/webp"),
+								FileEncSHA256: resp.FileEncSHA256,
+								FileSHA256:    resp.FileSHA256,
+								FileLength:    proto.Uint64(resp.FileLength),
+								IsAnimated:    proto.Bool(stkMsg.GetIsAnimated()),
+								ContextInfo: &waE2E.ContextInfo{
+									MentionedJID: mentions,
+								},
+							},
+						}
+						_, err = ctx.Client.SendMessage(context.Background(), ctx.Chat, msg)
+						return err
+					}
+				}
+			}
+
+			// 4. Áudio
+			if (quoted != nil && quoted.GetAudioMessage() != nil) || (ctx.Event != nil && ctx.Event.Message != nil && ctx.Event.Message.GetAudioMessage() != nil) {
+				var audMsg *waE2E.AudioMessage
+				if quoted != nil && quoted.GetAudioMessage() != nil {
+					audMsg = quoted.GetAudioMessage()
+				} else {
+					audMsg = ctx.Event.Message.GetAudioMessage()
+				}
+				data, err := ctx.Client.Download(context.Background(), audMsg)
+				if err == nil && len(data) > 0 {
+					resp, err := ctx.Client.Upload(context.Background(), data, whatsmeow.MediaAudio)
+				if err == nil {
+						msg := &waE2E.Message{
+							AudioMessage: &waE2E.AudioMessage{
+								URL:           proto.String(resp.URL),
+								DirectPath:    proto.String(resp.DirectPath),
+								MediaKey:      resp.MediaKey,
+								Mimetype:      proto.String("audio/ogg; codecs=opus"),
+								FileEncSHA256: resp.FileEncSHA256,
+								FileSHA256:    resp.FileSHA256,
+								FileLength:    proto.Uint64(resp.FileLength),
+								PTT:           proto.Bool(audMsg.GetPTT()),
+								ContextInfo: &waE2E.ContextInfo{
+									MentionedJID: mentions,
+								},
+							},
+						}
+						_, err = ctx.Client.SendMessage(context.Background(), ctx.Chat, msg)
+						return err
+					}
+				}
+			}
+
+			// 5. Texto padrão / citação
+			customText := strings.TrimSpace(ctx.Body)
+			if customText == "" {
+				if quoted != nil {
+					if quoted.GetConversation() != "" {
+						customText = quoted.GetConversation()
+					} else if quoted.GetExtendedTextMessage() != nil {
+						customText = quoted.GetExtendedTextMessage().GetText()
+					}
+				}
+			}
+			if customText == "" {
+				customText = "📢 *Atenção a todos!*"
+			}
+
+			contextInfo := &waE2E.ContextInfo{
+				MentionedJID: mentions,
+			}
+			if ci != nil && ci.GetStanzaID() != "" {
+				contextInfo.StanzaID = proto.String(ci.GetStanzaID())
+				contextInfo.Participant = proto.String(ci.GetParticipant())
+				contextInfo.QuotedMessage = quoted
+			}
+
+			msg := &waE2E.Message{
+				ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+					Text:        proto.String(customText),
+					ContextInfo: contextInfo,
+				},
+			}
+			_, err = ctx.Client.SendMessage(context.Background(), ctx.Chat, msg)
+			return err
+		},
+	})
+
+	r.Register(&Command{
 		Name:            "kick",
 		Aliases:         []string{"ban", "expulsar"},
 		Description:     "Remove membro(s) do grupo",

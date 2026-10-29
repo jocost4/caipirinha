@@ -811,3 +811,20 @@ func TestAleatoryPortedCommands(t *testing.T) {
 
 
 
+
+
+func TestTotagCommand(t *testing.T) {
+	reg, _, _ := setupTestEnv(t)
+	cmd := reg.Get("totag")
+	if cmd == nil {
+		t.Fatal("totag command not registered")
+	}
+	if !cmd.RequireGroup || !cmd.RequireAdmin {
+		t.Fatal("totag should require group and admin")
+	}
+	for _, alias := range []string{"hidetag", "marcarinvisivel", "taginvisivel", "everyone", "mentionall"} {
+		if reg.Get(alias) == nil {
+			t.Fatalf("alias %s not registered for totag", alias)
+		}
+	}
+}
