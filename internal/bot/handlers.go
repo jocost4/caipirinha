@@ -70,8 +70,8 @@ func (h *Handler) handleGroupInfo(evt *events.GroupInfo) {
 		for _, user := range evt.Join {
 			userNonAD := user.ToNonAD()
 
-			// AntiFake check on Join
-			if isAntiFake && !strings.HasPrefix(userNonAD.User, "55") {
+			// AntiFake check on Join (do not kick LID blindly)
+			if isAntiFake && userNonAD.Server != "lid" && !strings.HasPrefix(userNonAD.User, "55") {
 				_, err := h.client.UpdateGroupParticipants(context.Background(), groupJID, []types.JID{userNonAD}, whatsmeow.ParticipantChangeRemove)
 				if err == nil {
 					kickMsg := fmt.Sprintf("🚫 *Anti-Fake:* @%s foi removido automaticamente por utilizar número estrangeiro/virtual.", userNonAD.User)
@@ -177,7 +177,18 @@ func (h *Handler) handleMessage(evt *events.Message) {
 
 	// 1. AntiFake check on message sender in groups
 	if !evt.Info.IsFromMe && isGroup && h.storage.IsAntiFake(chat.String()) {
-		if !strings.HasPrefix(sender.User, "55") {
+		isFake := false
+		if sender.Server != "lid" {
+			if !strings.HasPrefix(sender.User, "55") {
+				isFake = true
+			}
+		} else if !evt.Info.SenderAlt.IsEmpty() {
+			if !strings.HasPrefix(evt.Info.SenderAlt.User, "55") {
+				isFake = true
+			}
+		}
+
+		if isFake {
 			go func() {
 				ctx := &commands.Context{
 					Client:  h.client,

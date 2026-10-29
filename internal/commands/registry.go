@@ -60,6 +60,93 @@ var (
 	reMention = regexp.MustCompile(`@(\d{7,16})`)
 )
 
+// extractMentionedJIDs extracts JIDs from @digits pattern, properly resolving LIDs and phone numbers
+func (c *Context) extractMentionedJIDs(text string) []string {
+	var mentionedJIDs []string
+	matches := reMention.FindAllStringSubmatch(text, -1)
+	seenMentions := make(map[string]bool)
+
+	addJID := func(jidStr string) {
+		if jidStr != "" && !seenMentions[jidStr] {
+			mentionedJIDs = append(mentionedJIDs, jidStr)
+			seenMentions[jidStr] = true
+		}
+	}
+
+	for _, m := range matches {
+		if len(m) > 1 {
+			target := m[1]
+
+			// Check if target matches context Sender (LID or phone)
+			if c.Sender.User == target {
+				addJID(c.Sender.ToNonAD().String())
+				if c.Event != nil && !c.Event.Info.SenderAlt.IsEmpty() {
+					addJID(c.Event.Info.SenderAlt.ToNonAD().String())
+				}
+				continue
+			}
+
+			// Check if target matches SenderAlt
+			if c.Event != nil && !c.Event.Info.SenderAlt.IsEmpty() && c.Event.Info.SenderAlt.User == target {
+				addJID(c.Event.Info.SenderAlt.ToNonAD().String())
+				addJID(c.Sender.ToNonAD().String())
+				continue
+			}
+
+			// Check if original message mentioned this JID
+			matchedOriginal := false
+			if c.Event != nil && c.Event.Message != nil {
+				for _, rawJID := range c.Event.Message.GetExtendedTextMessage().GetContextInfo().GetMentionedJID() {
+					if parsed, err := types.ParseJID(rawJID); err == nil && parsed.User == target {
+						addJID(parsed.ToNonAD().String())
+						matchedOriginal = true
+						break
+					}
+				}
+			}
+
+			if !matchedOriginal {
+				addJID(fmt.Sprintf("%s@%s", target, types.DefaultUserServer))
+			}
+		}
+	}
+	return mentionedJIDs
+}
+
+// FormatCaption formats a standardized caption with author and bot credits (Iris style)
+// FormatCaption formats a standardized caption with author and bot credits (Iris style)
+// FormatCaption formats a standardized caption with author and bot credits (Identidade Caipirinha)
+func (c *Context) FormatCaption(title ...string) string {
+	userName := "Usuário"
+	if c.Event != nil && c.Event.Info.PushName != "" {
+		userName = c.Event.Info.PushName
+	}
+
+	fromName := "Privado"
+	if c.IsGroup {
+		fromName = "Grupo"
+		if info, err := c.GetGroupInfo(); err == nil && info != nil && info.GroupName.Name != "" {
+			fromName = info.GroupName.Name
+		}
+	}
+
+	now := time.Now().Format("02/01/2006, 15:04:05")
+
+	var sb strings.Builder
+	if len(title) > 0 && strings.TrimSpace(title[0]) != "" {
+		sb.WriteString(title[0])
+		sb.WriteString("\n\n")
+	}
+
+	sb.WriteString("🍹 *Caipirinha Bot* 🍋\n")
+	sb.WriteString(fmt.Sprintf("👤 *User:* %s 🎯\n", userName))
+	sb.WriteString(fmt.Sprintf("🏠 *From:* %s 📦\n", fromName))
+	sb.WriteString("📸 *Dev:* instagram.com/jo_cost4 🌐\n")
+	sb.WriteString(fmt.Sprintf("⏰ *Time:* %s 📅", now))
+
+	return sb.String()
+}
+
 // Reply sends a plain text message to the chat
 func (c *Context) Reply(text string) error {
 	if c.Client == nil {
@@ -67,20 +154,7 @@ func (c *Context) Reply(text string) error {
 		return nil
 	}
 
-	// Extract mentioned JIDs from @digits pattern in text (e.g. @5511999998888)
-	var mentionedJIDs []string
-	matches := reMention.FindAllStringSubmatch(text, -1)
-	seenMentions := make(map[string]bool)
-	for _, m := range matches {
-		if len(m) > 1 {
-			phone := m[1]
-			jidStr := fmt.Sprintf("%s@s.whatsapp.net", phone)
-			if !seenMentions[jidStr] {
-				mentionedJIDs = append(mentionedJIDs, jidStr)
-				seenMentions[jidStr] = true
-			}
-		}
-	}
+	mentionedJIDs := c.extractMentionedJIDs(text)
 
 	var msg *waE2E.Message
 	if len(mentionedJIDs) > 0 {
@@ -116,20 +190,7 @@ func (c *Context) ReplyQuoted(text string) error {
 		quotedMsg = c.Event.Message
 	}
 
-	// Extract mentioned JIDs from @digits pattern in text (e.g. @5511999998888)
-	var mentionedJIDs []string
-	matches := reMention.FindAllStringSubmatch(text, -1)
-	seenMentions := make(map[string]bool)
-	for _, m := range matches {
-		if len(m) > 1 {
-			phone := m[1]
-			jidStr := fmt.Sprintf("%s@s.whatsapp.net", phone)
-			if !seenMentions[jidStr] {
-				mentionedJIDs = append(mentionedJIDs, jidStr)
-				seenMentions[jidStr] = true
-			}
-		}
-	}
+	mentionedJIDs := c.extractMentionedJIDs(text)
 
 	contextInfo := &waE2E.ContextInfo{
 		StanzaID:      proto.String(stanzaID),
@@ -222,6 +283,13 @@ func (c *Context) SendImage(data []byte, mimeType string, caption string) error 
 		return fmt.Errorf("failed to upload image: %w", err)
 	}
 
+	var ctxInfo *waE2E.ContextInfo
+	if mentions := c.extractMentionedJIDs(caption); len(mentions) > 0 {
+		ctxInfo = &waE2E.ContextInfo{
+			MentionedJID: mentions,
+		}
+	}
+
 	msg := &waE2E.Message{
 		ImageMessage: &waE2E.ImageMessage{
 			URL:           proto.String(resp.URL),
@@ -232,6 +300,7 @@ func (c *Context) SendImage(data []byte, mimeType string, caption string) error 
 			FileSHA256:    resp.FileSHA256,
 			FileLength:    proto.Uint64(resp.FileLength),
 			Caption:       proto.String(caption),
+			ContextInfo:   ctxInfo,
 		},
 	}
 	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
@@ -248,6 +317,13 @@ func (c *Context) SendVideo(data []byte, mimeType string, caption string, isGifP
 		return fmt.Errorf("failed to upload video: %w", err)
 	}
 
+	var ctxInfo *waE2E.ContextInfo
+	if mentions := c.extractMentionedJIDs(caption); len(mentions) > 0 {
+		ctxInfo = &waE2E.ContextInfo{
+			MentionedJID: mentions,
+		}
+	}
+
 	msg := &waE2E.Message{
 		VideoMessage: &waE2E.VideoMessage{
 			URL:           proto.String(resp.URL),
@@ -259,6 +335,7 @@ func (c *Context) SendVideo(data []byte, mimeType string, caption string, isGifP
 			FileLength:    proto.Uint64(resp.FileLength),
 			Caption:       proto.String(caption),
 			GifPlayback:   proto.Bool(isGifPlayback),
+			ContextInfo:   ctxInfo,
 		},
 	}
 	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)

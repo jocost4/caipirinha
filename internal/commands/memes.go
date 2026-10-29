@@ -100,7 +100,7 @@ func handleMediaFilter(ctx *Context, filterName, vf string) error {
 		if asSticker {
 			return ctx.SendSticker([]byte("mock_filtered_sticker"))
 		}
-		return ctx.SendImage([]byte("mock_filtered_image"), "image/jpeg", fmt.Sprintf("✨ Filtro *%s* aplicado com sucesso!", filterName))
+		return ctx.SendImage([]byte("mock_filtered_image"), "image/jpeg", ctx.FormatCaption(fmt.Sprintf("✨ Filtro *%s* aplicado com sucesso!", filterName)))
 	}
 
 	mediaBytes, err := ctx.Client.Download(context.Background(), mediaMsg)
@@ -116,7 +116,7 @@ func handleMediaFilter(ctx *Context, filterName, vf string) error {
 	if asSticker {
 		err = ctx.SendSticker(resBytes)
 	} else {
-		err = ctx.SendImage(resBytes, "image/jpeg", fmt.Sprintf("✨ Filtro *%s* aplicado com sucesso!", filterName))
+		err = ctx.SendImage(resBytes, "image/jpeg", ctx.FormatCaption(fmt.Sprintf("✨ Filtro *%s* aplicado com sucesso!", filterName)))
 	}
 	if err != nil {
 		return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar resultado: %v", err))
