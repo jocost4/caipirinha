@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"go.mau.fi/whatsmeow"
@@ -14,9 +15,15 @@ import (
 // mediaSemaphore limits concurrent ffmpeg/conversion processes to prevent CPU/RAM exhaustion on low-spec VPS (1 OCPU)
 var mediaSemaphore = make(chan struct{}, 2)
 
-func ConvertToWebP(inputData []byte, isAnimated bool) ([]byte, error) {
+// ConvertToWebP converts image/video data into a WebP sticker with clean alpha channel & balanced parameters.
+func ConvertToWebP(inputData []byte, isAnimated bool, cropMode ...bool) ([]byte, error) {
 	mediaSemaphore <- struct{}{}
 	defer func() { <-mediaSemaphore }()
+
+	isCrop := false
+	if len(cropMode) > 0 && cropMode[0] {
+		isCrop = true
+	}
 
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
@@ -31,30 +38,48 @@ func ConvertToWebP(inputData []byte, isAnimated bool) ([]byte, error) {
 
 	var cmd *exec.Cmd
 	if isAnimated {
-		// Convert up to 7 seconds of video/gif to animated WebP, 512x512 square padded
+		var vf string
+		if isCrop {
+			// Crop mode: corta as sobras e preenche 512x512
+			vf = "fps=20,hqdn3d=1.2:1.2:4:4,scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,setsar=1"
+		} else {
+			// Full mode: preserva vídeo com proporção original, padding transparente perfeito sem artefatos
+			vf = "fps=20,hqdn3d=1.2:1.2:4:4,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba,setsar=1"
+		}
+
 		cmd = exec.Command(
 			"ffmpeg", "-y",
-			"-t", "7",
+			"-t", "10",
 			"-i", inPath,
-			"-vf", "scale=512:512:force_original_aspect_ratio=decrease,fps=15,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
+			"-fs", "950K",
+			"-vf", vf,
 			"-c:v", "libwebp",
 			"-lossless", "0",
-			"-q:v", "40",
+			"-compression_level", "4",
+			"-q:v", "50",
+			"-alpha_q", "100",
 			"-loop", "0",
 			"-an",
 			"-vsync", "0",
 			outPath,
 		)
 	} else {
-		// Convert image to WebP sticker 512x512 square padded
+		var vf string
+		if isCrop {
+			vf = "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,setsar=1"
+		} else {
+			vf = "scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba,setsar=1"
+		}
+
 		cmd = exec.Command(
 			"ffmpeg", "-y",
 			"-i", inPath,
-			"-vf", "scale=512:512:force_original_aspect_ratio=decrease,fps=15,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
+			"-vf", vf,
 			"-c:v", "libwebp",
 			"-lossless", "0",
 			"-compression_level", "6",
-			"-q:v", "70",
+			"-q:v", "75",
+			"-alpha_q", "100",
 			"-loop", "0",
 			"-an",
 			"-vsync", "0",
@@ -124,7 +149,7 @@ func RegisterStickerCommands(r *Registry) {
 	r.Register(&Command{
 		Name:        "sticker",
 		Aliases:     []string{"s", "fig"},
-		Description: "Converte imagem ou vídeo (até 7s) em figurinha",
+		Description: "Converte imagem ou vídeo em figurinha (use -crop para preencher 512x512)",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {
 			var mediaMsg whatsmeow.DownloadableMessage
@@ -136,6 +161,14 @@ func RegisterStickerCommands(r *Registry) {
 			} else if ctx.Event.Message.GetVideoMessage() != nil {
 				mediaMsg = ctx.Event.Message.GetVideoMessage()
 				isAnimated = true
+			} else if ctx.Event.Message.GetDocumentMessage() != nil {
+				mime := ctx.Event.Message.GetDocumentMessage().GetMimetype()
+				if strings.HasPrefix(mime, "image/") {
+					mediaMsg = ctx.Event.Message.GetDocumentMessage()
+				} else if strings.HasPrefix(mime, "video/") {
+					mediaMsg = ctx.Event.Message.GetDocumentMessage()
+					isAnimated = true
+				}
 			}
 
 			// 2. Quoted attachment
@@ -147,12 +180,33 @@ func RegisterStickerCommands(r *Registry) {
 					} else if quoted.GetVideoMessage() != nil {
 						mediaMsg = quoted.GetVideoMessage()
 						isAnimated = true
+					} else if quoted.GetDocumentMessage() != nil {
+						mime := quoted.GetDocumentMessage().GetMimetype()
+						if strings.HasPrefix(mime, "image/") {
+							mediaMsg = quoted.GetDocumentMessage()
+						} else if strings.HasPrefix(mime, "video/") {
+							mediaMsg = quoted.GetDocumentMessage()
+							isAnimated = true
+						}
 					}
 				}
 			}
 
 			if mediaMsg == nil {
-				return ctx.ReplyQuoted("⚠️ Envie uma imagem/vídeo com a legenda `!s` ou responda a uma mídia usando `!s`.")
+				prefix := "!"
+				if ctx.Config != nil && ctx.Config.Prefix != "" {
+					prefix = ctx.Config.Prefix
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie uma imagem/vídeo com a legenda `%s%s` ou responda a uma mídia usando `%s%s`.\n💡 *Dica:* use `%s%s -crop` para preencher 512x512.", prefix, ctx.Command, prefix, ctx.Command, prefix, ctx.Command))
+			}
+
+			isCrop := false
+			for _, arg := range ctx.Args {
+				low := strings.ToLower(strings.TrimPrefix(arg, "-"))
+				if low == "crop" || low == "c" || low == "cortar" {
+					isCrop = true
+					break
+				}
 			}
 
 			_ = ctx.React("⏳")
@@ -162,12 +216,12 @@ func RegisterStickerCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar mídia: %v", err))
 			}
 
-			webpBytes, err := ConvertToWebP(mediaBytes, isAnimated)
+			webpBytes, err := ConvertToWebP(mediaBytes, isAnimated, isCrop)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao processar figurinha com ffmpeg: %v", err))
 			}
 
-			err = ctx.SendSticker(webpBytes)
+			err = ctx.SendSticker(webpBytes, isAnimated)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar figurinha: %v", err))
 			}
@@ -185,7 +239,11 @@ func RegisterStickerCommands(r *Registry) {
 		Handler: func(ctx *Context) error {
 			quoted := ctx.GetQuotedMessage()
 			if quoted == nil || quoted.GetStickerMessage() == nil {
-				return ctx.ReplyQuoted("⚠️ Responda a uma figurinha usando `!toimg` para convertê-la em imagem.")
+				prefix := "!"
+				if ctx.Config != nil && ctx.Config.Prefix != "" {
+					prefix = ctx.Config.Prefix
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Responda a uma figurinha usando `%stoimg` para convertê-la em imagem.", prefix))
 			}
 
 			_ = ctx.React("⏳")
@@ -212,13 +270,17 @@ func RegisterStickerCommands(r *Registry) {
 
 	r.Register(&Command{
 		Name:        "tovideo",
-		Aliases:     []string{"tomp4", "togif"},
-		Description: "Converte uma figurinha animada em vídeo MP4 / GIF",
+		Aliases:     []string{"tovid", "mp4"},
+		Description: "Converte uma figurinha animada em vídeo MP4",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {
 			quoted := ctx.GetQuotedMessage()
 			if quoted == nil || quoted.GetStickerMessage() == nil {
-				return ctx.ReplyQuoted("⚠️ Responda a uma figurinha animada usando `!tovideo` para convertê-la em vídeo.")
+				prefix := "!"
+				if ctx.Config != nil && ctx.Config.Prefix != "" {
+					prefix = ctx.Config.Prefix
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Responda a uma figurinha animada usando `%stovideo` para convertê-la em vídeo.", prefix))
 			}
 
 			_ = ctx.React("⏳")

@@ -180,7 +180,7 @@ func (c *Context) React(emoji string) error {
 }
 
 // SendSticker uploads and sends a WebP sticker
-func (c *Context) SendSticker(data []byte) error {
+func (c *Context) SendSticker(data []byte, isAnimated ...bool) error {
 	if c.Client == nil {
 		c.MockStickers = append(c.MockStickers, data)
 		return nil
@@ -188,6 +188,11 @@ func (c *Context) SendSticker(data []byte) error {
 	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaImage)
 	if err != nil {
 		return fmt.Errorf("failed to upload sticker: %w", err)
+	}
+
+	animated := false
+	if len(isAnimated) > 0 && isAnimated[0] {
+		animated = true
 	}
 
 	msg := &waE2E.Message{
@@ -199,6 +204,7 @@ func (c *Context) SendSticker(data []byte) error {
 			FileEncSHA256: resp.FileEncSHA256,
 			FileSHA256:    resp.FileSHA256,
 			FileLength:    proto.Uint64(resp.FileLength),
+			IsAnimated:    proto.Bool(animated),
 		},
 	}
 	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
