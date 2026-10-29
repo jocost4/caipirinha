@@ -138,7 +138,7 @@ func RegisterMediaDLCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar vídeo: %v", err))
 			}
 
-			err = ctx.SendVideo(videoBytes, mime, ctx.FormatCaption(fmt.Sprintf("🎥 Vídeo: %s", query)), false)
+			err = ctx.SendVideo(videoBytes, mime, "", false)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar vídeo no WhatsApp: %v", err))
 			}
