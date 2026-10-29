@@ -68,6 +68,37 @@ func generateTTS(text string, lang string) ([]byte, error) {
 	return oggBytes, nil
 }
 
+func queryAI(prompt string, systemPrompt string) (string, error) {
+	fullPrompt := prompt
+	if systemPrompt != "" {
+		fullPrompt = fmt.Sprintf("%s\n\nPergunta do usuário: %s", systemPrompt, prompt)
+	}
+
+	apiURL := fmt.Sprintf("https://text.pollinations.ai/%s?model=openai", url.PathEscape(fullPrompt))
+	req, err := http.NewRequest("GET", apiURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "CaipirinhaBot/1.0")
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	bodyBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	res := strings.TrimSpace(string(bodyBytes))
+	if res == "" {
+		return "", fmt.Errorf("empty AI response")
+	}
+	return res, nil
+}
+
 func RegisterChatCommands(r *Registry) {
 	// TTS - Text to Speech / Falar
 	r.Register(&Command{
@@ -102,6 +133,94 @@ func RegisterChatCommands(r *Registry) {
 
 			_ = ctx.React("🎙️")
 			return nil
+		},
+	})
+
+	// GPT / IA / Chat
+	r.Register(&Command{
+		Name:        "gpt",
+		Aliases:     []string{"ia", "chat", "ai", "iris"},
+		Description: "Conversa com inteligência artificial (ChatGPT)",
+		Category:    "Chat & IA",
+		Handler: func(ctx *Context) error {
+			prompt := ctx.Body
+			if prompt == "" && len(ctx.Args) > 0 {
+				prompt = strings.Join(ctx.Args, " ")
+			}
+			if prompt == "" {
+				quoted := ctx.GetQuotedMessage()
+				if quoted != nil && quoted.Conversation != nil {
+					prompt = *quoted.Conversation
+				} else if quoted != nil && quoted.ExtendedTextMessage != nil && quoted.ExtendedTextMessage.Text != nil {
+					prompt = *quoted.ExtendedTextMessage.Text
+				}
+			}
+			if prompt == "" {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Faça uma pergunta ou envie uma mensagem para a IA.\nExemplo: `%sgpt Explique a teoria da relatividade em poucas palavras`", ctx.Config.Prefix))
+			}
+
+			asAudio := false
+			cleanPrompt := prompt
+			for _, flag := range []string{"-audio", "-voz", "-tts"} {
+				if strings.Contains(cleanPrompt, flag) {
+					asAudio = true
+					cleanPrompt = strings.TrimSpace(strings.ReplaceAll(cleanPrompt, flag, ""))
+				}
+			}
+
+			_ = ctx.React("🤖")
+
+			if ctx.Client == nil {
+				return ctx.ReplyQuoted("🤖 [Mock AI] Resposta gerada com sucesso pela inteligência artificial.")
+			}
+
+			aiRes, err := queryAI(cleanPrompt, fmt.Sprintf("Você é o assistente virtual do bot %s. Responda em português brasileiro de forma prestativa, clara e natural.", ctx.Config.BotName))
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao consultar IA: %v", err))
+			}
+
+			if asAudio {
+				summary := aiRes
+				if len(summary) > 280 {
+					summary = summary[:280]
+				}
+				audioBytes, err := generateTTS(summary, "pt-BR")
+				if err == nil {
+					_ = ctx.SendAudio(audioBytes, "audio/ogg; codecs=opus", true)
+				}
+			}
+
+			return ctx.ReplyQuoted(fmt.Sprintf("🤖 *%s Responde:*\n\n%s", ctx.Config.BotName, aiRes))
+		},
+	})
+
+	// SimSimi
+	r.Register(&Command{
+		Name:        "simi",
+		Aliases:     []string{"simsimi"},
+		Description: "Conversa com o chatterbot SimSimi",
+		Category:    "Chat & IA",
+		Handler: func(ctx *Context) error {
+			prompt := ctx.Body
+			if prompt == "" && len(ctx.Args) > 0 {
+				prompt = strings.Join(ctx.Args, " ")
+			}
+			if prompt == "" {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Diga algo para o SimSimi responder! Exemplo: `%ssimi oi sumido`", ctx.Config.Prefix))
+			}
+
+			_ = ctx.React("🐥")
+
+			if ctx.Client == nil {
+				return ctx.ReplyQuoted("🐥 [Mock Simi] Oi! Eu sou o SimSimi.")
+			}
+
+			simiRes, err := queryAI(prompt, "Você é o SimSimi, um chatbot engraçado, brincalhão e zombeteiro. Responda em português brasileiro de forma curta e divertida.")
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao falar com SimSimi: %v", err))
+			}
+
+			return ctx.ReplyQuoted(fmt.Sprintf("🐥 *SimSimi:* %s", simiRes))
 		},
 	})
 }

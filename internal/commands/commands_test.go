@@ -375,6 +375,46 @@ func TestTTSGuards(t *testing.T) {
 	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "muito longo") {
 		t.Errorf("expected warning reply when tts text is too long, got %v", ctx.MockReplies)
 	}
+
+	// Test GPT command guards
+	gptCmd := reg.Get("gpt")
+	if gptCmd == nil {
+		t.Fatal("gpt command not registered")
+	}
+	ctx.MockReplies = nil
+	ctx.Body = ""
+	ctx.Args = nil
+	_ = gptCmd.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Faça uma pergunta") {
+		t.Errorf("expected prompt warning for empty gpt, got %v", ctx.MockReplies)
+	}
+
+	ctx.MockReplies = nil
+	ctx.Body = "Qual a capital da França?"
+	_ = gptCmd.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "[Mock AI]") {
+		t.Errorf("expected mock AI reply, got %v", ctx.MockReplies)
+	}
+
+	// Test Simi command guards
+	simiCmd := reg.Get("simi")
+	if simiCmd == nil {
+		t.Fatal("simi command not registered")
+	}
+	ctx.MockReplies = nil
+	ctx.Body = ""
+	ctx.Args = nil
+	_ = simiCmd.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Diga algo para o SimSimi") {
+		t.Errorf("expected prompt warning for empty simi, got %v", ctx.MockReplies)
+	}
+
+	ctx.MockReplies = nil
+	ctx.Body = "oi"
+	_ = simiCmd.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "[Mock Simi]") {
+		t.Errorf("expected mock Simi reply, got %v", ctx.MockReplies)
+	}
 }
 
 func TestGroupHandlersConfig(t *testing.T) {
