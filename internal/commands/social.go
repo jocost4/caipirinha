@@ -68,12 +68,14 @@ func RegisterSocialCommands(r *Registry) {
 				comment = "💖 PERFEIÇÃO ABSOLUTA (100%)! Preparem o buquê e os padrinhos agora mesmo!"
 			}
 
-			msg := fmt.Sprintf("💘 *CALCULADORA DO AMOR (SHIP)* 💘\n\n"+
-				"👩‍❤️‍👨 Casal: @%s  +  @%s\n"+
-				"📊 Afinidade: *%d%%*\n"+
+			msg := fmt.Sprintf("💘 ─── *MEDIDOR DE AMOR (SHIP)* ─── 💘\n\n"+
+				"👩❤️👨 *Casal:* @%s & @%s\n"+
+				"📊 *Compatibilidade:* *%d%%*\n\n"+
 				"[%s]\n\n"+
-				"💌 Diagnóstico:\n%s",
-				p1, p2, percent, bar, comment)
+				"📜 *Diagnóstico dos Astros:*\n_%s_\n"+
+				"\n────────────────────────────\n"+
+				"🔥 *Próximo passo:* Mande um beijo com `%sbeijar @%s`!",
+				p1, p2, percent, bar, comment, ctx.Config.Prefix, p2)
 
 			return ctx.ReplyQuoted(msg)
 		},

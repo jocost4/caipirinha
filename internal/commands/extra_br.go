@@ -75,13 +75,15 @@ func RegisterBrazilUtilCommands(r *Registry) {
 				bairro = "Não informado"
 			}
 
-			msg := fmt.Sprintf("📍 *CONSULTA DE CEP (ViaCEP)* 📍\n\n"+
-				"📫 CEP: *%s*\n"+
-				"🛣️ Logradouro: *%s*\n"+
-				"🏘️ Bairro: *%s*\n"+
-				"🏙️ Cidade/UF: *%s - %s*\n"+
-				"📞 DDD: *(%s)*",
-				cepData.CEP, logradouro, bairro, cepData.Localidade, cepData.UF, cepData.DDD)
+			msg := fmt.Sprintf("📦 ─── *CONSULTA DE CEP (ViaCEP)* ─── 📦\n\n"+
+				"📍 *CEP:* `%s`\n"+
+				"🏙️ *Cidade:* %s - %s\n"+
+				"🏘️ *Bairro:* %s\n"+
+				"🛣️ *Logradouro:* %s\n"+
+				"📞 *DDD:* (%s)\n"+
+				"\n────────────────────────────\n"+
+				"💡 _Pesquise outro digitando `%scep [número]`_",
+				cepData.CEP, cepData.Localidade, cepData.UF, bairro, logradouro, cepData.DDD, ctx.Config.Prefix)
 
 			return ctx.ReplyQuoted(msg)
 		},

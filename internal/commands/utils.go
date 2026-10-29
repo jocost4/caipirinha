@@ -54,7 +54,7 @@ func RegisterUtilCommands(r *Registry) {
 	r.Register(&Command{
 		Name:        "help",
 		Aliases:     []string{"menu", "ajuda"},
-		Description: "Lista todos os comandos disponíveis",
+		Description: "Abre o menu interativo de comandos",
 		Category:    "Utilidades",
 		Handler: func(ctx *Context) error {
 			categories := make(map[string][]*Command)
@@ -72,23 +72,79 @@ func RegisterUtilCommands(r *Registry) {
 			}
 			sort.Strings(catKeys)
 
-			sb := strings.Builder{}
-			sb.WriteString(fmt.Sprintf("🍹 *Menu de Comandos - %s* 🍹\n", ctx.Config.BotName))
-			sb.WriteString(fmt.Sprintf("Prefixo: `%s`\n\n", ctx.Config.Prefix))
+			// If a category or number was requested (e.g., !menu jogos, !help 1)
+			if len(ctx.Args) > 0 {
+				query := strings.ToLower(strings.TrimSpace(ctx.Args[0]))
+				var targetCat string
 
-			for _, cat := range catKeys {
-				sb.WriteString(fmt.Sprintf("📁 *%s*\n", cat))
-				for _, cmd := range categories[cat] {
-					aliases := ""
-					if len(cmd.Aliases) > 0 {
-						aliases = fmt.Sprintf(" (ou `%s`) ", strings.Join(cmd.Aliases, "`, `"))
+				// Check if query is an index number 1..N
+				var idx int
+				if n, err := fmt.Sscanf(query, "%d", &idx); err == nil && n == 1 {
+					if idx >= 1 && idx <= len(catKeys) {
+						targetCat = catKeys[idx-1]
 					}
-					sb.WriteString(fmt.Sprintf("  • `%s%s`%s: %s\n", ctx.Config.Prefix, cmd.Name, aliases, cmd.Description))
 				}
-				sb.WriteString("\n")
+
+				if targetCat == "" {
+					for _, c := range catKeys {
+						if strings.Contains(strings.ToLower(c), query) {
+							targetCat = c
+							break
+						}
+					}
+				}
+
+				if targetCat != "" {
+					_ = ctx.React("📂")
+					sb := strings.Builder{}
+					sb.WriteString(UICardHeader(fmt.Sprintf("📁 *CATEGORIA: %s*", strings.ToUpper(targetCat)), "Comandos disponíveis nesta seção"))
+					for _, cmd := range categories[targetCat] {
+						aliases := ""
+						if len(cmd.Aliases) > 0 {
+							aliases = fmt.Sprintf(" `[%s]`", strings.Join(cmd.Aliases, ", "))
+						}
+						sb.WriteString(fmt.Sprintf("⚡ `%s%s`%s\n└ _%s_\n\n", ctx.Config.Prefix, cmd.Name, aliases, cmd.Description))
+					}
+					sb.WriteString(UIDivider())
+					sb.WriteString(fmt.Sprintf("🔙 _Voltar ao menu principal: digite `%smenu`_", ctx.Config.Prefix))
+					return ctx.ReplyQuoted(sb.String())
+				}
 			}
 
-			sb.WriteString("💡 _Dica: Envie uma imagem com a legenda !s para criar figurinhas!_")
+			// Main Hub Menu (clean, compact & mobile-friendly)
+			_ = ctx.React("🍹")
+			sb := strings.Builder{}
+			sb.WriteString(UICardHeader(fmt.Sprintf("🍹 *%s* 🍹", strings.ToUpper(ctx.Config.BotName)), "Menu Interativo - Escolha uma Categoria"))
+			sb.WriteString(fmt.Sprintf("📌 Prefixo: `%s` • 📦 Comandos: *%d*\n\n", ctx.Config.Prefix, len(ctx.Registry.All())))
+			sb.WriteString("Escolha uma categoria para explorar:\n\n")
+
+			categoryIcons := map[string]string{
+				"Administração":     "🛡️",
+				"Economia & RPG":    "💰",
+				"Jogos":             "🎲",
+				"Jogos & RPG":       "🧩",
+				"Mídia":             "🎬",
+				"Memes & Filtros":   "🎭",
+				"Social & Diversão": "💘",
+				"Stickers":          "🎨",
+				"Utilitários":       "🛠️",
+				"Utilidades":        "⚙️",
+				"Utilidades & Grupo":"📋",
+				"IA & Conversação":  "🤖",
+			}
+
+			for i, cat := range catKeys {
+				icon := categoryIcons[cat]
+				if icon == "" {
+					icon = "📁"
+				}
+				cmdCount := len(categories[cat])
+				sb.WriteString(fmt.Sprintf("%s *%d. %s* (%d)\n└ Digite: `%smenu %d` ou `%smenu %s`\n\n",
+					icon, i+1, cat, cmdCount, ctx.Config.Prefix, i+1, ctx.Config.Prefix, strings.ToLower(strings.Fields(cat)[0])))
+			}
+
+			sb.WriteString(UIDivider())
+			sb.WriteString(fmt.Sprintf("💡 _Dica: Envie uma imagem com a legenda `%ss` para figurinha instantânea!_", ctx.Config.Prefix))
 			return ctx.ReplyQuoted(sb.String())
 		},
 	})

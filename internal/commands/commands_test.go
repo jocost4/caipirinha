@@ -109,7 +109,7 @@ func TestMenuCommand(t *testing.T) {
 	}
 
 	reply := ctx.MockReplies[0]
-	if !strings.Contains(reply, "Caipirinha") || !strings.Contains(reply, "!ping") {
+	if !strings.Contains(reply, "CAIPIRINHA") || !strings.Contains(reply, "!menu") {
 		t.Errorf("unexpected menu content: %s", reply)
 	}
 }
@@ -705,7 +705,7 @@ func TestAleatoryPortedCommands(t *testing.T) {
 	if err := cmdShip.Handler(ctxShip); err != nil {
 		t.Fatalf("ship failed: %v", err)
 	}
-	if len(ctxShip.MockReplies) == 0 || !strings.Contains(ctxShip.MockReplies[0], "CALCULADORA DO AMOR") {
+	if len(ctxShip.MockReplies) == 0 || !strings.Contains(ctxShip.MockReplies[0], "MEDIDOR DE AMOR") {
 		t.Fatalf("Expected ship reply, got: %v", ctxShip.MockReplies)
 	}
 
@@ -784,7 +784,7 @@ func TestAleatoryPortedCommands(t *testing.T) {
 	if err := reg.Get("anagrama").Handler(ctxAnagrama); err != nil {
 		t.Fatalf("anagrama failed: %v", err)
 	}
-	if len(ctxAnagrama.MockReplies) == 0 || !strings.Contains(ctxAnagrama.MockReplies[0], "JOGO DO ANAGRAMA") {
+	if len(ctxAnagrama.MockReplies) == 0 || !strings.Contains(ctxAnagrama.MockReplies[0], "DESAFIO: ANAGRAMA") {
 		t.Fatalf("Expected anagram start, got: %v", ctxAnagrama.MockReplies)
 	}
 

@@ -195,13 +195,19 @@ func RegisterEconomyCommands(r *Registry) {
 
 			_ = ctx.React("💰")
 			rank := GetMilitaryRank(data.Level)
-			msg := fmt.Sprintf("🏦 *BANCO CAIPIRINHA* 🏦\n\n"+
-				"👤 Usuário: @%s\n"+
-				"🎖️ Patente: *%s*\n"+
-				"💰 Saldo: *%d moedas*\n"+
-				"⭐ Nível: *%d* (%d XP)\n\n"+
-				"Use `%sdaily` para recompensa diária ou `%sminerar` para garimpar!",
-				targetName, rank, data.Balance, data.Level, data.XP, ctx.Config.Prefix, ctx.Config.Prefix)
+			msg := fmt.Sprintf("╭── 💳 *BANCO CAIPIRINHA* ──╮\n"+
+				"│ 👤 *Titular:* @%s\n"+
+				"│ 🎖️ *Patente:* %s (Nível %d)\n"+
+				"╰───────────────────────────╯\n\n"+
+				"💵 *SALDO ATUAL*\n"+
+				"├ 👛 Carteira: *%d moedas*\n"+
+				"└ ⭐ Experiência: *%d XP*\n"+
+				"\n────────────────────────────\n"+
+				"🎯 *AÇÕES RECOMENDADAS:*\n"+
+				"• Resgatar diário: `%sdaily`\n"+
+				"• Garimpar riquezas: `%sminerar`\n"+
+				"• Fazer transferência: `%spix @usuario quantia`",
+				targetName, rank, data.Level, data.Balance, data.XP, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})

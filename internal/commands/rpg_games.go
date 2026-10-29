@@ -221,12 +221,13 @@ func RegisterRPGGameCommands(r *Registry) {
 			anagramMutex.Unlock()
 
 			_ = ctx.React("🔤")
-			msg := fmt.Sprintf("🧩 *JOGO DO ANAGRAMA* 🧩\n\n"+
+			msg := fmt.Sprintf("🧩 ─── *DESAFIO: ANAGRAMA* ─── 🧩\n\n"+
 				"Descubra a palavra correta antes de todo mundo!\n\n"+
-				"🔤 Letras: *%s*\n"+
-				"💡 Dica: *%s*\n"+
-				"🏆 Recompensa: 150 moedas + 50 XP\n\n"+
-				"Envie: `%sanagrama [sua resposta]`",
+				"🔤 Letras: 👉 *%s* 👈\n"+
+				"💡 Categoria: _%s_\n"+
+				"🎁 Recompensa: *+150 Moedas* 💰 | *+50 XP* ⭐\n"+
+				"\n────────────────────────────\n"+
+				"⏳ *Como responder:* Digite `%sanagrama [sua resposta]`",
 				scrambled, item.Clue, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
