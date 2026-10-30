@@ -11,6 +11,8 @@ import (
 
 	"github.com/mdp/qrterminal/v3"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waCompanionReg"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	waLog "go.mau.fi/whatsmeow/util/log"
 	_ "github.com/mattn/go-sqlite3"
@@ -24,6 +26,10 @@ type Bot struct {
 }
 
 func InitClient(cfg *config.Config, db *storage.DB) (*whatsmeow.Client, error) {
+	// Spoof oficial: Google Chrome no Linux em vez de 'whatsmeow' desconhecido
+	store.SetOSInfo("Linux", [3]uint32{6, 5, 0})
+	store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_CHROME.Enum()
+
 	dbLog := waLog.Stdout("Database", "WARN", true)
 	dsn := fmt.Sprintf("file:%s?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000", cfg.DBPath)
 	container, err := sqlstore.New(context.Background(), "sqlite3", dsn, dbLog)
