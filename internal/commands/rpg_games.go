@@ -189,7 +189,7 @@ func RegisterRPGGameCommands(r *Registry) {
 
 					_ = ctx.React("🎉")
 					msg := fmt.Sprintf("🎊 *PARABÉNS @%s!* 🎊\n\nVocê decifrou o anagrama!\n🔤 Palavra: *%s*\n\n🎁 Recompensas: +%d Moedas 💰 | +%d XP ⭐",
-						ctx.Sender.User, sess.Original, rewardCoins, rewardXP)
+						ctx.GetUserPhone(ctx.Sender), sess.Original, rewardCoins, rewardXP)
 					if leveledUp {
 						msg += fmt.Sprintf("\n🎖️ *SUBIU DE NÍVEL!* Você agora é Nível *%d* (%s)!", newLevel, GetMilitaryRank(newLevel))
 					}
@@ -197,7 +197,7 @@ func RegisterRPGGameCommands(r *Registry) {
 				}
 
 				_ = ctx.React("❌")
-				return ctx.ReplyQuoted(fmt.Sprintf("❌ Resposta incorreta, @%s! Tente novamente decifrar: *%s*", ctx.Sender.User, sess.Scrambled))
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Resposta incorreta, @%s! Tente novamente decifrar: *%s*", ctx.GetUserPhone(ctx.Sender), sess.Scrambled))
 			}
 
 			// Case 2: Starting a new anagram or showing active one
@@ -316,7 +316,7 @@ func RegisterRPGGameCommands(r *Registry) {
 					_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
 
 					_ = ctx.React("👑")
-					return ctx.ReplyQuoted(fmt.Sprintf("🎉 *GENIAL!* @%s acertou a palavra secreta na lata!\nPalavra: *%s*\n\n🎁 Recompensa: +%d Moedas | +%d XP", ctx.Sender.User, sess.Word, rewardCoins, rewardXP))
+					return ctx.ReplyQuoted(fmt.Sprintf("🎉 *GENIAL!* @%s acertou a palavra secreta na lata!\nPalavra: *%s*\n\n🎁 Recompensa: +%d Moedas | +%d XP", ctx.GetUserPhone(ctx.Sender), sess.Word, rewardCoins, rewardXP))
 				}
 				sess.WrongGuesses++
 			} else {
@@ -358,7 +358,7 @@ func RegisterRPGGameCommands(r *Registry) {
 				_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
 
 				_ = ctx.React("🏆")
-				return ctx.ReplyQuoted(fmt.Sprintf("🎉 *VITÓRIA!* Todas as letras foram descobertas!\nPalavra: *%s*\n\n🎁 @%s e o grupo salvaram o enforcado! (+%d Moedas e +%d XP)", sess.Word, ctx.Sender.User, rewardCoins, rewardXP))
+				return ctx.ReplyQuoted(fmt.Sprintf("🎉 *VITÓRIA!* Todas as letras foram descobertas!\nPalavra: *%s*\n\n🎁 @%s e o grupo salvaram o enforcado! (+%d Moedas e +%d XP)", sess.Word, ctx.GetUserPhone(ctx.Sender), rewardCoins, rewardXP))
 			}
 
 			// Check game over

@@ -119,7 +119,7 @@ func RegisterEconomyCommands(r *Registry) {
 				_ = ctx.React("⏳")
 				mins := rem / 60
 				secs := rem % 60
-				return ctx.ReplyQuoted(fmt.Sprintf("⛏️ @%s, seus braços e picareta estão exaustos!\nDescanse e tente minerar novamente em *%dm %ds*.", ctx.Sender.User, mins, secs))
+				return ctx.ReplyQuoted(fmt.Sprintf("⛏️ @%s, seus braços e picareta estão exaustos!\nDescanse e tente minerar novamente em *%dm %ds*.", ctx.GetUserPhone(ctx.Sender), mins, secs))
 			}
 
 			_ = ctx.React("⛏️")
@@ -157,7 +157,7 @@ func RegisterEconomyCommands(r *Registry) {
 			newXP, newLevel, leveledUp, _ := ctx.Storage.AddXP(userJID, rewardXP)
 
 			msg := fmt.Sprintf("⛏️ *MINERAÇÃO CAIPIRINHA* ⛏️\n\n👤 Minerador: @%s\n%s\n\n⭐ Ganho: +%d XP",
-				ctx.Sender.User, resultMsg, rewardXP)
+				ctx.GetUserPhone(ctx.Sender), resultMsg, rewardXP)
 
 			if rewardCoins > 0 {
 				msg += fmt.Sprintf(" | +%d Moedas 💰", rewardCoins)
@@ -228,7 +228,7 @@ func RegisterEconomyCommands(r *Registry) {
 
 			if !success {
 				_ = ctx.React("⏳")
-				return ctx.ReplyQuoted(fmt.Sprintf("⏳ @%s, você já resgatou sua recompensa de hoje! Volte amanhã para pegar mais moedas.\n💰 Saldo atual: *%d moedas*", ctx.Sender.User, newBal))
+				return ctx.ReplyQuoted(fmt.Sprintf("⏳ @%s, você já resgatou sua recompensa de hoje! Volte amanhã para pegar mais moedas.\n💰 Saldo atual: *%d moedas*", ctx.GetUserPhone(ctx.Sender), newBal))
 			}
 
 			_ = ctx.React("🎁")
@@ -307,7 +307,7 @@ func RegisterEconomyCommands(r *Registry) {
 				"✨ Experiência (XP): *%d*\n"+
 				"💰 Carteira: *%d moedas*\n\n"+
 				"_Use `%sminerar` e interaja no grupo para subir de nível e patente!_",
-				ctx.Sender.User, rank, u.Level, u.XP, u.Balance, ctx.Config.Prefix)
+				ctx.GetUserPhone(ctx.Sender), rank, u.Level, u.XP, u.Balance, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})
@@ -333,7 +333,11 @@ func RegisterEconomyCommands(r *Registry) {
 				var lines []string
 				lines = append(lines, "🏆 *TOP 10 NÍVEIS DE EXPERIÊNCIA* 🏆\n")
 				for i, r := range top {
-					userNum := strings.Split(r.JID, "@")[0]
+					userJID, _ := types.ParseJID(r.JID)
+					userNum := ctx.GetUserPhone(userJID)
+					if userNum == "" {
+						userNum = strings.Split(r.JID, "@")[0]
+					}
 					lines = append(lines, fmt.Sprintf("%dº. @%s - Nível %d (%d XP)", i+1, userNum, r.Level, r.XP))
 				}
 				return ctx.ReplyQuoted(strings.Join(lines, "\n"))
@@ -346,7 +350,11 @@ func RegisterEconomyCommands(r *Registry) {
 			var lines []string
 			lines = append(lines, "🏆 *TOP 10 MAIS RICOS DO BOT* 🏆\n")
 			for i, r := range top {
-				userNum := strings.Split(r.JID, "@")[0]
+				userJID, _ := types.ParseJID(r.JID)
+				userNum := ctx.GetUserPhone(userJID)
+				if userNum == "" {
+					userNum = strings.Split(r.JID, "@")[0]
+				}
 				lines = append(lines, fmt.Sprintf("%dº. @%s - %d moedas (Nível %d)", i+1, userNum, r.Balance, r.Level))
 			}
 			return ctx.ReplyQuoted(strings.Join(lines, "\n"))
@@ -395,7 +403,7 @@ func RegisterEconomyCommands(r *Registry) {
 			}
 
 			msg := fmt.Sprintf("🎉 *SORTEIO DO GRUPO %s* 🎉\n\n🏆 O membro sorteado foi: @%s!\nParabéns! 🥳",
-				info.GroupName.Name, winner.User)
+				info.GroupName.Name, ctx.GetUserPhone(winner))
 			if prize != "" {
 				msg += fmt.Sprintf("\n🎁 Prêmio: *%s*", prize)
 			}

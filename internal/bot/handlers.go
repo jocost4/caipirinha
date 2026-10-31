@@ -203,7 +203,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 				if !isAdmin {
 					_, err := h.client.UpdateGroupParticipants(context.Background(), chat, []types.JID{sender.ToNonAD()}, whatsmeow.ParticipantChangeRemove)
 					if err == nil {
-						_ = ctx.Reply(fmt.Sprintf("🚫 *Anti-Fake:* @%s foi removido por não possuir número brasileiro (+55).", sender.User))
+						_ = ctx.Reply(fmt.Sprintf("🚫 *Anti-Fake:* @%s foi removido por não possuir número brasileiro (+55).", ctx.GetUserPhone(sender)))
 					}
 				}
 			}()
@@ -379,7 +379,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		userEco, _ := h.storage.GetUserEconomy(sender.ToNonAD().String())
 		newXP, newLevel, leveledUp, _ := h.storage.AddXP(sender.ToNonAD().String(), 10)
 		if leveledUp {
-			_ = ctx.Reply(fmt.Sprintf("🎉 Parabéns @%s! Você subiu para o *Nível %d*! 🌟", sender.User, newLevel))
+			_ = ctx.Reply(fmt.Sprintf("🎉 Parabéns @%s! Você subiu para o *Nível %d*! 🌟", ctx.GetUserPhone(sender), newLevel))
 		}
 
 		startTime := time.Now()
