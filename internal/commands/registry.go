@@ -113,38 +113,9 @@ func (c *Context) extractMentionedJIDs(text string) []string {
 	return mentionedJIDs
 }
 
-// FormatCaption formats a standardized caption with author and bot credits (Iris style)
-// FormatCaption formats a standardized caption with author and bot credits (Iris style)
-// FormatCaption formats a standardized caption with author and bot credits (Identidade Caipirinha)
+// FormatCaption returns an empty string or basic title without any metadata/credits footer
 func (c *Context) FormatCaption(title ...string) string {
-	userName := "Usuário"
-	if c.Event != nil && c.Event.Info.PushName != "" {
-		userName = c.Event.Info.PushName
-	}
-
-	fromName := "Privado"
-	if c.IsGroup {
-		fromName = "Grupo"
-		if info, err := c.GetGroupInfo(); err == nil && info != nil && info.GroupName.Name != "" {
-			fromName = info.GroupName.Name
-		}
-	}
-
-	now := time.Now().Format("02/01/2006, 15:04:05")
-
-	var sb strings.Builder
-	if len(title) > 0 && strings.TrimSpace(title[0]) != "" {
-		sb.WriteString(title[0])
-		sb.WriteString("\n\n")
-	}
-
-	sb.WriteString("🍹 *Caipirinha Bot* 🍋\n")
-	sb.WriteString(fmt.Sprintf("👤 *User:* %s 🎯\n", userName))
-	sb.WriteString(fmt.Sprintf("🏠 *From:* %s 📦\n", fromName))
-	sb.WriteString("📸 *Dev:* instagram.com/jo_cost4 🌐\n")
-	sb.WriteString(fmt.Sprintf("⏰ *Time:* %s 📅", now))
-
-	return sb.String()
+	return ""
 }
 
 // Reply sends a plain text message to the chat
