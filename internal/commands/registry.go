@@ -293,6 +293,21 @@ func (c *Context) SendSticker(data []byte, isAnimated ...bool) error {
 		c.MockStickers = append(c.MockStickers, data)
 		return nil
 	}
+
+	if !HasExif(data) {
+		botName := "Caipirinha Bot"
+		if c.Config != nil && c.Config.BotName != "" {
+			botName = c.Config.BotName
+		}
+		if withExif, err := AddExifToWebP(data, StickerMetadata{
+			Pack:   "Caipirinha",
+			Author: botName,
+			ID:     fmt.Sprintf("caipirinha-%d", time.Now().Unix()),
+		}); err == nil {
+			data = withExif
+		}
+	}
+
 	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaImage)
 	if err != nil {
 		return fmt.Errorf("failed to upload sticker: %w", err)

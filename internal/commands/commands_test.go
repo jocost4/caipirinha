@@ -838,3 +838,39 @@ func TestGetUserPhoneFallback(t *testing.T) {
 		t.Errorf("expected 556599998888, got %s", phone)
 	}
 }
+
+func TestStickerExifInjection(t *testing.T) {
+	minimalWebP := []byte{
+		'R', 'I', 'F', 'F',
+		16, 0, 0, 0,
+		'W', 'E', 'B', 'P',
+		'V', 'P', '8', ' ',
+		4, 0, 0, 0,
+		0, 0, 0, 0,
+	}
+
+	if commands.HasExif(minimalWebP) {
+		t.Errorf("minimal webp should not have exif initially")
+	}
+
+	meta := commands.StickerMetadata{
+		Pack:   "Teste Pack",
+		Author: "Teste Bot",
+	}
+	withExif, err := commands.AddExifToWebP(minimalWebP, meta)
+	if err != nil {
+		t.Fatalf("failed to add exif: %v", err)
+	}
+
+	if !commands.HasExif(withExif) {
+		t.Errorf("expected webp with exif to return true for HasExif")
+	}
+
+	reExif, err := commands.AddExifToWebP(withExif, meta)
+	if err != nil {
+		t.Fatalf("re-adding exif failed: %v", err)
+	}
+	if !commands.HasExif(reExif) {
+		t.Errorf("expected reExif to still have exif")
+	}
+}

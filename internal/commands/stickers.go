@@ -1,7 +1,10 @@
 package commands
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,15 +18,156 @@ import (
 // mediaSemaphore limits concurrent ffmpeg/conversion processes to prevent CPU/RAM exhaustion on low-spec VPS (1 OCPU)
 var mediaSemaphore = make(chan struct{}, 2)
 
-// ConvertToWebP converts image/video data into a WebP sticker with clean alpha channel & balanced parameters.
-func ConvertToWebP(inputData []byte, isAnimated bool, cropMode ...bool) ([]byte, error) {
-	mediaSemaphore <- struct{}{}
-	defer func() { <-mediaSemaphore }()
 
+// StickerMetadata defines WhatsApp sticker pack info and author
+type StickerMetadata struct {
+	Pack     string   `json:"sticker-pack-name"`
+	Author   string   `json:"sticker-pack-publisher"`
+	ID       string   `json:"sticker-pack-id,omitempty"`
+	Emojis   []string `json:"emojis,omitempty"`
+}
+
+// HasExif checks if a WebP image already contains an EXIF chunk
+func HasExif(webpData []byte) bool {
+	if len(webpData) < 12 || string(webpData[0:4]) != "RIFF" || string(webpData[8:12]) != "WEBP" {
+		return false
+	}
+	idx := 12
+	for idx < len(webpData) {
+		if idx+8 > len(webpData) {
+			break
+		}
+		chunkType := string(webpData[idx : idx+4])
+		chunkSize := binary.LittleEndian.Uint32(webpData[idx+4 : idx+8])
+		if chunkType == "EXIF" {
+			return true
+		}
+		paddedSize := int(chunkSize) + int(chunkSize&1)
+		idx += 8 + paddedSize
+	}
+	return false
+}
+
+// AddExifToWebP injects official WhatsApp sticker EXIF metadata into WebP files
+func AddExifToWebP(webpData []byte, meta StickerMetadata) ([]byte, error) {
+	if len(webpData) < 12 || string(webpData[0:4]) != "RIFF" || string(webpData[8:12]) != "WEBP" {
+		return webpData, nil
+	}
+
+	if meta.Pack == "" {
+		meta.Pack = "Caipirinha"
+	}
+	if meta.Author == "" {
+		meta.Author = "Caipirinha Bot"
+	}
+	if meta.ID == "" {
+		meta.ID = fmt.Sprintf("caipirinha-%d", time.Now().Unix())
+	}
+
+	jsonBytes, err := json.Marshal(meta)
+	if err != nil {
+		return webpData, nil
+	}
+
+	// Cabeçalho TIFF oficial de metadados de sticker do WhatsApp (Little Endian, Tag 0x5741)
+	exifHeader := []byte{
+		0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00,
+		0x41, 0x57, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00,
+	}
+	binary.LittleEndian.PutUint32(exifHeader[14:18], uint32(len(jsonBytes)))
+	exifPayload := append(exifHeader, jsonBytes...)
+
+	var chunks [][]byte
+	idx := 12
+	hasVP8X := false
+	var vp8xChunk []byte
+
+	for idx < len(webpData) {
+		if idx+8 > len(webpData) {
+			break
+		}
+		chunkType := string(webpData[idx : idx+4])
+		chunkSize := binary.LittleEndian.Uint32(webpData[idx+4 : idx+8])
+		paddedSize := int(chunkSize) + int(chunkSize&1)
+		totalChunkLen := 8 + paddedSize
+		if idx+totalChunkLen > len(webpData) {
+			totalChunkLen = len(webpData) - idx
+		}
+
+		if chunkType == "VP8X" {
+			hasVP8X = true
+			vp8xChunk = make([]byte, totalChunkLen)
+			copy(vp8xChunk, webpData[idx:idx+totalChunkLen])
+		} else if chunkType == "EXIF" {
+			// Substituir chunk EXIF antigo se existir
+		} else {
+			c := make([]byte, totalChunkLen)
+			copy(c, webpData[idx:idx+totalChunkLen])
+			chunks = append(chunks, c)
+		}
+		idx += totalChunkLen
+	}
+
+	if !hasVP8X {
+		// Constrói chunk VP8X padrão (512x512) para imagens simples (lossy/lossless)
+		vp8xChunk = make([]byte, 18)
+		copy(vp8xChunk[0:4], []byte("VP8X"))
+		binary.LittleEndian.PutUint32(vp8xChunk[4:8], 10)
+		vp8xChunk[8] = 0x10 | 0x08 // Alpha + EXIF
+		// 512 - 1 = 511 (0x01ff)
+		vp8xChunk[12] = 0xff
+		vp8xChunk[13] = 0x01
+		vp8xChunk[14] = 0x00
+		vp8xChunk[15] = 0xff
+		vp8xChunk[16] = 0x01
+		vp8xChunk[17] = 0x00
+	} else {
+		vp8xChunk[8] |= 0x08 // Ativa flag hasEXIF
+	}
+
+	exifChunkHeader := make([]byte, 8)
+	copy(exifChunkHeader[0:4], []byte("EXIF"))
+	binary.LittleEndian.PutUint32(exifChunkHeader[4:8], uint32(len(exifPayload)))
+
+	var exifChunkBuf bytes.Buffer
+	exifChunkBuf.Write(exifChunkHeader)
+	exifChunkBuf.Write(exifPayload)
+	if len(exifPayload)%2 != 0 {
+		exifChunkBuf.WriteByte(0x00) // Padding de 1 byte para chunks com tamanho ímpar
+	}
+
+	var finalWebP bytes.Buffer
+	finalWebP.Write([]byte("RIFF"))
+	finalWebP.Write(make([]byte, 4)) // Espaço para tamanho do arquivo
+	finalWebP.Write([]byte("WEBP"))
+	finalWebP.Write(vp8xChunk)
+	for _, c := range chunks {
+		finalWebP.Write(c)
+	}
+	finalWebP.Write(exifChunkBuf.Bytes())
+
+	res := finalWebP.Bytes()
+	binary.LittleEndian.PutUint32(res[4:8], uint32(len(res)-8))
+	return res, nil
+}
+
+// ConvertToWebP converts image/video data into a WebP sticker with clean alpha channel, balanced parameters & WhatsApp EXIF.
+func ConvertToWebP(inputData []byte, isAnimated bool, cropMode ...bool) ([]byte, error) {
 	isCrop := false
 	if len(cropMode) > 0 && cropMode[0] {
 		isCrop = true
 	}
+	return ConvertToWebPWithMeta(inputData, isAnimated, isCrop, StickerMetadata{
+		Pack:   "Caipirinha",
+		Author: "Caipirinha Bot",
+		ID:     fmt.Sprintf("caipirinha-%d", time.Now().Unix()),
+	})
+}
+
+// ConvertToWebPWithMeta converts image/video data into a WebP sticker with custom EXIF metadata
+func ConvertToWebPWithMeta(inputData []byte, isAnimated bool, isCrop bool, meta StickerMetadata) ([]byte, error) {
+	mediaSemaphore <- struct{}{}
+	defer func() { <-mediaSemaphore }()
 
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
@@ -40,11 +184,11 @@ func ConvertToWebP(inputData []byte, isAnimated bool, cropMode ...bool) ([]byte,
 	if isAnimated {
 		var vf string
 		if isCrop {
-			// Crop mode: corta as sobras e preenche 512x512
-			vf = "fps=20,hqdn3d=1.2:1.2:4:4,scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,setsar=1"
+			// Crop mode: corta as sobras e preenche 512x512 mantendo transparência
+			vf = "fps=16,hqdn3d=1.2:1.2:4:4,scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,setsar=1"
 		} else {
 			// Full mode: preserva vídeo com proporção original, padding transparente perfeito sem artefatos
-			vf = "fps=20,hqdn3d=1.2:1.2:4:4,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba,setsar=1"
+			vf = "fps=16,hqdn3d=1.2:1.2:4:4,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba,setsar=1"
 		}
 
 		cmd = exec.Command(
@@ -55,8 +199,9 @@ func ConvertToWebP(inputData []byte, isAnimated bool, cropMode ...bool) ([]byte,
 			"-vf", vf,
 			"-c:v", "libwebp",
 			"-lossless", "0",
+			"-preset", "default",
 			"-compression_level", "4",
-			"-q:v", "50",
+			"-qscale", "5",
 			"-loop", "0",
 			"-an",
 			"-vsync", "0",
@@ -76,7 +221,7 @@ func ConvertToWebP(inputData []byte, isAnimated bool, cropMode ...bool) ([]byte,
 			"-vf", vf,
 			"-c:v", "libwebp",
 			"-lossless", "0",
-			"-compression_level", "6",
+			"-compression_level", "4",
 			"-q:v", "75",
 			"-loop", "0",
 			"-an",
@@ -93,6 +238,11 @@ func ConvertToWebP(inputData []byte, isAnimated bool, cropMode ...bool) ([]byte,
 	webpBytes, err := os.ReadFile(outPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read output webp: %w", err)
+	}
+
+	// Injeta metadados EXIF oficiais do WhatsApp para compatibilidade de encaminhamento e favoritos
+	if withExif, err := AddExifToWebP(webpBytes, meta); err == nil {
+		return withExif, nil
 	}
 
 	return webpBytes, nil
@@ -214,7 +364,28 @@ func RegisterStickerCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar mídia: %v", err))
 			}
 
-			webpBytes, err := ConvertToWebP(mediaBytes, isAnimated, isCrop)
+			meta := StickerMetadata{
+				Pack:   "Caipirinha",
+				Author: "Caipirinha Bot",
+				ID:     fmt.Sprintf("caipirinha-%d", time.Now().Unix()),
+			}
+			if ctx.Config != nil && ctx.Config.BotName != "" {
+				meta.Author = ctx.Config.BotName
+			}
+			for i, arg := range ctx.Args {
+				low := strings.ToLower(strings.TrimPrefix(arg, "-"))
+				if (low == "custom" || low == "cst") && i+1 < len(ctx.Args) {
+					parts := strings.Split(ctx.Args[i+1], "|")
+					if len(parts) >= 2 {
+						meta.Author = strings.TrimSpace(parts[0])
+						meta.Pack = strings.TrimSpace(parts[1])
+					} else if len(parts) == 1 {
+						meta.Author = strings.TrimSpace(parts[0])
+					}
+				}
+			}
+
+			webpBytes, err := ConvertToWebPWithMeta(mediaBytes, isAnimated, isCrop, meta)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao processar figurinha com ffmpeg: %v", err))
 			}
