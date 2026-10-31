@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"regexp"
@@ -314,7 +315,9 @@ func (c *Context) SendSticker(data []byte, isAnimated ...bool) error {
 	}
 
 	animated := false
-	if len(isAnimated) > 0 && isAnimated[0] {
+	if len(isAnimated) > 0 {
+		animated = isAnimated[0]
+	} else if bytes.Contains(data, []byte("ANIM")) {
 		animated = true
 	}
 
