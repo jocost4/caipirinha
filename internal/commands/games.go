@@ -5,10 +5,22 @@ import (
 	"fmt"
 	"math/rand"
 	"strings"
+	"sync"
 	"time"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
+)
+
+type RouletteState struct {
+	ChambersLeft int
+	BulletPos    int
+	LastAction   time.Time
+}
+
+var (
+	rouletteMutex  sync.Mutex
+	rouletteStates = make(map[string]*RouletteState)
 )
 
 func RegisterGameCommands(r *Registry) {
@@ -126,28 +138,54 @@ func RegisterGameCommands(r *Registry) {
 		},
 	})
 
-	// Roleta Russa
+	// Roleta Russa Sequencial por Grupo
 	r.Register(&Command{
 		Name:         "roleta",
 		Aliases:      []string{"roletarussa"},
-		Description:  "Gire o tambor e aperte o gatilho na roleta russa",
+		Description:  "Gire o tambor e aperte o gatilho na roleta russa sequencial",
 		Category:     "Jogos",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			bala := rand.Intn(6)
 			_ = ctx.React("🔫")
-			if bala == 0 {
+
+			chatID := ctx.Chat.String()
+			rouletteMutex.Lock()
+			state, exists := rouletteStates[chatID]
+			if !exists || state.ChambersLeft <= 0 || time.Since(state.LastAction) > 30*time.Minute {
+				state = &RouletteState{
+					ChambersLeft: 6,
+					BulletPos:    rand.Intn(6),
+					LastAction:   time.Now(),
+				}
+				rouletteStates[chatID] = state
+			}
+			state.LastAction = time.Now()
+
+			currentChamber := 6 - state.ChambersLeft + 1
+			isShot := (state.BulletPos == 0)
+
+			if isShot {
+				delete(rouletteStates, chatID)
+				rouletteMutex.Unlock()
 				_ = ctx.React("💥")
 				if ctx.Client != nil {
 					isBotAdmin, _ := ctx.IsBotAdmin()
 					if isBotAdmin {
 						_, _ = ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{ctx.Sender}, whatsmeow.ParticipantChangeRemove)
-						return ctx.ReplyQuoted("💥 *POW!* O revólver disparou! Você perdeu e foi removido do grupo! ⚰️")
+						return ctx.ReplyQuoted(fmt.Sprintf("💥 *POW!* O revólver disparou na câmara *%d/6*!\nVocê não resistiu e foi removido do grupo! ⚰️\n\n🔄 *O tambor foi recarregado com 6 novas câmaras.*", currentChamber))
 					}
 				}
-				return ctx.ReplyQuoted("💥 *POW!* O revólver disparou! Você não sobreviveu! ⚰️")
+				return ctx.ReplyQuoted(fmt.Sprintf("💥 *POW!* O revólver disparou na câmara *%d/6*!\nVocê não sobreviveu! ⚰️\n\n🔄 *O tambor foi recarregado com 6 novas câmaras.*", currentChamber))
 			}
-			return ctx.ReplyQuoted("😮‍💨 *Click!* O tambor girou em falso. Você sobreviveu por enquanto!")
+
+			state.ChambersLeft--
+			state.BulletPos--
+			remaining := state.ChambersLeft
+			nextChance := 100 / remaining
+			rouletteMutex.Unlock()
+
+			_ = ctx.React("😮")
+			return ctx.ReplyQuoted(fmt.Sprintf("😮💨 *Click!* Câmara *%d/6* vazia. Você sobreviveu!\n\n🎯 *Restam %d câmara(s)* no tambor.\n⚡ *Risco do próximo tiro:* 1 em %d (~%d%%)!", currentChamber, remaining, remaining, nextChance))
 		},
 	})
 }
