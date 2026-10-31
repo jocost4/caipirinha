@@ -187,6 +187,49 @@ func (c *Context) GetUserPhone(jid types.JID) string {
 	return jid.User
 }
 
+// ResolveParticipant resolves any LID or JID to the proper Phone JID (@s.whatsapp.net) and checks admin status
+func (c *Context) ResolveParticipant(jid types.JID) (phoneJID types.JID, isAdmin bool, isSuperAdmin bool) {
+	if jid.IsEmpty() {
+		return jid, false, false
+	}
+	targetNonAD := jid.ToNonAD()
+
+	info, err := c.GetGroupInfo()
+	if err == nil && info != nil {
+		for _, p := range info.Participants {
+			isMatch := p.JID.ToNonAD() == targetNonAD ||
+				(p.LID.User != "" && p.LID.ToNonAD() == targetNonAD) ||
+				(p.PhoneNumber.User != "" && p.PhoneNumber.ToNonAD() == targetNonAD) ||
+				p.JID.User == jid.User ||
+				p.LID.User == jid.User ||
+				p.PhoneNumber.User == jid.User
+
+			if isMatch {
+				isAdmin = p.IsAdmin || p.IsSuperAdmin
+				isSuperAdmin = p.IsSuperAdmin
+
+				if !p.PhoneNumber.IsEmpty() {
+					return p.PhoneNumber.ToNonAD(), isAdmin, isSuperAdmin
+				}
+				if !p.JID.IsEmpty() && p.JID.Server == types.DefaultUserServer {
+					return p.JID.ToNonAD(), isAdmin, isSuperAdmin
+				}
+				if p.JID.User != "" {
+					return types.NewJID(p.JID.User, types.DefaultUserServer), isAdmin, isSuperAdmin
+				}
+			}
+		}
+	}
+
+	if jid.Server == "lid" && c.Event != nil && !c.Event.Info.SenderAlt.IsEmpty() && c.Event.Info.SenderAlt.Server != "lid" {
+		return c.Event.Info.SenderAlt.ToNonAD(), false, false
+	}
+	if jid.Server == types.DefaultUserServer {
+		return jid.ToNonAD(), false, false
+	}
+	return types.NewJID(jid.User, types.DefaultUserServer), false, false
+}
+
 // FormatCaption returns an empty string or basic title without any metadata/credits footer
 func (c *Context) FormatCaption(title ...string) string {
 	return ""

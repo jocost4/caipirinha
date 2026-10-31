@@ -171,11 +171,21 @@ func RegisterGameCommands(r *Registry) {
 				if ctx.Client != nil {
 					isBotAdmin, _ := ctx.IsBotAdmin()
 					if isBotAdmin {
-						_, _ = ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{ctx.Sender}, whatsmeow.ParticipantChangeRemove)
+						targetJID, isAdmin, isSuperAdmin := ctx.ResolveParticipant(ctx.Sender)
+						if isSuperAdmin {
+							return ctx.ReplyQuoted(fmt.Sprintf("💥 *POW!* O revólver disparou na câmara *%d/6*!\nVocê sobreviveu apenas porque é o Dono do grupo e o WhatsApp não permite te remover! 👑💀\n\n🔄 *O tambor foi recarregado com 6 novas câmaras.*", currentChamber))
+						}
+						if isAdmin {
+							_, _ = ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{targetJID}, whatsmeow.ParticipantChangeDemote)
+						}
+						_, err := ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{targetJID}, whatsmeow.ParticipantChangeRemove)
+						if err != nil && targetJID != ctx.Sender {
+							_, _ = ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{ctx.Sender.ToNonAD()}, whatsmeow.ParticipantChangeRemove)
+						}
 						return ctx.ReplyQuoted(fmt.Sprintf("💥 *POW!* O revólver disparou na câmara *%d/6*!\nVocê não resistiu e foi removido do grupo! ⚰️\n\n🔄 *O tambor foi recarregado com 6 novas câmaras.*", currentChamber))
 					}
 				}
-				return ctx.ReplyQuoted(fmt.Sprintf("💥 *POW!* O revólver disparou na câmara *%d/6*!\nVocê não sobreviveu! ⚰️\n\n🔄 *O tambor foi recarregado com 6 novas câmaras.*", currentChamber))
+				return ctx.ReplyQuoted(fmt.Sprintf("💥 *POW!* O revólver disparou na câmara *%d/6*!\nVocê não sobreviveu! ⚰️ (O bot precisa ser admin para te remover)\n\n🔄 *O tambor foi recarregado com 6 novas câmaras.*", currentChamber))
 			}
 
 			state.ChambersLeft--
