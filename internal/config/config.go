@@ -6,12 +6,13 @@ import (
 )
 
 type Config struct {
-	BotName      string
-	Prefix       string
-	DBPath       string
-	OwnerNumbers []string
-	OwnerSet     map[string]bool
-	PairPhone    string
+	BotName          string
+	Prefix           string
+	DBPath           string
+	OwnerNumbers     []string
+	OwnerSet         map[string]bool
+	PairPhone        string
+	DisableReactions bool
 }
 
 func Load() *Config {
@@ -45,12 +46,18 @@ func Load() *Config {
 		}
 	}
 
+	disableReactions := true
+	if val := os.Getenv("BOT_DISABLE_REACTIONS"); strings.EqualFold(val, "false") || val == "0" {
+		disableReactions = false
+	}
+
 	return &Config{
-		BotName:      botName,
-		Prefix:       prefix,
-		DBPath:       dbPath,
-		OwnerNumbers: owners,
-		OwnerSet:     ownerSet,
-		PairPhone:    pairPhone,
+		BotName:          botName,
+		Prefix:           prefix,
+		DBPath:           dbPath,
+		OwnerNumbers:     owners,
+		OwnerSet:         ownerSet,
+		PairPhone:        pairPhone,
+		DisableReactions: disableReactions,
 	}
 }

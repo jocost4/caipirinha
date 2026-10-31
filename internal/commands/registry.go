@@ -215,6 +215,9 @@ func (c *Context) React(emoji string) error {
 		c.MockReacts = append(c.MockReacts, emoji)
 		return nil
 	}
+	if c.Config == nil || c.Config.DisableReactions {
+		return nil
+	}
 	if c.Event == nil {
 		return nil
 	}
