@@ -49,7 +49,7 @@ func RegisterExtraUtilCommands(r *Registry) {
 		Handler: func(ctx *Context) error {
 			targets := getTargetJIDs(ctx)
 			if len(targets) > 0 {
-				num := targets[0].User
+				num := ctx.GetUserPhone(targets[0])
 				_ = ctx.React("🔗")
 				return ctx.ReplyQuoted(fmt.Sprintf("🔗 *Link direto do WhatsApp:*\nhttps://wa.me/%s", num))
 			}
@@ -64,7 +64,7 @@ func RegisterExtraUtilCommands(r *Registry) {
 			}
 
 			_ = ctx.React("🔗")
-			return ctx.ReplyQuoted(fmt.Sprintf("🔗 *Seu link direto:*\nhttps://wa.me/%s", ctx.Sender.User))
+			return ctx.ReplyQuoted(fmt.Sprintf("🔗 *Seu link direto:*\nhttps://wa.me/%s", ctx.GetUserPhone(ctx.Sender)))
 		},
 	})
 }

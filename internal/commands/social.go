@@ -18,16 +18,16 @@ func RegisterSocialCommands(r *Registry) {
 			var p1, p2 string
 
 			if len(targets) >= 2 {
-				p1 = targets[0].User
-				p2 = targets[1].User
+				p1 = ctx.GetUserPhone(targets[0])
+				p2 = ctx.GetUserPhone(targets[1])
 			} else if len(targets) == 1 {
-				p1 = ctx.Sender.User
-				p2 = targets[0].User
+				p1 = ctx.GetUserPhone(ctx.Sender)
+				p2 = ctx.GetUserPhone(targets[0])
 			} else if len(ctx.Args) >= 2 {
 				p1 = ctx.Args[0]
 				p2 = ctx.Args[1]
 			} else if len(ctx.Args) == 1 {
-				p1 = ctx.Sender.User
+				p1 = ctx.GetUserPhone(ctx.Sender)
 				p2 = ctx.Args[0]
 			} else {
 				return ctx.ReplyQuoted("❤️ Mencione ou digite o nome de uma ou duas pessoas para shippar! Exemplo: `!ship @usuario`")
@@ -84,14 +84,14 @@ func RegisterSocialCommands(r *Registry) {
 	// !gado / !gadometro
 	r.Register(&Command{
 		Name:        "gado",
-		Aliases:     []string{"gadometro", "gado-metro"},
-		Description: "Mede o nível de gado de um usuário no grupo",
+		Aliases:     []string{"gadometro", "corno", "cornometro"},
+		Description: "Mede a porcentagem de gado/gado-mestre de um participante",
 		Category:    "Social & Diversão",
 		Handler: func(ctx *Context) error {
-			target := ctx.Sender.User
+			target := ctx.GetUserPhone(ctx.Sender)
 			targets := getTargetJIDs(ctx)
 			if len(targets) > 0 {
-				target = targets[0].User
+				target = ctx.GetUserPhone(targets[0])
 			} else if len(ctx.Args) > 0 {
 				target = ctx.Args[0]
 			}
@@ -126,10 +126,10 @@ func RegisterSocialCommands(r *Registry) {
 		Description: "Mede a porcentagem gaymetro bem-humorada de um participante",
 		Category:    "Social & Diversão",
 		Handler: func(ctx *Context) error {
-			target := ctx.Sender.User
+			target := ctx.GetUserPhone(ctx.Sender)
 			targets := getTargetJIDs(ctx)
 			if len(targets) > 0 {
-				target = targets[0].User
+				target = ctx.GetUserPhone(targets[0])
 			} else if len(ctx.Args) > 0 {
 				target = ctx.Args[0]
 			}
@@ -175,7 +175,7 @@ func RegisterSocialCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("👋 Mencione ou cite a mensagem de quem você quer dar um tapa!\nExemplo: `%stapa @usuario`", ctx.Config.Prefix))
 			}
 			_ = ctx.React("👋")
-			return ctx.ReplyQuoted(fmt.Sprintf("👋💥 *POW!* @%s deu um tapa estalado na cara de @%s!", ctx.Sender.User, targets[0].User))
+			return ctx.ReplyQuoted(fmt.Sprintf("👋💥 *POW!* @%s deu um tapa estalado na cara de @%s!", ctx.GetUserPhone(ctx.Sender), ctx.GetUserPhone(targets[0])))
 		},
 	})
 
@@ -192,7 +192,7 @@ func RegisterSocialCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("💋 Mencione ou cite quem você quer beijar!\nExemplo: `%sbeijar @usuario`", ctx.Config.Prefix))
 			}
 			_ = ctx.React("😘")
-			return ctx.ReplyQuoted(fmt.Sprintf("💋✨ @%s deu um beijo cheio de carinho em @%s! Que fofos! 💕", ctx.Sender.User, targets[0].User))
+			return ctx.ReplyQuoted(fmt.Sprintf("💋✨ @%s deu um beijo cheio de carinho em @%s! Que fofos! 💕", ctx.GetUserPhone(ctx.Sender), ctx.GetUserPhone(targets[0])))
 		},
 	})
 

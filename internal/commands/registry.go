@@ -73,6 +73,11 @@ func (c *Context) extractMentionedJIDs(text string) []string {
 		}
 	}
 
+	var groupInfo *types.GroupInfo
+	if c.IsGroup {
+		groupInfo, _ = c.GetGroupInfo()
+	}
+
 	for _, m := range matches {
 		if len(m) > 1 {
 			target := m[1]
@@ -90,6 +95,27 @@ func (c *Context) extractMentionedJIDs(text string) []string {
 			if c.Event != nil && !c.Event.Info.SenderAlt.IsEmpty() && c.Event.Info.SenderAlt.User == target {
 				addJID(c.Event.Info.SenderAlt.ToNonAD().String())
 				addJID(c.Sender.ToNonAD().String())
+				continue
+			}
+
+			// Check against group participants (mapping phone <-> LID bidirectional)
+			matchedGroup := false
+			if groupInfo != nil {
+				for _, p := range groupInfo.Participants {
+					if p.PhoneNumber.User == target || p.JID.User == target || (p.LID.User != "" && p.LID.User == target) {
+						addJID(p.JID.ToNonAD().String())
+						if p.LID.User != "" {
+							addJID(p.LID.ToNonAD().String())
+						}
+						if p.PhoneNumber.User != "" {
+							addJID(p.PhoneNumber.ToNonAD().String())
+						}
+						matchedGroup = true
+						break
+					}
+				}
+			}
+			if matchedGroup {
 				continue
 			}
 
@@ -111,6 +137,53 @@ func (c *Context) extractMentionedJIDs(text string) []string {
 		}
 	}
 	return mentionedJIDs
+}
+
+// GetUserPhone returns a clean, human-readable phone number (e.g. 5565...) for a JID,
+// resolving internal WhatsApp LIDs to the participant's actual phone number in groups.
+func (c *Context) GetUserPhone(jid types.JID) string {
+	if jid.IsEmpty() {
+		return ""
+	}
+	if !c.IsGroup {
+		if jid.Server != "lid" {
+			return jid.User
+		}
+		if c.Event != nil && !c.Event.Info.SenderAlt.IsEmpty() && c.Event.Info.SenderAlt.Server != "lid" {
+			return c.Event.Info.SenderAlt.User
+		}
+		return jid.User
+	}
+
+	info, err := c.GetGroupInfo()
+	if err == nil && info != nil {
+		targetNonAD := jid.ToNonAD()
+		for _, p := range info.Participants {
+			isMatch := p.JID.ToNonAD() == targetNonAD ||
+				(p.LID.User != "" && p.LID.ToNonAD() == targetNonAD) ||
+				(p.PhoneNumber.User != "" && p.PhoneNumber.ToNonAD() == targetNonAD) ||
+				p.JID.User == jid.User ||
+				p.LID.User == jid.User ||
+				p.PhoneNumber.User == jid.User
+
+			if isMatch {
+				if p.PhoneNumber.User != "" {
+					return p.PhoneNumber.User
+				}
+				if p.JID.Server != "lid" && p.JID.User != "" {
+					return p.JID.User
+				}
+			}
+		}
+	}
+
+	if jid.Server == "lid" && c.Event != nil {
+		if c.Sender.User == jid.User && !c.Event.Info.SenderAlt.IsEmpty() && c.Event.Info.SenderAlt.Server != "lid" {
+			return c.Event.Info.SenderAlt.User
+		}
+	}
+
+	return jid.User
 }
 
 // FormatCaption returns an empty string or basic title without any metadata/credits footer

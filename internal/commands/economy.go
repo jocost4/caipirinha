@@ -59,12 +59,12 @@ func RegisterEconomyCommands(r *Registry) {
 		Category:    "Economia & RPG",
 		Handler: func(ctx *Context) error {
 			targetJID := ctx.Sender.ToNonAD().String()
-			targetName := ctx.Sender.User
+			targetName := ctx.GetUserPhone(ctx.Sender)
 
 			targets := getTargetJIDs(ctx)
 			if len(targets) > 0 {
 				targetJID = targets[0].ToNonAD().String()
-				targetName = targets[0].User
+				targetName = ctx.GetUserPhone(targets[0])
 			}
 
 			data, err := ctx.Storage.GetUserEconomy(targetJID)
@@ -180,12 +180,12 @@ func RegisterEconomyCommands(r *Registry) {
 		Category:    "Economia & RPG",
 		Handler: func(ctx *Context) error {
 			targetJID := ctx.Sender.ToNonAD().String()
-			targetName := ctx.Sender.User
+			targetName := ctx.GetUserPhone(ctx.Sender)
 
 			targets := getTargetJIDs(ctx)
 			if len(targets) > 0 {
 				targetJID = targets[0].ToNonAD().String()
-				targetName = targets[0].User
+				targetName = ctx.GetUserPhone(targets[0])
 			}
 
 			data, err := ctx.Storage.GetUserEconomy(targetJID)
@@ -281,7 +281,7 @@ func RegisterEconomyCommands(r *Registry) {
 
 			_ = ctx.React("💸")
 			return ctx.ReplyQuoted(fmt.Sprintf("💸 *PIX REALIZADO COM SUCESSO!*\n\nDe: @%s\nPara: @%s\nValor: *%d moedas*\n\nSeu novo saldo: *%d moedas*",
-				ctx.Sender.User, targets[0].User, amount, remaining))
+				ctx.GetUserPhone(ctx.Sender), ctx.GetUserPhone(targets[0]), amount, remaining))
 		},
 	})
 

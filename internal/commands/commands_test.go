@@ -824,7 +824,17 @@ func TestTotagCommand(t *testing.T) {
 	}
 	for _, alias := range []string{"hidetag", "marcarinvisivel", "taginvisivel", "everyone", "mentionall"} {
 		if reg.Get(alias) == nil {
-			t.Fatalf("alias %s not registered for totag", alias)
+		t.Fatalf("alias %s not registered for totag", alias)
 		}
+	}
+}
+
+func TestGetUserPhoneFallback(t *testing.T) {
+	ctx := &commands.Context{
+		IsGroup: false,
+	}
+	phoneJID := types.NewJID("556599998888", types.DefaultUserServer)
+	if phone := ctx.GetUserPhone(phoneJID); phone != "556599998888" {
+		t.Errorf("expected 556599998888, got %s", phone)
 	}
 }

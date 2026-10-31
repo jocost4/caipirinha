@@ -517,19 +517,20 @@ func RegisterAdminCommands(r *Registry) {
 					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao registrar advertência: %v", err))
 				}
 
+				displayUser := ctx.GetUserPhone(target)
 				if count >= 3 {
 					_ = ctx.Storage.ResetWarnings(ctx.Chat.String(), userStr)
 					if ctx.Client != nil {
 						isBotAdmin, _ := ctx.IsBotAdmin()
 						if isBotAdmin {
 							_, _ = ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{target}, whatsmeow.ParticipantChangeRemove)
-							msgs = append(msgs, fmt.Sprintf("🚨 @%s atingiu 3/3 advertências e foi *banido* do grupo!", target.User))
+							msgs = append(msgs, fmt.Sprintf("🚨 @%s atingiu 3/3 advertências e foi *banido* do grupo!", displayUser))
 							continue
 						}
 					}
-					msgs = append(msgs, fmt.Sprintf("🚨 @%s atingiu 3/3 advertências! (O bot não tem permissão de admin para expulsar)", target.User))
+					msgs = append(msgs, fmt.Sprintf("🚨 @%s atingiu 3/3 advertências! (O bot não tem permissão de admin para expulsar)", displayUser))
 				} else {
-					msgs = append(msgs, fmt.Sprintf("⚠️ @%s recebeu uma advertência! [%d/3]", target.User, count))
+					msgs = append(msgs, fmt.Sprintf("⚠️ @%s recebeu uma advertência! [%d/3]", displayUser, count))
 				}
 			}
 
@@ -557,7 +558,8 @@ func RegisterAdminCommands(r *Registry) {
 				if err != nil {
 					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao remover advertência: %v", err))
 				}
-				msgs = append(msgs, fmt.Sprintf("✅ Advertência removida de @%s! Restam: [%d/3]", target.User, count))
+				displayUser := ctx.GetUserPhone(target)
+				msgs = append(msgs, fmt.Sprintf("✅ Advertência removida de @%s! Restam: [%d/3]", displayUser, count))
 			}
 
 			return ctx.ReplyQuoted(strings.Join(msgs, "\n"))

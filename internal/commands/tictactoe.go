@@ -114,7 +114,7 @@ func RegisterTicTacToeCommands(r *Registry) {
 		Handler: func(ctx *Context) error {
 			chatID := ctx.Chat.String()
 			senderJID := ctx.Sender.ToNonAD().String()
-			senderUser := ctx.Sender.User
+			senderUser := ctx.GetUserPhone(ctx.Sender)
 
 			tttGamesMu.Lock()
 			defer tttGamesMu.Unlock()
@@ -260,14 +260,14 @@ func RegisterTicTacToeCommands(r *Registry) {
 				Player1:     senderJID,
 				Player1Name: senderUser,
 				Player2:     targetUser,
-				Player2Name: targets[0].User,
+				Player2Name: ctx.GetUserPhone(targets[0]),
 				Turn:        senderJID,
 				IsBot:       false,
 				UpdatedAt:   time.Now(),
 			}
 			tttGames[chatID] = newGame
 			boardStr := renderBoard(newGame.Board)
-			return ctx.ReplyQuoted(fmt.Sprintf("⚔️ *Desafio de Jogo da Velha iniciado!*\n❌ @%s vs ⭕ @%s\n\n%s\n\n@%s joga primeiro! Use `%sttt [1-9]` para jogar.", senderUser, targets[0].User, boardStr, senderUser, ctx.Config.Prefix))
+			return ctx.ReplyQuoted(fmt.Sprintf("⚔️ *Desafio de Jogo da Velha iniciado!*\n❌ @%s vs ⭕ @%s\n\n%s\n\n@%s joga primeiro! Use `%sttt [1-9]` para jogar.", senderUser, ctx.GetUserPhone(targets[0]), boardStr, senderUser, ctx.Config.Prefix))
 		},
 	})
 }

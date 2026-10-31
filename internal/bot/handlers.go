@@ -95,8 +95,9 @@ func (h *Handler) handleGroupInfo(evt *events.GroupInfo) {
 					groupName = info.GroupName.Name
 				}
 
+				displayUser := resolveParticipantPhone(info, userNonAD)
 				text := strings.ReplaceAll(welcomeMsg, "{group}", groupName)
-				text = strings.ReplaceAll(text, "{user}", userNonAD.User)
+				text = strings.ReplaceAll(text, "{user}", displayUser)
 				_, _ = h.client.SendMessage(context.Background(), groupJID, &waE2E.Message{
 					ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 						Text: &text,
@@ -125,8 +126,9 @@ func (h *Handler) handleGroupInfo(evt *events.GroupInfo) {
 
 			for _, user := range evt.Leave {
 				userNonAD := user.ToNonAD()
+				displayUser := resolveParticipantPhone(info, userNonAD)
 				text := strings.ReplaceAll(goodbyeMsg, "{group}", groupName)
-				text = strings.ReplaceAll(text, "{user}", userNonAD.User)
+				text = strings.ReplaceAll(text, "{user}", displayUser)
 				_, _ = h.client.SendMessage(context.Background(), groupJID, &waE2E.Message{
 					ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 						Text: &text,
@@ -411,4 +413,31 @@ func (h *Handler) handleMessage(evt *events.Message) {
 			logger.Warn("Command %s failed: %v", cmdName, err)
 		}
 	}()
+}
+
+func resolveParticipantPhone(info *types.GroupInfo, jid types.JID) string {
+	if jid.IsEmpty() {
+		return ""
+	}
+	if info != nil {
+		targetNonAD := jid.ToNonAD()
+		for _, p := range info.Participants {
+			isMatch := p.JID.ToNonAD() == targetNonAD ||
+				(p.LID.User != "" && p.LID.ToNonAD() == targetNonAD) ||
+				(p.PhoneNumber.User != "" && p.PhoneNumber.ToNonAD() == targetNonAD) ||
+				p.JID.User == jid.User ||
+				p.LID.User == jid.User ||
+				p.PhoneNumber.User == jid.User
+
+			if isMatch {
+				if p.PhoneNumber.User != "" {
+					return p.PhoneNumber.User
+				}
+				if p.JID.Server != "lid" && p.JID.User != "" {
+					return p.JID.User
+				}
+			}
+		}
+	}
+	return jid.User
 }
