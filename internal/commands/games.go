@@ -1,15 +1,12 @@
 package commands
 
 import (
-	"context"
 	"fmt"
 	"math/rand"
 	"strings"
 	"sync"
 	"time"
 
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/types"
 )
 
 type RouletteState struct {
@@ -21,7 +18,28 @@ type RouletteState struct {
 var (
 	rouletteMutex  sync.Mutex
 	rouletteStates = make(map[string]*RouletteState)
+	cassinoMutex   sync.Mutex
+	lastCassino    = make(map[string]time.Time)
+
+	stealMutex  sync.Mutex
+	lastSteal   = make(map[string]time.Time)
+	prisonUntil = make(map[string]time.Time)
 )
+
+func isUserImprisoned(jid string) (bool, int) {
+	stealMutex.Lock()
+	defer stealMutex.Unlock()
+	releaseTime, exists := prisonUntil[jid]
+	if !exists {
+		return false, 0
+	}
+	if time.Now().Before(releaseTime) {
+		rem := int(time.Until(releaseTime).Minutes()) + 1
+		return true, rem
+	}
+	delete(prisonUntil, jid)
+	return false, 0
+}
 
 func RegisterGameCommands(r *Registry) {
 	rand.Seed(time.Now().UnixNano())
@@ -33,6 +51,25 @@ func RegisterGameCommands(r *Registry) {
 		Description: "Jogue no caça-níqueis virtual",
 		Category:    "Jogos",
 		Handler: func(ctx *Context) error {
+			userJID := ctx.Sender.ToNonAD().String()
+			if imprisoned, rem := isUserImprisoned(userJID); imprisoned {
+				_ = ctx.React("🚨")
+				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nVocê está na solitária por crime de roubo! Restam *%d minuto(s)* de pena para poder jogar.", rem))
+			}
+
+			cassinoMutex.Lock()
+			lastTime, exists := lastCassino[ctx.Sender.String()]
+			if exists && time.Since(lastTime) < 5*time.Second {
+				remaining := int(5 - time.Since(lastTime).Seconds())
+				if remaining <= 0 {
+					remaining = 1
+				}
+				cassinoMutex.Unlock()
+				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *Aguarde %ds* para jogar no caça-níqueis novamente (proteção anti-spam).", remaining))
+			}
+			lastCassino[ctx.Sender.String()] = time.Now()
+			cassinoMutex.Unlock()
+
 			emojis := []string{"🍒", "🍋", "🍇", "⭐", "🔔", "💎", "7️⃣"}
 			r1 := emojis[rand.Intn(len(emojis))]
 			r2 := emojis[rand.Intn(len(emojis))]
@@ -129,29 +166,34 @@ func RegisterGameCommands(r *Registry) {
 			} else if (userPlay == "pedra" && botPlay == "tesoura") ||
 				(userPlay == "papel" && botPlay == "pedra") ||
 				(userPlay == "tesoura" && botPlay == "papel") {
-				msg += "🎉 *Você venceu! Parabéns!* 🏆"
+				msg += "🎉 *Você venceu!*"
 			} else {
-				msg += "🤖 *O bot venceu! Mais sorte na próxima.*"
+				msg += "🤖 *O Bot venceu!*"
 			}
 
 			return ctx.ReplyQuoted(msg)
 		},
 	})
 
-	// Roleta Russa Sequencial por Grupo
+	// Roleta Russa
 	r.Register(&Command{
 		Name:         "roleta",
-		Aliases:      []string{"roletarussa"},
-		Description:  "Gire o tambor e aperte o gatilho na roleta russa sequencial",
+		Aliases:      []string{"roletarussa", "russianroulette"},
+		Description:  "Gira o tambor e puxa o gatilho na roleta russa do grupo",
 		Category:     "Jogos",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			_ = ctx.React("🔫")
+			userJID := ctx.Sender.ToNonAD().String()
+			if imprisoned, rem := isUserImprisoned(userJID); imprisoned {
+				_ = ctx.React("🚨")
+				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nDetentos não têm permissão para portar armas na cadeia! Restam *%d minuto(s)* de pena.", rem))
+			}
 
 			chatID := ctx.Chat.String()
 			rouletteMutex.Lock()
 			state, exists := rouletteStates[chatID]
-			if !exists || state.ChambersLeft <= 0 || time.Since(state.LastAction) > 30*time.Minute {
+
+			if !exists || state.ChambersLeft <= 0 || time.Since(state.LastAction) > 10*time.Minute {
 				state = &RouletteState{
 					ChambersLeft: 6,
 					BulletPos:    rand.Intn(6),
@@ -168,24 +210,12 @@ func RegisterGameCommands(r *Registry) {
 				delete(rouletteStates, chatID)
 				rouletteMutex.Unlock()
 				_ = ctx.React("💥")
-				if ctx.Client != nil {
-					isBotAdmin, _ := ctx.IsBotAdmin()
-					if isBotAdmin {
-						targetJID, isAdmin, isSuperAdmin := ctx.ResolveParticipant(ctx.Sender)
-						if isSuperAdmin {
-							return ctx.ReplyQuoted(fmt.Sprintf("💥 *POW!* O revólver disparou na câmara *%d/6*!\nVocê sobreviveu apenas porque é o Dono do grupo e o WhatsApp não permite te remover! 👑💀\n\n🔄 *O tambor foi recarregado com 6 novas câmaras.*", currentChamber))
-						}
-						if isAdmin {
-							_, _ = ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{targetJID}, whatsmeow.ParticipantChangeDemote)
-						}
-						_, err := ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{targetJID}, whatsmeow.ParticipantChangeRemove)
-						if err != nil && targetJID != ctx.Sender {
-							_, _ = ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{ctx.Sender.ToNonAD()}, whatsmeow.ParticipantChangeRemove)
-						}
-						return ctx.ReplyQuoted(fmt.Sprintf("💥 *POW!* O revólver disparou na câmara *%d/6*!\nVocê não resistiu e foi removido do grupo! ⚰️\n\n🔄 *O tambor foi recarregado com 6 novas câmaras.*", currentChamber))
-					}
-				}
-				return ctx.ReplyQuoted(fmt.Sprintf("💥 *POW!* O revólver disparou na câmara *%d/6*!\nVocê não sobreviveu! ⚰️ (O bot precisa ser admin para te remover)\n\n🔄 *O tambor foi recarregado com 6 novas câmaras.*", currentChamber))
+				return ctx.ReplyQuoted(fmt.Sprintf(`💥 *POW!* O revólver disparou na câmara *%d/6*!
+Você tomou o tiro e não sobreviveu! ⚰️💀
+
+🛡️ _(Aviso: A remoção de membros do grupo foi desativada por segurança para evitar banimento pelo WhatsApp)_
+
+🔄 *O tambor foi recarregado com 6 novas câmaras.*`, currentChamber))
 			}
 
 			state.ChambersLeft--
@@ -196,6 +226,155 @@ func RegisterGameCommands(r *Registry) {
 
 			_ = ctx.React("😮")
 			return ctx.ReplyQuoted(fmt.Sprintf("😮💨 *Click!* Câmara *%d/6* vazia. Você sobreviveu!\n\n🎯 *Restam %d câmara(s)* no tambor.\n⚡ *Risco do próximo tiro:* 1 em %d (~%d%%)!", currentChamber, remaining, remaining, nextChance))
+		},
+	})
+
+	// Roubar / Steal (Portado da Iris)
+	r.Register(&Command{
+		Name:         "roubar",
+		Aliases:      []string{"steal", "assaltar", "furto"},
+		Description:  "Tenta roubar moedas de outro membro do grupo (risco de prisão e multa!)",
+		Category:     "Jogos",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			thiefJID := ctx.Sender.ToNonAD().String()
+
+			// 1. Verifica se o ladrão está preso
+			if imprisoned, rem := isUserImprisoned(thiefJID); imprisoned {
+				_ = ctx.React("🚨")
+				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nVocê foi detido pela polícia e está na solitária!\nAinda restam *%d minuto(s)* de cadeia antes de poder cometer novos crimes.", rem))
+			}
+
+			// 2. Cooldown de 10 minutos entre tentativas de roubo
+			stealMutex.Lock()
+			lastTime, exists := lastSteal[thiefJID]
+			cooldown := 10 * time.Minute
+			if exists && time.Since(lastTime) < cooldown {
+				remSec := int((cooldown - time.Since(lastTime)).Seconds())
+				stealMutex.Unlock()
+				_ = ctx.React("⏳")
+				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *Acalme os ânimos!* Aguarde mais *%dm%02ds* para tentar outro roubo (a polícia ainda está rondando a área). 🚓", remSec/60, remSec%60))
+			}
+			stealMutex.Unlock()
+
+			// 3. Identifica a vítima
+			targets := getTargetJIDs(ctx)
+			if len(targets) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Mencione o usuário ou responda à mensagem de quem você quer roubar!\nExemplo: `%sroubar @usuario`", ctx.Config.Prefix))
+			}
+
+			victimJID := targets[0].ToNonAD().String()
+
+			// Não pode roubar a si mesmo
+			if victimJID == thiefJID {
+				return ctx.ReplyQuoted("⚠️ Você tentou roubar a si mesmo e achou um recibo amassado e uma balinha mastigada no próprio bolso...")
+			}
+
+			// Não pode roubar o próprio bot
+			if ctx.Client != nil && ctx.Client.Store != nil && ctx.Client.Store.ID != nil {
+				if victimJID == ctx.Client.Store.ID.ToNonAD().String() {
+					_ = ctx.React("⚡")
+					return ctx.ReplyQuoted("⚡ *ZAAAP!* Você tentou meter a mão no cofre do Caipirinha e tomou um choque de 220V do alarme! Ficou com a mão chamuscada e sem nada.")
+				}
+			}
+
+			// 4. Consulta economia da vítima e do ladrão
+			victimEco, err := ctx.Storage.GetUserEconomy(victimJID)
+			if err != nil {
+				return ctx.ReplyQuoted("❌ Erro ao consultar a vítima no banco de dados.")
+			}
+
+			victimPhone := ctx.GetUserPhone(targets[0])
+			thiefPhone := ctx.GetUserPhone(ctx.Sender)
+
+			if victimEco.Balance < 50 {
+				return ctx.ReplyQuoted(fmt.Sprintf("💸 @%s está mais liso que sabonete molhado! Não tem nem 50 moedas para valer o risco do roubo.", victimPhone))
+			}
+
+			thiefEco, err := ctx.Storage.GetUserEconomy(thiefJID)
+			if err != nil {
+				return ctx.ReplyQuoted("❌ Erro ao consultar seus dados de economia.")
+			}
+
+			// Registra o timestamp da tentativa
+			stealMutex.Lock()
+			lastSteal[thiefJID] = time.Now()
+			stealMutex.Unlock()
+
+			// 5. Chance de sucesso (Iris formula: base 40% + (nivel * 2), max 75%)
+			chance := 40 + (thiefEco.Level * 2)
+			if chance > 75 {
+				chance = 75
+			}
+
+			roll := rand.Intn(100) + 1 // 1 a 100
+
+			// SUCESSO!
+			if roll <= chance {
+				var stealAmount int
+				isJackpot := (rand.Float64() <= 0.01) // 1% de chance de levar todo o patrimônio
+				if isJackpot {
+					stealAmount = victimEco.Balance
+				} else {
+					// Rouba entre 10% e 35% do saldo da vítima
+					minSteal := int(float64(victimEco.Balance) * 0.10)
+					maxSteal := int(float64(victimEco.Balance) * 0.35)
+					if minSteal < 10 {
+						minSteal = 10
+					}
+					if maxSteal <= minSteal {
+						stealAmount = minSteal
+					} else {
+						stealAmount = minSteal + rand.Intn(maxSteal-minSteal+1)
+					}
+				}
+				if stealAmount > victimEco.Balance {
+					stealAmount = victimEco.Balance
+				}
+
+				_, err = ctx.Storage.TransferBalance(victimJID, thiefJID, stealAmount)
+				if err != nil {
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao transferir moedas do roubo: %v", err))
+				}
+
+				_, _, _, _ = ctx.Storage.AddXP(thiefJID, 25)
+
+				_ = ctx.React("💰")
+				if isJackpot {
+					return ctx.ReplyQuoted(fmt.Sprintf("🔥👑 *O GOLPE DO SÉCULO!* 👑🔥\n\n@%s aplicou um golpe de mestre e limpou TUDO de @%s!\n💸 *Saque total:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+25 XP de malandragem*", thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount))
+				}
+
+				return ctx.ReplyQuoted(fmt.Sprintf("🥷 *ROUBO COM SUCESSO!* 💰\n\n@%s bateu a carteira de @%s sorrateiramente!\n💸 *Valor surrupiado:* %d moedas\n💰 *Seu novo saldo:* %d moedas\n⭐ *+25 XP de malandragem*", thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount))
+			}
+
+			// FRACASSO: POLÍCIA FLAGROU!
+			fine := int(float64(thiefEco.Balance) * 0.25)
+			if fine < 50 {
+				fine = 50
+			}
+			if rand.Float64() <= 0.01 && thiefEco.Balance > 0 {
+				fine = thiefEco.Balance
+			}
+
+			// Se tiver saldo para pagar a fiança/indenização para a vítima
+			if thiefEco.Balance >= fine {
+				_, err = ctx.Storage.TransferBalance(thiefJID, victimJID, fine)
+				if err != nil {
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao pagar indenização: %v", err))
+				}
+
+				_ = ctx.React("🚨")
+				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *A POLÍCIA TE PEGOU NO FLAGRA!* 🚓\n\n@%s tentou assaltar @%s, mas a sirene tocou e a polícia cercou tudo!\n💸 Você foi obrigado a pagar *%d moedas* de indenização para a vítima!\n💰 *Saldo restante:* %d moedas", thiefPhone, victimPhone, fine, thiefEco.Balance-fine))
+			}
+
+			// Não tem moedas para pagar a fiança: vai para a CADEIA por 15 minutos!
+			prisonDuration := 15 * time.Minute
+			stealMutex.Lock()
+			prisonUntil[thiefJID] = time.Now().Add(prisonDuration)
+			stealMutex.Unlock()
+
+			_ = ctx.React("⛓️")
+			return ctx.ReplyQuoted(fmt.Sprintf("🚨 *PRESO EM FLAGRANTE!* 🚓⛓️\n\n@%s tentou roubar @%s, a polícia pegou e como você não tinha moedas para pagar a fiança (%d moedas), foi direto pro xilindró!\n\n🔒 *PENA:* 15 minutos na solitária sem poder jogar ou roubar!", thiefPhone, victimPhone, fine))
 		},
 	})
 }

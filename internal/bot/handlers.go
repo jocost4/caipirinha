@@ -70,21 +70,18 @@ func (h *Handler) handleGroupInfo(evt *events.GroupInfo) {
 		for _, user := range evt.Join {
 			userNonAD := user.ToNonAD()
 
-			// AntiFake check on Join (do not kick LID blindly)
+			// AntiFake check on Join (do not kick automatically to prevent WhatsApp bans)
 			if isAntiFake && userNonAD.Server != "lid" && !strings.HasPrefix(userNonAD.User, "55") {
-				_, err := h.client.UpdateGroupParticipants(context.Background(), groupJID, []types.JID{userNonAD}, whatsmeow.ParticipantChangeRemove)
-				if err == nil {
-					kickMsg := fmt.Sprintf("🚫 *Anti-Fake:* @%s foi removido automaticamente por utilizar número estrangeiro/virtual.", userNonAD.User)
-					_, _ = h.client.SendMessage(context.Background(), groupJID, &waE2E.Message{
-						ExtendedTextMessage: &waE2E.ExtendedTextMessage{
-							Text: &kickMsg,
-							ContextInfo: &waE2E.ContextInfo{
-								MentionedJID: []string{userNonAD.String()},
-							},
+				kickMsg := fmt.Sprintf("⚠️ *Anti-Fake:* @%s entrou no grupo com número estrangeiro/virtual. Por segurança, a remoção automática via bot foi desativada; administradores podem avaliar e remover manualmente se necessário.", userNonAD.User)
+				_, _ = h.client.SendMessage(context.Background(), groupJID, &waE2E.Message{
+					ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+						Text: &kickMsg,
+						ContextInfo: &waE2E.ContextInfo{
+							MentionedJID: []string{userNonAD.String()},
 						},
-					})
-					continue
-				}
+					},
+				})
+				continue
 			}
 
 			// Welcome message
@@ -201,10 +198,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 				}
 				isAdmin, _ := ctx.IsSenderAdmin()
 				if !isAdmin {
-					_, err := h.client.UpdateGroupParticipants(context.Background(), chat, []types.JID{sender.ToNonAD()}, whatsmeow.ParticipantChangeRemove)
-					if err == nil {
-						_ = ctx.Reply(fmt.Sprintf("🚫 *Anti-Fake:* @%s foi removido por não possuir número brasileiro (+55).", ctx.GetUserPhone(sender)))
-					}
+					_ = ctx.Reply(fmt.Sprintf("⚠️ *Anti-Fake:* @%s não possui DDI +55 (número estrangeiro/virtual). A remoção automática via bot foi desativada para proteção contra ban; administradores podem remover se necessário.", ctx.GetUserPhone(sender)))
 				}
 			}()
 			return

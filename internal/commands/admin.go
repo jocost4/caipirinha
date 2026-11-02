@@ -520,15 +520,7 @@ func RegisterAdminCommands(r *Registry) {
 				displayUser := ctx.GetUserPhone(target)
 				if count >= 3 {
 					_ = ctx.Storage.ResetWarnings(ctx.Chat.String(), userStr)
-					if ctx.Client != nil {
-						isBotAdmin, _ := ctx.IsBotAdmin()
-						if isBotAdmin {
-							_, _ = ctx.Client.UpdateGroupParticipants(context.Background(), ctx.Chat, []types.JID{target}, whatsmeow.ParticipantChangeRemove)
-							msgs = append(msgs, fmt.Sprintf("🚨 @%s atingiu 3/3 advertências e foi *banido* do grupo!", displayUser))
-							continue
-						}
-					}
-					msgs = append(msgs, fmt.Sprintf("🚨 @%s atingiu 3/3 advertências! (O bot não tem permissão de admin para expulsar)", displayUser))
+					msgs = append(msgs, fmt.Sprintf("🚨 @%s atingiu 3/3 advertências! Por segurança contra ban do bot, a expulsão automática foi desativada. Um administrador deve remover o usuário manualmente.", displayUser))
 				} else {
 					msgs = append(msgs, fmt.Sprintf("⚠️ @%s recebeu uma advertência! [%d/3]", displayUser, count))
 				}
