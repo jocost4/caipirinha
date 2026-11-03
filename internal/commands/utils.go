@@ -64,6 +64,9 @@ func RegisterUtilCommands(r *Registry) {
 			pfx := ctx.GetPrefix()
 			categories := make(map[string][]*Command)
 			for _, cmd := range ctx.Registry.All() {
+				if cmd.RequireOwner || strings.ToLower(cmd.Category) == "owner" {
+					continue
+				}
 				cat := cmd.Category
 				if cat == "" {
 					cat = "Outros"

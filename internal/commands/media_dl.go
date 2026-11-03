@@ -1,12 +1,15 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"caipirinha/internal/cobalt"
 )
 
 func getYTDLPCookiesArg() []string {
@@ -111,7 +114,7 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	args := []string{
 		"-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
 		"--merge-output-format", "mp4",
-		"--max-filesize", "35M",
+		"--max-filesize", "25M",
 		"--match-filter", "duration <= 900",
 		"--no-playlist",
 	}
@@ -167,6 +170,32 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	return data, "video/mp4", nil
 }
 
+func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
+	if strings.HasPrefix(queryOrURL, "http://") || strings.HasPrefix(queryOrURL, "https://") {
+		cClient := cobalt.NewClient(ctx.Storage)
+		ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		data, mime, err := cClient.DownloadMedia(ctxTimeout, queryOrURL, true)
+		if err == nil && len(data) > 0 {
+			return data, mime, nil
+		}
+	}
+	return downloadAudioYTDLP(queryOrURL)
+}
+
+func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
+	if strings.HasPrefix(queryOrURL, "http://") || strings.HasPrefix(queryOrURL, "https://") {
+		cClient := cobalt.NewClient(ctx.Storage)
+		ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		data, mime, err := cClient.DownloadMedia(ctxTimeout, queryOrURL, false)
+		if err == nil && len(data) > 0 {
+			return data, mime, nil
+		}
+	}
+	return downloadVideoYTDLP(queryOrURL)
+}
+
 func RegisterMediaDLCommands(r *Registry) {
 	// Download de Áudio / Música (Play)
 	r.Register(&Command{
@@ -186,7 +215,7 @@ func RegisterMediaDLCommands(r *Registry) {
 
 			_ = ctx.React("⏳")
 
-			audioBytes, mime, err := downloadAudioYTDLP(query)
+			audioBytes, mime, err := downloadAudioAdaptive(ctx, query)
 			if err != nil {
 				if strings.HasPrefix(err.Error(), "⚠️") {
 					_ = ctx.React("⚠️")
@@ -224,7 +253,7 @@ func RegisterMediaDLCommands(r *Registry) {
 
 			_ = ctx.React("⏳")
 
-			videoBytes, mime, err := downloadVideoYTDLP(query)
+			videoBytes, mime, err := downloadVideoAdaptive(ctx, query)
 			if err != nil {
 				if strings.HasPrefix(err.Error(), "⚠️") {
 					_ = ctx.React("⚠️")
@@ -235,6 +264,72 @@ func RegisterMediaDLCommands(r *Registry) {
 			}
 
 			err = ctx.SendVideoQuoted(videoBytes, mime, "", false)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar vídeo no WhatsApp: %v", err))
+			}
+
+			_ = ctx.React("🍿")
+			return nil
+		},
+	})
+
+	// Download Direto TikTok
+	r.Register(&Command{
+		Name:        "tiktok",
+		Aliases:     []string{"tt", "tik"},
+		Description: "Baixa vídeo do TikTok sem marca d'água via Cobalt Pool",
+		Category:    "Mídia",
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie o link do TikTok:\n`%stiktok https://vt.tiktok.com/...`", ctx.Config.Prefix))
+			}
+			link := strings.TrimSpace(ctx.Args[0])
+			_ = ctx.React("⏳")
+
+			cClient := cobalt.NewClient(ctx.Storage)
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			defer cancel()
+
+			videoBytes, mime, err := cClient.DownloadMedia(ctxTimeout, link, false)
+			if err != nil {
+				_ = ctx.React("❌")
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar TikTok: %v", err))
+			}
+
+			err = ctx.SendVideo(videoBytes, mime, "", false)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar vídeo no WhatsApp: %v", err))
+			}
+
+			_ = ctx.React("🍿")
+			return nil
+		},
+	})
+
+	// Download Direto Instagram Reels / Vídeo
+	r.Register(&Command{
+		Name:        "instagram",
+		Aliases:     []string{"ig", "reels"},
+		Description: "Baixa Reels ou vídeo do Instagram via Cobalt Pool",
+		Category:    "Mídia",
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie o link do Instagram:\n`%sig https://instagram.com/reel/...`", ctx.Config.Prefix))
+			}
+			link := strings.TrimSpace(ctx.Args[0])
+			_ = ctx.React("⏳")
+
+			cClient := cobalt.NewClient(ctx.Storage)
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			defer cancel()
+
+			videoBytes, mime, err := cClient.DownloadMedia(ctxTimeout, link, false)
+			if err != nil {
+				_ = ctx.React("❌")
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar Instagram: %v", err))
+			}
+
+			err = ctx.SendVideo(videoBytes, mime, "", false)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar vídeo no WhatsApp: %v", err))
 			}

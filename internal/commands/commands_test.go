@@ -46,6 +46,7 @@ func setupTestEnv(t *testing.T) (*commands.Registry, *storage.DB, *config.Config
 	commands.RegisterEconomyCommands(reg)
 	commands.RegisterSocialCommands(reg)
 	commands.RegisterRPGGameCommands(reg)
+	commands.RegisterOwnerCobaltCommands(reg)
 
 	return reg, db, cfg
 }
@@ -969,5 +970,73 @@ func TestSetPrefixCommand(t *testing.T) {
 	savedPrefixAfter := db.GetGroupPrefix(groupJID.String())
 	if savedPrefixAfter != "" {
 		t.Fatalf("Expected empty group prefix after reset, got '%s'", savedPrefixAfter)
+	}
+}
+
+func TestOwnerPainelAndCobaltCommands(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+
+	// Test Menu hides owner commands
+	menuCmd := reg.Get("menu")
+	if menuCmd == nil {
+		t.Fatal("menu command not found")
+	}
+	ctxMenu := &commands.Context{
+		Registry: reg,
+		Storage:  db,
+		Config:   cfg,
+	}
+	if err := menuCmd.Handler(ctxMenu); err != nil {
+		t.Fatalf("menu handler failed: %v", err)
+	}
+	if len(ctxMenu.MockReplies) == 0 {
+		t.Fatal("expected menu reply")
+	}
+	menuText := ctxMenu.MockReplies[0]
+	if strings.Contains(strings.ToLower(menuText), "cobalt") || strings.Contains(strings.ToLower(menuText), "painel") {
+		t.Errorf("public menu must NOT show owner commands, got: %s", menuText)
+	}
+
+	// Test /painel command
+	painelCmd := reg.Get("painel")
+	if painelCmd == nil {
+		t.Fatal("painel command not found")
+	}
+	if !painelCmd.RequireOwner {
+		t.Errorf("painel command must have RequireOwner = true")
+	}
+	ctxPainel := &commands.Context{
+		Registry: reg,
+		Storage:  db,
+		Config:   cfg,
+		IsOwner:  true,
+	}
+	if err := painelCmd.Handler(ctxPainel); err != nil {
+		t.Fatalf("painel handler failed: %v", err)
+	}
+	if len(ctxPainel.MockReplies) == 0 || !strings.Contains(ctxPainel.MockReplies[0], "PAINEL DO DONO") {
+		t.Errorf("unexpected painel reply: %v", ctxPainel.MockReplies)
+	}
+
+	// Test /cobalt status command
+	cobaltCmd := reg.Get("cobalt")
+	if cobaltCmd == nil {
+		t.Fatal("cobalt command not found")
+	}
+	if !cobaltCmd.RequireOwner {
+		t.Errorf("cobalt command must have RequireOwner = true")
+	}
+	ctxCobalt := &commands.Context{
+		Registry: reg,
+		Storage:  db,
+		Config:   cfg,
+		IsOwner:  true,
+		Args:     []string{"status"},
+	}
+	if err := cobaltCmd.Handler(ctxCobalt); err != nil {
+		t.Fatalf("cobalt status handler failed: %v", err)
+	}
+	if len(ctxCobalt.MockReplies) == 0 || !strings.Contains(ctxCobalt.MockReplies[0], "POOL DE INSTÂNCIAS COBALT") {
+		t.Errorf("unexpected cobalt reply: %v", ctxCobalt.MockReplies)
 	}
 }

@@ -111,6 +111,10 @@ func (d *DB) initSchema() error {
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_users_balance ON users(balance DESC);`)
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_users_xp ON users(xp DESC);`)
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_group_notes_lookup ON group_notes(group_jid, note_key);`)
+
+	if err := d.InitCobaltSchema(); err != nil {
+		return err
+	}
 	return nil
 }
 

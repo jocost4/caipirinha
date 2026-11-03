@@ -284,7 +284,16 @@ func (h *Handler) handleMessage(evt *events.Message) {
 
 	// 4. Command Dispatcher
 	trimmed := strings.TrimSpace(rawText)
-	if !strings.HasPrefix(trimmed, effectivePrefix) {
+	var matchedPrefix string
+	prefixes := []string{effectivePrefix, "/", "!", "."}
+	for _, p := range prefixes {
+		if p != "" && strings.HasPrefix(trimmed, p) {
+			matchedPrefix = p
+			break
+		}
+	}
+
+	if matchedPrefix == "" {
 		hasMedia := evt.Message != nil && (evt.Message.ImageMessage != nil || evt.Message.VideoMessage != nil || evt.Message.StickerMessage != nil || evt.Message.AudioMessage != nil)
 		mediaType := ""
 		if evt.Message != nil {
@@ -312,7 +321,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		return
 	}
 
-	content := strings.TrimPrefix(trimmed, effectivePrefix)
+	content := strings.TrimPrefix(trimmed, matchedPrefix)
 	parts := strings.Fields(content)
 	if len(parts) == 0 {
 		return

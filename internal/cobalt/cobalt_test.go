@@ -1,0 +1,97 @@
+package cobalt
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"caipirinha/internal/storage"
+)
+
+func setupTestDB(t *testing.T) *storage.DB {
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "test_cobalt_client.db")
+	db, err := storage.New(dbPath)
+	if err != nil {
+		t.Fatalf("failed to open test db: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = db.Close()
+		_ = os.Remove(dbPath)
+	})
+	return db
+}
+
+func TestCobaltClientDownloadSuccess(t *testing.T) {
+	db := setupTestDB(t)
+
+	mediaPayload := []byte("mock-mp4-video-stream-content")
+
+	// Mock server delivering media binary and Cobalt API
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/media.mp4" {
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write(mediaPayload)
+			return
+		}
+
+		// Cobalt API response
+		w.Header().Set("Content-Type", "application/json")
+		res := CobaltResponse{
+			Status: "tunnel",
+			URL:    "http://" + r.Host + "/media.mp4",
+		}
+		_ = json.NewEncoder(w).Encode(res)
+	}))
+	defer ts.Close()
+
+	// Register the mock server into DB as top verified instance
+	_ = db.AddCobaltInstance(ts.URL)
+	_ = db.RecordCobaltResult(ts.URL, true, 20)
+
+	client := NewClient(db)
+	client.defaultURL = ts.URL
+	data, mime, err := client.DownloadMedia(context.Background(), "https://www.youtube.com/watch?v=mock123", false)
+	if err != nil {
+		t.Fatalf("expected success, got error: %v", err)
+	}
+	if string(data) != string(mediaPayload) {
+		t.Errorf("expected payload %s, got %s", string(mediaPayload), string(data))
+	}
+	if mime != "video/mp4" {
+		t.Errorf("expected video/mp4, got %s", mime)
+	}
+
+	// Verify DB recorded success
+	best, err := db.GetBestCobaltInstances(1)
+	if err != nil || len(best) == 0 {
+		t.Fatalf("failed to get best instances: %v", err)
+	}
+	if best[0].URL != ts.URL {
+		t.Errorf("expected %s as top instance, got %s", ts.URL, best[0].URL)
+	}
+	if best[0].SuccessCount < 1 {
+		t.Errorf("expected at least 1 success count, got %d", best[0].SuccessCount)
+	}
+}
+
+func TestCobaltClientPing(t *testing.T) {
+	db := setupTestDB(t)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ts.Close()
+
+	client := NewClient(db)
+	latency, err := client.PingInstance(context.Background(), ts.URL)
+	if err != nil {
+		t.Fatalf("PingInstance failed: %v", err)
+	}
+	if latency < 0 {
+		t.Errorf("invalid latency: %d", latency)
+	}
+}
