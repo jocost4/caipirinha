@@ -204,7 +204,6 @@ func RegisterMediaDLCommands(r *Registry) {
 			}
 
 			_ = ctx.React("⏳")
-			_ = ctx.ReplyQuoted(fmt.Sprintf("🎬 Buscando e baixando vídeo para: *%s*...", query))
 
 			videoBytes, mime, err := downloadVideoYTDLP(query)
 			if err != nil {
@@ -216,7 +215,7 @@ func RegisterMediaDLCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar vídeo: %v", err))
 			}
 
-			err = ctx.SendVideo(videoBytes, mime, "", false)
+			err = ctx.SendVideoQuoted(videoBytes, mime, "", false)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar vídeo no WhatsApp: %v", err))
 			}

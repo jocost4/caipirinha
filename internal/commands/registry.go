@@ -57,6 +57,8 @@ type Context struct {
 	MockReacts   []string
 	MockStickers [][]byte
 	MockImages   [][]byte
+	MockVideos   [][]byte
+	MockAudios   [][]byte
 }
 
 
@@ -304,6 +306,29 @@ func (c *Context) Reply(text string) error {
 	return err
 }
 
+// buildQuotedContextInfo creates a ContextInfo quoting the message that triggered this context
+func (c *Context) buildQuotedContextInfo(textOrCaption string) *waE2E.ContextInfo {
+	participant := c.Sender.ToNonAD().String()
+	var stanzaID string
+	var quotedMsg *waE2E.Message
+	if c.Event != nil {
+		stanzaID = c.Event.Info.ID
+		quotedMsg = c.Event.Message
+	}
+
+	var mentionedJIDs []string
+	if textOrCaption != "" {
+		mentionedJIDs = c.extractMentionedJIDs(textOrCaption)
+	}
+
+	return &waE2E.ContextInfo{
+		StanzaID:      proto.String(stanzaID),
+		Participant:   proto.String(participant),
+		QuotedMessage: quotedMsg,
+		MentionedJID:  mentionedJIDs,
+	}
+}
+
 // ReplyQuoted sends a text message quoting the original message
 func (c *Context) ReplyQuoted(text string) error {
 	if c.Client == nil {
@@ -313,22 +338,7 @@ func (c *Context) ReplyQuoted(text string) error {
 
 	c.SimulateHumanTyping(text)
 
-	participant := c.Sender.ToNonAD().String()
-	var stanzaID string
-	var quotedMsg *waE2E.Message
-	if c.Event != nil {
-		stanzaID = c.Event.Info.ID
-		quotedMsg = c.Event.Message
-	}
-
-	mentionedJIDs := c.extractMentionedJIDs(text)
-
-	contextInfo := &waE2E.ContextInfo{
-		StanzaID:      proto.String(stanzaID),
-		Participant:   proto.String(participant),
-		QuotedMessage: quotedMsg,
-		MentionedJID:  mentionedJIDs,
-	}
+	contextInfo := c.buildQuotedContextInfo(text)
 
 	msg := &waE2E.Message{
 		ExtendedTextMessage: &waE2E.ExtendedTextMessage{
@@ -461,6 +471,7 @@ func (c *Context) SendImage(data []byte, mimeType string, caption string) error 
 // SendVideo uploads and sends an MP4 video or GIF
 func (c *Context) SendVideo(data []byte, mimeType string, caption string, isGifPlayback bool) error {
 	if c.Client == nil {
+		c.MockVideos = append(c.MockVideos, data)
 		return nil
 	}
 	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaVideo)
@@ -474,6 +485,37 @@ func (c *Context) SendVideo(data []byte, mimeType string, caption string, isGifP
 			MentionedJID: mentions,
 		}
 	}
+
+	msg := &waE2E.Message{
+		VideoMessage: &waE2E.VideoMessage{
+			URL:           proto.String(resp.URL),
+			DirectPath:    proto.String(resp.DirectPath),
+			MediaKey:      resp.MediaKey,
+			Mimetype:      proto.String(mimeType),
+			FileEncSHA256: resp.FileEncSHA256,
+			FileSHA256:    resp.FileSHA256,
+			FileLength:    proto.Uint64(resp.FileLength),
+			Caption:       proto.String(caption),
+			GifPlayback:   proto.Bool(isGifPlayback),
+			ContextInfo:   ctxInfo,
+		},
+	}
+	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
+	return err
+}
+
+// SendVideoQuoted uploads and sends an MP4 video or GIF quoting the triggering message
+func (c *Context) SendVideoQuoted(data []byte, mimeType string, caption string, isGifPlayback bool) error {
+	if c.Client == nil {
+		c.MockVideos = append(c.MockVideos, data)
+		return nil
+	}
+	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaVideo)
+	if err != nil {
+		return fmt.Errorf("failed to upload video: %w", err)
+	}
+
+	ctxInfo := c.buildQuotedContextInfo(caption)
 
 	msg := &waE2E.Message{
 		VideoMessage: &waE2E.VideoMessage{
