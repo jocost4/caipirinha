@@ -4,13 +4,16 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
+	"strings"
+	"sync"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 )
 
 type DB struct {
-	sql *sql.DB
+	sql              *sql.DB
+	groupPrefixCache sync.Map // map[string]string (jid -> prefix)
 }
 
 func New(path string) (*DB, error) {
@@ -41,6 +44,7 @@ func (d *DB) initSchema() error {
 	CREATE TABLE IF NOT EXISTS groups (
 		jid TEXT PRIMARY KEY,
 		name TEXT,
+		prefix TEXT DEFAULT '',
 		antilink INTEGER DEFAULT 0,
 		antifake INTEGER DEFAULT 0,
 		autosticker INTEGER DEFAULT 0,
@@ -88,6 +92,7 @@ func (d *DB) initSchema() error {
 	}
 
 	// Run migrations for existing databases
+	_, _ = d.sql.Exec(`ALTER TABLE groups ADD COLUMN prefix TEXT DEFAULT '';`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN balance INTEGER DEFAULT 100;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN xp INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN level INTEGER DEFAULT 1;`)
@@ -611,4 +616,33 @@ func (d *DB) GetTopLevel(limit int) ([]UserRank, error) {
 		}
 	}
 	return ranks, nil
+}
+
+// Group Prefix helpers
+func (d *DB) GetGroupPrefix(groupJID string) string {
+	if val, ok := d.groupPrefixCache.Load(groupJID); ok {
+		return val.(string)
+	}
+	var p sql.NullString
+	err := d.sql.QueryRow(`SELECT prefix FROM groups WHERE jid = ?`, groupJID).Scan(&p)
+	if err != nil || !p.Valid {
+		d.groupPrefixCache.Store(groupJID, "")
+		return ""
+	}
+	res := strings.TrimSpace(p.String)
+	d.groupPrefixCache.Store(groupJID, res)
+	return res
+}
+
+func (d *DB) SetGroupPrefix(groupJID string, prefix string) error {
+	prefix = strings.TrimSpace(prefix)
+	_, err := d.sql.Exec(`
+		INSERT INTO groups (jid, prefix) VALUES (?, ?)
+		ON CONFLICT(jid) DO UPDATE SET prefix = excluded.prefix;
+	`, groupJID, prefix)
+	if err != nil {
+		return err
+	}
+	d.groupPrefixCache.Store(groupJID, prefix)
+	return nil
 }

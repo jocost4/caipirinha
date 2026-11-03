@@ -667,7 +667,7 @@ func TestAleatoryPortedCommands(t *testing.T) {
 	if err := cmdPatente.Handler(ctxPatente); err != nil {
 		t.Fatalf("patente failed: %v", err)
 	}
-	if len(ctxPatente.MockReplies) == 0 || !strings.Contains(ctxPatente.MockReplies[0], "HIERARQUIA MILITAR") {
+	if len(ctxPatente.MockReplies) == 0 || !strings.Contains(ctxPatente.MockReplies[0], "BANCO CAIPIRINHA") {
 		t.Fatalf("Expected hierarchy reply, got: %v", ctxPatente.MockReplies)
 	}
 
@@ -872,5 +872,102 @@ func TestStickerExifInjection(t *testing.T) {
 	}
 	if !commands.HasExif(reExif) {
 		t.Errorf("expected reExif to still have exif")
+	}
+}
+
+
+func TestSetPrefixCommand(t *testing.T) {
+	db, err := storage.New(":memory:")
+	if err != nil {
+		t.Fatalf("failed to open test db: %v", err)
+	}
+	defer db.Close()
+
+	reg := commands.NewRegistry()
+	commands.RegisterAdminCommands(reg)
+
+	groupJID, _ := types.ParseJID("120363025555555555@g.us")
+	userJID, _ := types.ParseJID("5511999999999@s.whatsapp.net")
+
+	cfg := &config.Config{
+		Prefix: "/",
+	}
+
+	cmd := reg.Get("setprefix")
+	if cmd == nil {
+		t.Fatal("Command setprefix not registered")
+	}
+
+	// 1. Initial check (no prefix configured yet)
+	ctxShow := &commands.Context{
+		Command: "setprefix",
+		Chat:    groupJID,
+		Sender:  userJID,
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	if err := cmd.Handler(ctxShow); err != nil {
+		t.Fatalf("setprefix show failed: %v", err)
+	}
+	if len(ctxShow.MockReplies) == 0 || !strings.Contains(ctxShow.MockReplies[0], "CONFIGURAÇÃO DE PREFIXO") {
+		t.Fatalf("Expected prefix config info, got: %v", ctxShow.MockReplies)
+	}
+
+	// 2. Set new prefix to "!"
+	ctxSet := &commands.Context{
+		Command: "setprefix",
+		Args:    []string{"!"},
+		Chat:    groupJID,
+		Sender:  userJID,
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	if err := cmd.Handler(ctxSet); err != nil {
+		t.Fatalf("setprefix set failed: %v", err)
+	}
+	if len(ctxSet.MockReplies) == 0 || !strings.Contains(ctxSet.MockReplies[0], "travado com sucesso") {
+		t.Fatalf("Expected locked prefix reply, got: %v", ctxSet.MockReplies)
+	}
+
+	// Check DB
+	savedPrefix := db.GetGroupPrefix(groupJID.String())
+	if savedPrefix != "!" {
+		t.Fatalf("Expected group prefix '!', got '%s'", savedPrefix)
+	}
+
+	// 3. Test ctx.GetPrefix()
+	ctxGroup := &commands.Context{
+		Chat:    groupJID,
+		Storage: db,
+		Config:  cfg,
+		Prefix:  savedPrefix,
+	}
+	if ctxGroup.GetPrefix() != "!" {
+		t.Fatalf("Expected ctx.GetPrefix() to return '!', got '%s'", ctxGroup.GetPrefix())
+	}
+
+	// 4. Reset prefix
+	ctxReset := &commands.Context{
+		Command: "setprefix",
+		Args:    []string{"reset"},
+		Chat:    groupJID,
+		Sender:  userJID,
+		IsGroup: true,
+		Storage: db,
+		Config:  cfg,
+	}
+	if err := cmd.Handler(ctxReset); err != nil {
+		t.Fatalf("setprefix reset failed: %v", err)
+	}
+	if len(ctxReset.MockReplies) == 0 || !strings.Contains(ctxReset.MockReplies[0], "restaurado com sucesso") {
+		t.Fatalf("Expected reset reply, got: %v", ctxReset.MockReplies)
+	}
+
+	// Check DB after reset
+	savedPrefixAfter := db.GetGroupPrefix(groupJID.String())
+	if savedPrefixAfter != "" {
+		t.Fatalf("Expected empty group prefix after reset, got '%s'", savedPrefixAfter)
 	}
 }

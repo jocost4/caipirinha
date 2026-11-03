@@ -246,10 +246,18 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		}
 	}
 
+	// Determine effective prefix (locked per group or global default)
+	effectivePrefix := h.cfg.Prefix
+	if isGroup && h.storage != nil {
+		if gp := h.storage.GetGroupPrefix(chat.String()); gp != "" {
+			effectivePrefix = gp
+		}
+	}
+
 	// 3. Auto-Sticker in Groups (when an image is received without a command prefix)
 	if !evt.Info.IsFromMe && isGroup && h.storage.IsAutoSticker(chat.String()) {
 		trimmed := strings.TrimSpace(rawText)
-		if !strings.HasPrefix(trimmed, h.cfg.Prefix) && evt.Message != nil && evt.Message.GetImageMessage() != nil {
+		if !strings.HasPrefix(trimmed, effectivePrefix) && evt.Message != nil && evt.Message.GetImageMessage() != nil {
 			go func() {
 				ctx := &commands.Context{
 					Client:  h.client,
@@ -257,6 +265,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 					Sender:  sender,
 					Chat:    chat,
 					IsGroup: true,
+					Prefix:  effectivePrefix,
 				}
 				mediaBytes, err := h.client.Download(context.Background(), evt.Message.GetImageMessage())
 				if err == nil {
@@ -275,7 +284,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 
 	// 4. Command Dispatcher
 	trimmed := strings.TrimSpace(rawText)
-	if !strings.HasPrefix(trimmed, h.cfg.Prefix) {
+	if !strings.HasPrefix(trimmed, effectivePrefix) {
 		hasMedia := evt.Message != nil && (evt.Message.ImageMessage != nil || evt.Message.VideoMessage != nil || evt.Message.StickerMessage != nil || evt.Message.AudioMessage != nil)
 		mediaType := ""
 		if evt.Message != nil {
@@ -303,7 +312,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		return
 	}
 
-	content := strings.TrimPrefix(trimmed, h.cfg.Prefix)
+	content := strings.TrimPrefix(trimmed, effectivePrefix)
 	parts := strings.Fields(content)
 	if len(parts) == 0 {
 		return
@@ -337,20 +346,21 @@ func (h *Handler) handleMessage(evt *events.Message) {
 	}
 
 	ctx := &commands.Context{
-		Client:    h.client,
-		Event:     evt,
-		Storage:   h.storage,
-		Config:    h.cfg,
-		Registry:  h.registry,
-		Command:   cmdName,
-		Args:      args,
-		Body:      body,
-		Sender:    sender,
-		Chat:      chat,
-		IsGroup:   isGroup,
-		IsOwner:   isOwner,
-		StartTime: time.Now(),
-	BotStartTime: botStartTime,
+		Client:       h.client,
+		Event:        evt,
+		Storage:      h.storage,
+		Config:       h.cfg,
+		Registry:     h.registry,
+		Command:      cmdName,
+		Args:         args,
+		Body:         body,
+		Sender:       sender,
+		Chat:         chat,
+		IsGroup:      isGroup,
+		IsOwner:      isOwner,
+		StartTime:    time.Now(),
+		BotStartTime: botStartTime,
+		Prefix:       effectivePrefix,
 	}
 
 	// Execute command in dedicated goroutine with panic protection

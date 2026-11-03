@@ -61,6 +61,7 @@ func RegisterUtilCommands(r *Registry) {
 		Description: "Abre o menu interativo de comandos",
 		Category:    "Utilidades",
 		Handler: func(ctx *Context) error {
+			pfx := ctx.GetPrefix()
 			categories := make(map[string][]*Command)
 			for _, cmd := range ctx.Registry.All() {
 				cat := cmd.Category
@@ -107,10 +108,10 @@ func RegisterUtilCommands(r *Registry) {
 						if len(cmd.Aliases) > 0 {
 							aliases = fmt.Sprintf(" `[%s]`", strings.Join(cmd.Aliases, ", "))
 						}
-						sb.WriteString(fmt.Sprintf("⚡ `%s%s`%s\n└ _%s_\n\n", ctx.Config.Prefix, cmd.Name, aliases, cmd.Description))
+						sb.WriteString(fmt.Sprintf("⚡ `%s%s`%s\n└ _%s_\n\n", pfx, cmd.Name, aliases, cmd.Description))
 					}
 					sb.WriteString(UIDivider())
-					sb.WriteString(fmt.Sprintf("🔙 _Voltar ao menu principal: digite `%smenu`_", ctx.Config.Prefix))
+					sb.WriteString(fmt.Sprintf("🔙 _Voltar ao menu principal: digite `%smenu`_", pfx))
 					return ctx.ReplyQuoted(sb.String())
 				}
 			}
@@ -119,7 +120,7 @@ func RegisterUtilCommands(r *Registry) {
 			_ = ctx.React("🍹")
 			sb := strings.Builder{}
 			sb.WriteString(UICardHeader(fmt.Sprintf("🍹 *%s* 🍹", strings.ToUpper(ctx.Config.BotName)), "Menu Interativo - Escolha uma Categoria"))
-			sb.WriteString(fmt.Sprintf("📌 Prefixo: `%s` • 📦 Comandos: *%d*\n\n", ctx.Config.Prefix, len(ctx.Registry.All())))
+			sb.WriteString(fmt.Sprintf("📌 Prefixo: `%s` • 📦 Comandos: *%d*\n\n", pfx, len(ctx.Registry.All())))
 			sb.WriteString("Escolha uma categoria para explorar:\n\n")
 
 			categoryIcons := map[string]string{
@@ -144,11 +145,11 @@ func RegisterUtilCommands(r *Registry) {
 				}
 				cmdCount := len(categories[cat])
 				sb.WriteString(fmt.Sprintf("%s *%d. %s* (%d)\n└ Digite: `%smenu %d` ou `%smenu %s`\n\n",
-					icon, i+1, cat, cmdCount, ctx.Config.Prefix, i+1, ctx.Config.Prefix, strings.ToLower(strings.Fields(cat)[0])))
+					icon, i+1, cat, cmdCount, pfx, i+1, pfx, strings.ToLower(strings.Fields(cat)[0])))
 			}
 
 			sb.WriteString(UIDivider())
-			sb.WriteString(fmt.Sprintf("💡 _Dica: Envie uma imagem com a legenda `%ss` para figurinha instantânea!_", ctx.Config.Prefix))
+			sb.WriteString(fmt.Sprintf("💡 _Dica: Envie uma imagem com a legenda `%ss` para figurinha instantânea!_", pfx))
 			return ctx.ReplyQuoted(sb.String())
 		},
 	})

@@ -37,6 +37,7 @@ type Command struct {
 
 type Context struct {
 	Client    *whatsmeow.Client
+	Prefix    string
 	Event     *events.Message
 	Storage   *storage.DB
 	Config    *config.Config
@@ -56,6 +57,17 @@ type Context struct {
 	MockReacts   []string
 	MockStickers [][]byte
 	MockImages   [][]byte
+}
+
+
+func (c *Context) GetPrefix() string {
+	if c.Prefix != "" {
+		return c.Prefix
+	}
+	if c.Config != nil && c.Config.Prefix != "" {
+		return c.Config.Prefix
+	}
+	return "/"
 }
 
 var (
