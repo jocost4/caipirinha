@@ -6,6 +6,7 @@ import (
 	"log"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"caipirinha/internal/commands"
@@ -24,11 +25,21 @@ var (
 	botStartTime = time.Now()
 )
 
+type userFloodState struct {
+	lastCmdTime time.Time
+	burstCount  int
+	windowStart time.Time
+	mutedUntil  time.Time
+	warningSent bool
+}
+
 type Handler struct {
-	client   *whatsmeow.Client
-	registry *commands.Registry
-	storage  *storage.DB
-	cfg      *config.Config
+	client     *whatsmeow.Client
+	registry   *commands.Registry
+	storage    *storage.DB
+	cfg        *config.Config
+	floodMutex sync.Mutex
+	floodMap   map[string]*userFloodState
 }
 
 func NewHandler(client *whatsmeow.Client, reg *commands.Registry, db *storage.DB, cfg *config.Config) *Handler {
@@ -37,6 +48,7 @@ func NewHandler(client *whatsmeow.Client, reg *commands.Registry, db *storage.DB
 		registry: reg,
 		storage:  db,
 		cfg:      cfg,
+		floodMap: make(map[string]*userFloodState),
 	}
 }
 
@@ -162,8 +174,16 @@ func extractMessageText(msg *waE2E.Message) string {
 }
 
 func (h *Handler) handleMessage(evt *events.Message) {
+	if evt == nil {
+		return
+	}
 	// Ignore status broadcast
 	if evt.Info.Chat.String() == "status@broadcast" {
+		return
+	}
+
+	// 0. Anti-Backlog (KillovSky Íris pattern): Ignore messages older than 45s to avoid reply storms on reconnect
+	if !evt.Info.Timestamp.IsZero() && time.Since(evt.Info.Timestamp) > 45*time.Second {
 		return
 	}
 
@@ -367,6 +387,59 @@ func (h *Handler) handleMessage(evt *events.Message) {
 				_ = ctx.ReplyQuoted("⚠️ O bot precisa ser promovido a *Administrador* do grupo para realizar esta ação.")
 				return
 		}
+		}
+
+		// Anti-Flood & Spam Gatekeeper (KillovSky Íris pattern: max 3 cmds/6s, 60s cooldown)
+		if !isOwner {
+			userKey := sender.ToNonAD().String()
+			now := time.Now()
+
+			h.floodMutex.Lock()
+			if h.floodMap == nil {
+				h.floodMap = make(map[string]*userFloodState)
+			}
+			state, exists := h.floodMap[userKey]
+			if !exists {
+				state = &userFloodState{
+					windowStart: now,
+				}
+				h.floodMap[userKey] = state
+			}
+
+			// If user is currently muted for spamming
+			if now.Before(state.mutedUntil) {
+				h.floodMutex.Unlock()
+				return // Silently drop command
+			}
+
+			// Reset window if older than 6 seconds
+			if now.Sub(state.windowStart) > 6*time.Second {
+				state.windowStart = now
+				state.burstCount = 0
+				state.warningSent = false
+			}
+
+			// Enforce minimum 1.2s delay between consecutive commands
+			if state.burstCount > 0 && now.Sub(state.lastCmdTime) < 1200*time.Millisecond {
+				h.floodMutex.Unlock()
+				return
+			}
+
+			state.burstCount++
+			state.lastCmdTime = now
+
+			if state.burstCount > 3 {
+				state.mutedUntil = now.Add(60 * time.Second)
+				shouldWarn := !state.warningSent
+				state.warningSent = true
+				h.floodMutex.Unlock()
+
+				if shouldWarn {
+					_ = ctx.ReplyQuoted(fmt.Sprintf("🛑 @%s *Calma aí!* Você está enviando comandos rápido demais. Aguarde 1 minuto para não colocar o bot em risco de banimento.", ctx.GetUserPhone(sender)))
+				}
+				return
+			}
+			h.floodMutex.Unlock()
 		}
 
 		h.storage.IncrementCommandCount(cmd.Name)

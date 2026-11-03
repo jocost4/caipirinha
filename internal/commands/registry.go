@@ -3,6 +3,7 @@ package commands
 import (
 	"bytes"
 	"context"
+	"math/rand"
 	"fmt"
 	"regexp"
 	"strings"
@@ -235,12 +236,39 @@ func (c *Context) FormatCaption(title ...string) string {
 	return ""
 }
 
+// SimulateHumanTyping sends the official composing presence and sleeps for a realistic human typing interval
+func (c *Context) SimulateHumanTyping(text string) {
+	if c.Client == nil || c.Chat.IsEmpty() {
+		return
+	}
+	// 1. Send composing presence to the chat
+	_ = c.Client.SendChatPresence(context.Background(), c.Chat, types.ChatPresenceComposing, types.ChatPresenceMediaText)
+
+	// 2. Realistic human delay:
+	// Base reaction/read time ~600ms + ~12ms per char + jitter 0-250ms
+	// Clamped between 750ms and 2200ms
+	charDelay := len(text) * 12
+	delayMs := 600 + charDelay + rand.Intn(250)
+	if delayMs < 750 {
+		delayMs = 750
+	} else if delayMs > 2200 {
+		delayMs = 2200
+	}
+
+	time.Sleep(time.Duration(delayMs) * time.Millisecond)
+
+	// 3. Pause presence
+	_ = c.Client.SendChatPresence(context.Background(), c.Chat, types.ChatPresencePaused, types.ChatPresenceMediaText)
+}
+
 // Reply sends a plain text message to the chat
 func (c *Context) Reply(text string) error {
 	if c.Client == nil {
 		c.MockReplies = append(c.MockReplies, text)
 		return nil
 	}
+
+	c.SimulateHumanTyping(text)
 
 	mentionedJIDs := c.extractMentionedJIDs(text)
 
@@ -270,6 +298,9 @@ func (c *Context) ReplyQuoted(text string) error {
 		c.MockReplies = append(c.MockReplies, text)
 		return nil
 	}
+
+	c.SimulateHumanTyping(text)
+
 	participant := c.Sender.ToNonAD().String()
 	var stanzaID string
 	var quotedMsg *waE2E.Message
