@@ -73,29 +73,25 @@ func RegisterEconomyCommands(r *Registry) {
 			}
 
 			_ = ctx.React("🎖️")
+			totalWealth := data.Balance + data.BankBalance
 			rank := GetMilitaryRank(data.Level)
-
-			msg := fmt.Sprintf("🪖 *HIERARQUIA MILITAR CAIPIRINHA* 🪖\n\n"+
-				"👤 Soldado: @%s\n"+
-				"🎖️ Posto Atual: *%s*\n"+
-				"⭐ Nível: *%d* (%d XP)\n\n"+
-				"📋 *Quadro de Patentes:*\n"+
-				"• Nv. 0: 🥉 Aspirante\n"+
-				"• Nv. 1: 🔰 Recruta\n"+
-				"• Nv. 2: 🪖 Soldado\n"+
-				"• Nv. 3: 🎗️ Cabo\n"+
-				"• Nv. 4-6: 🎖️ Sargentos (3º, 2º e 1º)\n"+
-				"• Nv. 7: ⭐ Subtenente\n"+
-				"• Nv. 8-9: 🌟 Tenentes\n"+
-				"• Nv. 10: ⚔️ Capitão\n"+
-				"• Nv. 11-12: 🛡️ Major\n"+
-				"• Nv. 13-14: 🦅 Tenente-Coronel\n"+
-				"• Nv. 15-16: 👑 Coronel\n"+
-				"• Nv. 17-20: ⚡ Generais\n"+
-				"• Nv. 21+: ⚜️ Marechal\n\n"+
-				"_Ganhe XP participando do grupo e minerando para ser promovido!_",
-				targetName, rank, data.Level, data.XP)
-
+			msg := fmt.Sprintf("╭── 💳 *BANCO CAIPIRINHA* ──╮\n" +
+				"│ 👤 *Titular:* @%s\n" +
+				"│ 🎖️ *Patente:* %s (Nível %d)\n" +
+				"╰───────────────────────────╯\n\n" +
+				"💵 *SALDO DISPONÍVEL*\n" +
+				"├ 👛 Carteira: *%d moedas* ⚠️ _(vulnerável a /roubar)_\n" +
+				"├ 🏦 Cofre do Banco: *%d moedas* 🛡️ _(100%% seguro)_\n" +
+				"├ 💎 Patrimônio Total: *%d moedas*\n" +
+				"└ ⭐ Experiência: *%d XP*\n" +
+				"\n────────────────────────────\n" +
+				"🎯 *AÇÕES FINANCEIRAS:*\n" +
+				"• Guardar no cofre: `%sguardar [quantia|tudo]`\n" +
+				"• Sacar moedas: `%ssacar [quantia|tudo]`\n" +
+				"• Fazer transferência: `%spix @usuario quantia`\n" +
+				"• Garimpar riquezas: `%sminerar`",
+				targetName, rank, data.Level, data.Balance, data.BankBalance, totalWealth, data.XP,
+				ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})
@@ -409,6 +405,99 @@ func RegisterEconomyCommands(r *Registry) {
 			}
 
 			return ctx.ReplyQuoted(msg)
+		},
+	})
+	// Guardar / Depositar no Banco
+	r.Register(&Command{
+		Name:        "guardar",
+		Aliases:     []string{"depositar", "deposito", "save"},
+		Description: "Guarda moedas da carteira no cofre do banco (imunes ao comando /roubar)",
+		Category:    "Economia & RPG",
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("🏦 Uso correto: `%sguardar [quantia|tudo]`\nExemplo: `%sguardar 500` ou `%sguardar tudo`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
+			userJID := ctx.Sender.ToNonAD().String()
+			userEco, err := ctx.Storage.GetUserEconomy(userJID)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao acessar sua conta: %v", err))
+			}
+
+			arg := strings.ToLower(ctx.Args[0])
+			amount := 0
+			if arg == "tudo" || arg == "all" || arg == "total" {
+				amount = userEco.Balance
+			} else {
+				parsed, err := strconv.Atoi(arg)
+				if err != nil || parsed <= 0 {
+					return ctx.ReplyQuoted("⚠️ Informe uma quantia válida e positiva para depositar.")
+				}
+				amount = parsed
+			}
+
+			if amount <= 0 {
+				return ctx.ReplyQuoted("⚠️ Você não possui moedas na carteira para guardar!")
+			}
+
+			newWallet, newBank, err := ctx.Storage.DepositBank(userJID, amount)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha no depósito: %v", err))
+			}
+
+			_ = ctx.React("🏦")
+			return ctx.ReplyQuoted(fmt.Sprintf("🏦 *DEPÓSITO NO COFRE REALIZADO!*\n\n" +
+				"Você guardou com sucesso *%d moedas* no banco!\n\n" +
+				"├ 👛 Carteira: *%d moedas*\n" +
+				"└ 🏦 Cofre do Banco: *%d moedas* 🛡️ _(100%% protegido contra roubos)_",
+				amount, newWallet, newBank))
+		},
+	})
+
+	// Sacar do Banco
+	r.Register(&Command{
+		Name:        "sacar",
+		Aliases:     []string{"retirar", "saque"},
+		Description: "Retira moedas do cofre do banco de volta para a carteira",
+		Category:    "Economia & RPG",
+		Handler: func(ctx *Context) error {
+			if len(ctx.Args) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("💸 Uso correto: `%ssacar [quantia|tudo]`\nExemplo: `%ssacar 300` ou `%ssacar tudo`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
+			userJID := ctx.Sender.ToNonAD().String()
+			userEco, err := ctx.Storage.GetUserEconomy(userJID)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao acessar sua conta: %v", err))
+			}
+
+			arg := strings.ToLower(ctx.Args[0])
+			amount := 0
+			if arg == "tudo" || arg == "all" || arg == "total" {
+				amount = userEco.BankBalance
+			} else {
+				parsed, err := strconv.Atoi(arg)
+				if err != nil || parsed <= 0 {
+					return ctx.ReplyQuoted("⚠️ Informe uma quantia válida e positiva para sacar.")
+				}
+				amount = parsed
+			}
+
+			if amount <= 0 {
+				return ctx.ReplyQuoted("⚠️ Você não possui moedas guardadas no banco para sacar!")
+			}
+
+			newWallet, newBank, err := ctx.Storage.WithdrawBank(userJID, amount)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha no saque: %v", err))
+			}
+
+			_ = ctx.React("💸")
+			return ctx.ReplyQuoted(fmt.Sprintf("💸 *SAQUE REALIZADO COM SUCESSO!*\n\n" +
+				"Você retirou *%d moedas* do banco para sua carteira.\n\n" +
+				"├ 👛 Carteira: *%d moedas*\n" +
+				"└ 🏦 Cofre do Banco: *%d moedas*",
+				amount, newWallet, newBank))
 		},
 	})
 }

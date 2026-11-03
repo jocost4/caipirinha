@@ -4,13 +4,25 @@ import (
 	"fmt"
 	"math/rand"
 	"strings"
+	"sync"
+	"time"
+)
+
+type marriageProposal struct {
+	proposerJID string
+	timestamp   time.Time
+}
+
+var (
+	marriageMutex    sync.Mutex
+	pendingMarriages = make(map[string]marriageProposal)
 )
 
 func RegisterSocialCommands(r *Registry) {
 	// !ship / !casal
 	r.Register(&Command{
 		Name:        "ship",
-		Aliases:     []string{"casal", "amor", "shippar"},
+		Aliases:     []string{"amor", "shippar", "calcamor"},
 		Description: "Calcula o medidor de amor e compatibilidade entre duas pessoas",
 		Category:    "Social & Diversão",
 		Handler: func(ctx *Context) error {
@@ -334,6 +346,230 @@ func RegisterSocialCommands(r *Registry) {
 
 			_ = ctx.React("🗑️")
 			return ctx.ReplyQuoted(fmt.Sprintf("🗑️ Anotação *%s* foi excluída com sucesso!", key))
+		},
+	})
+	// !perfil / !profile
+	r.Register(&Command{
+		Name:        "perfil",
+		Aliases:     []string{"profile", "status", "meuperfil"},
+		Description: "Exibe o cartão de perfil unificado do usuário (patente, nível, saldo, casamento e advertências)",
+		Category:    "Social & Diversão",
+		Handler: func(ctx *Context) error {
+			targetJID := ctx.Sender.ToNonAD().String()
+			targetName := ctx.GetUserPhone(ctx.Sender)
+
+			targets := getTargetJIDs(ctx)
+			if len(targets) > 0 {
+				targetJID = targets[0].ToNonAD().String()
+				targetName = ctx.GetUserPhone(targets[0])
+			}
+
+			userEco, err := ctx.Storage.GetUserEconomy(targetJID)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao buscar dados de economia: %v", err))
+			}
+
+			rank := GetMilitaryRank(userEco.Level)
+			totalWealth := userEco.Balance + userEco.BankBalance
+
+			xpInLevel := userEco.XP % 100
+			filled := xpInLevel / 10
+			if filled > 10 {
+				filled = 10
+			}
+			empty := 10 - filled
+			progressBar := strings.Repeat("█", filled) + strings.Repeat("░", empty)
+
+			relStatus := "🍃 Solteiro(a) e desimpedido(a)"
+			marriage, err := ctx.Storage.GetMarriage(targetJID)
+			if err == nil && marriage != nil {
+				partnerPhone := marriage.PartnerJID
+				if idx := strings.Index(partnerPhone, "@"); idx != -1 {
+					partnerPhone = partnerPhone[:idx]
+				}
+				days := int(time.Since(marriage.MarriedAt).Hours() / 24)
+				relStatus = fmt.Sprintf("💍 Casado(a) com @%s (há %d dias)", partnerPhone, days)
+			}
+
+			warnCount := 0
+			if ctx.IsGroup {
+				warnCount, _ = ctx.Storage.GetWarnings(ctx.Chat.ToNonAD().String(), targetJID)
+			}
+
+			_ = ctx.React("🪪")
+			msg := fmt.Sprintf("╔════ 🪪 *PERFIL DO USUÁRIO* ════╗\n"+
+				"👤 *Membro:* @%s\n"+
+				"🎖️ *Patente Militar:* %s\n"+
+				"⭐ *Nível:* %d | *XP:* %d\n"+
+				"📊 *Progresso:* [%s] %d%%\n"+
+				"─────────────────────────────\n"+
+				"💰 *PATRIMÔNIO*\n"+
+				"├ 👛 Carteira: *%d moedas*\n"+
+				"├ 🏦 Cofre do Banco: *%d moedas*\n"+
+				"└ 💎 Total: *%d moedas*\n"+
+				"─────────────────────────────\n"+
+				"❤️ *RELACIONAMENTO*\n"+
+				"└ %s\n"+
+				"─────────────────────────────\n"+
+				"⚠️ *ADVERTÊNCIAS NO GRUPO:* %d/3\n"+
+				"╚═════════════════════════════╝",
+				targetName, rank, userEco.Level, userEco.XP, progressBar, xpInLevel,
+				userEco.Balance, userEco.BankBalance, totalWealth,
+				relStatus, warnCount)
+
+			return ctx.ReplyQuoted(msg)
+		},
+	})
+
+	// !casar @usuario
+	r.Register(&Command{
+		Name:         "casar",
+		Aliases:      []string{"marry", "pedido"},
+		Description:  "Pede um membro do grupo em casamento ou aceita uma proposta pendente",
+		Category:     "Social & Diversão",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			targets := getTargetJIDs(ctx)
+			if len(targets) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("💍 Mencione a pessoa com quem você deseja casar!\nExemplo: `%scasar @usuario`", ctx.Config.Prefix))
+			}
+
+			senderJID := ctx.Sender.ToNonAD().String()
+			targetJID := targets[0].ToNonAD().String()
+
+			if senderJID == targetJID {
+				return ctx.ReplyQuoted("👀 Narcisismo tem limite! Você não pode casar consigo mesmo.")
+			}
+
+			if ctx.Client.Store.ID != nil && targetJID == ctx.Client.Store.ID.ToNonAD().String() {
+				return ctx.ReplyQuoted("🤖 Eu aprecio o carinho, mas sou apenas uma inteligência artificial! Procure um ser humano de verdade.")
+			}
+
+			if m, _ := ctx.Storage.GetMarriage(senderJID); m != nil {
+				pPhone := m.PartnerJID
+				if idx := strings.Index(pPhone, "@"); idx != -1 {
+					pPhone = pPhone[:idx]
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("💍 Você já é casado(a) com @%s! Para se casar com outra pessoa, use `%sdivorciar` primeiro.", pPhone, ctx.Config.Prefix))
+			}
+
+			if m, _ := ctx.Storage.GetMarriage(targetJID); m != nil {
+				pPhone := m.PartnerJID
+				if idx := strings.Index(pPhone, "@"); idx != -1 {
+					pPhone = pPhone[:idx]
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ @%s já é casado(a) com @%s! Nada de fura-olho por aqui.", ctx.GetUserPhone(targets[0]), pPhone))
+			}
+
+			marriageMutex.Lock()
+			prop, exists := pendingMarriages[senderJID]
+			if exists && prop.proposerJID == targetJID && time.Since(prop.timestamp) < 3*time.Minute {
+				delete(pendingMarriages, senderJID)
+				marriageMutex.Unlock()
+
+				err := ctx.Storage.SetMarriage(senderJID, targetJID)
+				if err != nil {
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao registrar matrimônio: %v", err))
+				}
+
+				_ = ctx.React("💍")
+				msg := fmt.Sprintf("🎉🔔 *VIVAM OS NOIVOS!* 🔔🎉\n\n"+
+					"💍👰🤵 @%s e @%s agora estão oficialmente **CASADOS**!\n\n"+
+					"Que esta união seja repleta de amor, cumplicidade e moedas no banco! 💕\n"+
+					"Use `%scasal` para ver a certidão de casamento de vocês a qualquer momento.",
+					ctx.GetUserPhone(ctx.Sender), ctx.GetUserPhone(targets[0]), ctx.Config.Prefix)
+				return ctx.ReplyQuoted(msg)
+			}
+
+			pendingMarriages[targetJID] = marriageProposal{
+				proposerJID: senderJID,
+				timestamp:   time.Now(),
+			}
+			marriageMutex.Unlock()
+
+			_ = ctx.React("💌")
+			msg := fmt.Sprintf("💍 *PEDIDO DE CASAMENTO!* 💍\n\n"+
+				"💖 @%s ajoelhou-se e pediu a mão de @%s em casamento!\n\n"+
+				"👉 @%s, você aceita? Para dizer SIM e oficializar, digite:\n"+
+				"`%scasar @%s`\n\n"+
+				"⏳ _(A proposta expira em 3 minutos)_",
+				ctx.GetUserPhone(ctx.Sender), ctx.GetUserPhone(targets[0]),
+				ctx.GetUserPhone(targets[0]), ctx.Config.Prefix, ctx.GetUserPhone(ctx.Sender))
+			return ctx.ReplyQuoted(msg)
+		},
+	})
+
+	// !divorciar
+	r.Register(&Command{
+		Name:        "divorciar",
+		Aliases:     []string{"divorce", "separar"},
+		Description: "Pede divórcio do parceiro(a) atual",
+		Category:    "Social & Diversão",
+		Handler: func(ctx *Context) error {
+			senderJID := ctx.Sender.ToNonAD().String()
+			partnerJID, err := ctx.Storage.DeleteMarriage(senderJID)
+			if err != nil || partnerJID == "" {
+				return ctx.ReplyQuoted("💔 Você não está casado(a) com ninguém para se divorciar! Segue o baile de solteiro(a).")
+			}
+
+			pPhone := partnerJID
+			if idx := strings.Index(pPhone, "@"); idx != -1 {
+				pPhone = pPhone[:idx]
+			}
+
+			_ = ctx.React("💔")
+			msg := fmt.Sprintf("💔 *O AMOR ACABOU...* 😭\n\n"+
+				"O casamento entre @%s e @%s chegou ao fim.\n"+
+				"Os anéis foram devolvidos, os bens foram partilhados e cada um seguiu seu rumo na pista! 🥀",
+				ctx.GetUserPhone(ctx.Sender), pPhone)
+			return ctx.ReplyQuoted(msg)
+		},
+	})
+
+	// !casal / !casamento
+	r.Register(&Command{
+		Name:        "casamento",
+		Aliases:     []string{"casal", "certidao"},
+		Description: "Exibe a certidão e o tempo de união do casamento",
+		Category:    "Social & Diversão",
+		Handler: func(ctx *Context) error {
+			targetJID := ctx.Sender.ToNonAD().String()
+			targets := getTargetJIDs(ctx)
+			if len(targets) > 0 {
+				targetJID = targets[0].ToNonAD().String()
+			}
+
+			marriage, err := ctx.Storage.GetMarriage(targetJID)
+			if err != nil || marriage == nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("🍃 @%s está solteiro(a) e na pista!", ctx.GetUserPhone(ctx.Sender)))
+			}
+
+			pPhone := marriage.PartnerJID
+			if idx := strings.Index(pPhone, "@"); idx != -1 {
+				pPhone = pPhone[:idx]
+			}
+
+			targetPhone := targetJID
+			if idx := strings.Index(targetPhone, "@"); idx != -1 {
+				targetPhone = targetPhone[:idx]
+			}
+
+			duration := time.Since(marriage.MarriedAt)
+			days := int(duration.Hours() / 24)
+			hours := int(duration.Hours()) % 24
+			minutes := int(duration.Minutes()) % 60
+
+			_ = ctx.React("💍")
+			msg := fmt.Sprintf("╭── 💍 *CERTIDÃO DE CASAMENTO* ──╮\n"+
+				"│ 👰🤵 *Cônjuges:* @%s ❤️ @%s\n"+
+				"│ 📅 *Data:* %s\n"+
+				"│ ⏳ *Tempo Juntos:* %d dias, %d h e %d min\n"+
+				"╰────────────────────────────────╯\n\n"+
+				"💕 _\"O amor não se vê com os olhos, mas com o coração.\"_",
+				targetPhone, pPhone,
+				marriage.MarriedAt.Format("02/01/2006 às 15:04"),
+				days, hours, minutes)
+			return ctx.ReplyQuoted(msg)
 		},
 	})
 }

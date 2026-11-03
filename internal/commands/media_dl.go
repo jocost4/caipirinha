@@ -36,6 +36,7 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 		"--audio-format", "mp3",
 		"--audio-quality", "5",
 		"--max-filesize", "25M",
+		"--match-filter", "duration <= 900",
 		"--no-playlist",
 	}
 	if cArgs := getYTDLPCookiesArg(); len(cArgs) > 0 {
@@ -48,6 +49,14 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 	out, err := cmd.CombinedOutput()
 	outStr := string(out)
 	lowerOut := strings.ToLower(outStr)
+
+	if strings.Contains(lowerOut, "does not pass filter duration") || strings.Contains(lowerOut, "duration <= 900") {
+		return nil, "", fmt.Errorf("⚠️ O áudio ultrapassa o limite de 15 minutos de duração.")
+	}
+
+	if strings.Contains(lowerOut, "does not pass filter duration") || strings.Contains(lowerOut, "duration <= 900") {
+		return nil, "", fmt.Errorf("⚠️ O vídeo ultrapassa o limite de 15 minutos de duração.")
+	}
 
 	if strings.Contains(lowerOut, "no video could be found") ||
 		strings.Contains(lowerOut, "there's no video") ||
@@ -93,6 +102,7 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 		"-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
 		"--merge-output-format", "mp4",
 		"--max-filesize", "35M",
+		"--match-filter", "duration <= 900",
 		"--no-playlist",
 	}
 	if cArgs := getYTDLPCookiesArg(); len(cArgs) > 0 {

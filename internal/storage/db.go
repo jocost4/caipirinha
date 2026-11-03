@@ -93,6 +93,13 @@ func (d *DB) initSchema() error {
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN level INTEGER DEFAULT 1;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_daily TEXT DEFAULT '';`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_mine INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN bank_balance INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS marriages (
+		user1_jid TEXT NOT NULL,
+		user2_jid TEXT NOT NULL,
+		married_at INTEGER NOT NULL,
+		PRIMARY KEY(user1_jid)
+	);`)
 
 	// B-Tree Indexes for O(log N + K) Top-K leaderboards and quick lookups
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_users_balance ON users(balance DESC);`)
@@ -278,29 +285,166 @@ func (d *DB) GetWarnings(groupJID, userJID string) (int, error) {
 // User Economy & Leveling
 
 type UserData struct {
-	JID       string
-	Balance   int
-	XP        int
-	Level     int
-	LastDaily string
-	LastMine  int64
+	JID         string
+	Balance     int
+	BankBalance int
+	XP          int
+	Level       int
+	LastDaily   string
+	LastMine    int64
+}
+
+type MarriageInfo struct {
+	PartnerJID string
+	MarriedAt  time.Time
 }
 
 func (d *DB) GetUserEconomy(jid string) (*UserData, error) {
 	var u UserData
 	u.JID = jid
 	err := d.sql.QueryRow(`
-		SELECT balance, xp, level, COALESCE(last_daily, ''), COALESCE(last_mine, 0)
+		SELECT balance, COALESCE(bank_balance, 0), xp, level, COALESCE(last_daily, ''), COALESCE(last_mine, 0)
 		FROM users WHERE jid = ?
-	`, jid).Scan(&u.Balance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine)
+	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine)
 	if err == sql.ErrNoRows {
-		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, xp, level, last_daily, last_mine) VALUES (?, 100, 0, 1, '', 0)`, jid)
-		return &UserData{JID: jid, Balance: 100, XP: 0, Level: 1, LastMine: 0}, nil
+		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine) VALUES (?, 100, 0, 0, 1, '', 0)`, jid)
+		return &UserData{JID: jid, Balance: 100, BankBalance: 0, XP: 0, Level: 1, LastMine: 0}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &u, nil
+}
+
+// DepositBank transfers money from wallet to bank cofre
+func (d *DB) DepositBank(jid string, amount int) (newWallet, newBank int, err error) {
+	if amount <= 0 {
+		return 0, 0, fmt.Errorf("o valor do depósito deve ser maior que zero")
+	}
+	u, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return 0, 0, err
+	}
+	if u.Balance < amount {
+		return 0, 0, fmt.Errorf("saldo insuficiente na carteira (você possui %d moedas)", u.Balance)
+	}
+
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(`UPDATE users SET balance = balance - ?, bank_balance = COALESCE(bank_balance, 0) + ? WHERE jid = ?`, amount, amount, jid)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+
+	uAfter, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return 0, 0, err
+	}
+	return uAfter.Balance, uAfter.BankBalance, nil
+}
+
+// WithdrawBank transfers money from bank cofre back to wallet
+func (d *DB) WithdrawBank(jid string, amount int) (newWallet, newBank int, err error) {
+	if amount <= 0 {
+		return 0, 0, fmt.Errorf("o valor do saque deve ser maior que zero")
+	}
+	u, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return 0, 0, err
+	}
+	if u.BankBalance < amount {
+		return 0, 0, fmt.Errorf("saldo insuficiente no cofre (você possui %d moedas guardadas)", u.BankBalance)
+	}
+
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(`UPDATE users SET balance = balance + ?, bank_balance = COALESCE(bank_balance, 0) - ? WHERE jid = ?`, amount, amount, jid)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+
+	uAfter, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return 0, 0, err
+	}
+	return uAfter.Balance, uAfter.BankBalance, nil
+}
+
+// GetMarriage returns the marriage info of a user if married
+func (d *DB) GetMarriage(jid string) (*MarriageInfo, error) {
+	var partnerJID string
+	var marriedAtUnix int64
+	err := d.sql.QueryRow(`SELECT user2_jid, married_at FROM marriages WHERE user1_jid = ?`, jid).Scan(&partnerJID, &marriedAtUnix)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &MarriageInfo{
+		PartnerJID: partnerJID,
+		MarriedAt:  time.Unix(marriedAtUnix, 0),
+	}, nil
+}
+
+// SetMarriage registers a mutual marriage between two users
+func (d *DB) SetMarriage(user1, user2 string) error {
+	now := time.Now().Unix()
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(`INSERT INTO marriages (user1_jid, user2_jid, married_at) VALUES (?, ?, ?)
+		ON CONFLICT(user1_jid) DO UPDATE SET user2_jid = excluded.user2_jid, married_at = excluded.married_at`, user1, user2, now)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO marriages (user1_jid, user2_jid, married_at) VALUES (?, ?, ?)
+		ON CONFLICT(user1_jid) DO UPDATE SET user2_jid = excluded.user2_jid, married_at = excluded.married_at`, user2, user1, now)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// DeleteMarriage removes the marriage for user1 and their partner
+func (d *DB) DeleteMarriage(user1 string) (partnerJID string, err error) {
+	m, err := d.GetMarriage(user1)
+	if err != nil || m == nil {
+		return "", err
+	}
+	partner := m.PartnerJID
+
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+
+	_, _ = tx.Exec(`DELETE FROM marriages WHERE user1_jid = ?`, user1)
+	_, _ = tx.Exec(`DELETE FROM marriages WHERE user1_jid = ?`, partner)
+
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return partner, nil
 }
 
 // CanMine checks if user can mine (cooldown: 15 minutes, 900 seconds)
