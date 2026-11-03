@@ -455,9 +455,6 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		h.storage.IncrementCommandCount(cmd.Name)
 		userEco, _ := h.storage.GetUserEconomy(sender.ToNonAD().String())
 		newXP, newLevel, leveledUp, _ := h.storage.AddXP(sender.ToNonAD().String(), 10)
-		if leveledUp {
-			_ = ctx.Reply(fmt.Sprintf("🎉 Parabéns @%s! Você subiu para o *Nível %d*! 🌟", ctx.GetUserPhone(sender), newLevel))
-		}
 
 		startTime := time.Now()
 		err := cmd.Handler(ctx)

@@ -165,7 +165,6 @@ func RegisterMediaDLCommands(r *Registry) {
 			}
 
 			_ = ctx.React("⏳")
-			_ = ctx.ReplyQuoted(fmt.Sprintf("🎵 Buscando e baixando áudio para: *%s*...", query))
 
 			audioBytes, mime, err := downloadAudioYTDLP(query)
 			if err != nil {
@@ -177,7 +176,7 @@ func RegisterMediaDLCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar áudio: %v", err))
 			}
 
-			err = ctx.SendAudio(audioBytes, mime, false)
+			err = ctx.SendAudioQuoted(audioBytes, mime, false)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar áudio no WhatsApp: %v", err))
 			}

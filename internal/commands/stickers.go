@@ -427,7 +427,7 @@ func RegisterStickerCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao converter figurinha com ffmpeg: %v", err))
 			}
 
-			err = ctx.SendImage(pngBytes, "image/png", "")
+			err = ctx.SendImageQuoted(pngBytes, "image/png", "")
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar imagem: %v", err))
 			}
@@ -464,7 +464,7 @@ func RegisterStickerCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao converter figurinha para vídeo com ffmpeg: %v", err))
 			}
 
-			err = ctx.SendVideo(mp4Bytes, "video/mp4", "", true)
+			err = ctx.SendVideoQuoted(mp4Bytes, "video/mp4", "", true)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar vídeo: %v", err))
 			}

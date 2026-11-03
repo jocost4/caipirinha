@@ -468,6 +468,36 @@ func (c *Context) SendImage(data []byte, mimeType string, caption string) error 
 	return err
 }
 
+// SendImageQuoted uploads and sends an image quoting the triggering message
+func (c *Context) SendImageQuoted(data []byte, mimeType string, caption string) error {
+	if c.Client == nil {
+		c.MockImages = append(c.MockImages, data)
+		return nil
+	}
+	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaImage)
+	if err != nil {
+		return fmt.Errorf("failed to upload image: %w", err)
+	}
+
+	ctxInfo := c.buildQuotedContextInfo(caption)
+
+	msg := &waE2E.Message{
+		ImageMessage: &waE2E.ImageMessage{
+			URL:           proto.String(resp.URL),
+			DirectPath:    proto.String(resp.DirectPath),
+			MediaKey:      resp.MediaKey,
+			Mimetype:      proto.String(mimeType),
+			FileEncSHA256: resp.FileEncSHA256,
+			FileSHA256:    resp.FileSHA256,
+			FileLength:    proto.Uint64(resp.FileLength),
+			Caption:       proto.String(caption),
+			ContextInfo:   ctxInfo,
+		},
+	}
+	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
+	return err
+}
+
 // SendVideo uploads and sends an MP4 video or GIF
 func (c *Context) SendVideo(data []byte, mimeType string, caption string, isGifPlayback bool) error {
 	if c.Client == nil {
@@ -538,6 +568,7 @@ func (c *Context) SendVideoQuoted(data []byte, mimeType string, caption string, 
 // SendAudio uploads and sends an audio file or voice note (PTT)
 func (c *Context) SendAudio(data []byte, mimeType string, isPTT bool) error {
 	if c.Client == nil {
+		c.MockAudios = append(c.MockAudios, data)
 		return nil
 	}
 	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaAudio)
@@ -555,6 +586,36 @@ func (c *Context) SendAudio(data []byte, mimeType string, isPTT bool) error {
 			FileSHA256:    resp.FileSHA256,
 			FileLength:    proto.Uint64(resp.FileLength),
 			PTT:           proto.Bool(isPTT),
+		},
+	}
+	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
+	return err
+}
+
+// SendAudioQuoted uploads and sends an audio file or voice note (PTT) quoting the triggering message
+func (c *Context) SendAudioQuoted(data []byte, mimeType string, isPTT bool) error {
+	if c.Client == nil {
+		c.MockAudios = append(c.MockAudios, data)
+		return nil
+	}
+	resp, err := c.Client.Upload(context.Background(), data, whatsmeow.MediaAudio)
+	if err != nil {
+		return fmt.Errorf("failed to upload audio: %w", err)
+	}
+
+	ctxInfo := c.buildQuotedContextInfo("")
+
+	msg := &waE2E.Message{
+		AudioMessage: &waE2E.AudioMessage{
+			URL:           proto.String(resp.URL),
+			DirectPath:    proto.String(resp.DirectPath),
+			MediaKey:      resp.MediaKey,
+			Mimetype:      proto.String(mimeType),
+			FileEncSHA256: resp.FileEncSHA256,
+			FileSHA256:    resp.FileSHA256,
+			FileLength:    proto.Uint64(resp.FileLength),
+			PTT:           proto.Bool(isPTT),
+			ContextInfo:   ctxInfo,
 		},
 	}
 	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)

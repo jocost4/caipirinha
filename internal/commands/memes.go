@@ -116,7 +116,7 @@ func handleMediaFilter(ctx *Context, filterName, vf string) error {
 	if asSticker {
 		err = ctx.SendSticker(resBytes)
 	} else {
-		err = ctx.SendImage(resBytes, "image/jpeg", ctx.FormatCaption(fmt.Sprintf("✨ Filtro *%s* aplicado com sucesso!", filterName)))
+		err = ctx.SendImageQuoted(resBytes, "image/jpeg", ctx.FormatCaption(fmt.Sprintf("✨ Filtro *%s* aplicado com sucesso!", filterName)))
 	}
 	if err != nil {
 		return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar resultado: %v", err))

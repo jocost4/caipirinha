@@ -30,7 +30,7 @@ func RegisterExtraUtilCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao gerar QR Code: %v", err))
 			}
 
-			err = ctx.SendImage(pngBytes, "image/png", ctx.FormatCaption(fmt.Sprintf("📱 *QR Code Gerado:*\n%s", text)))
+			err = ctx.SendImageQuoted(pngBytes, "image/png", ctx.FormatCaption(fmt.Sprintf("📱 *QR Code Gerado:*\n%s", text)))
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar imagem do QR Code: %v", err))
 			}
