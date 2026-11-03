@@ -58,6 +58,16 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("⚠️ O vídeo ultrapassa o limite de 15 minutos de duração.")
 	}
 
+	if strings.Contains(lowerOut, "sign in to confirm you") ||
+		strings.Contains(lowerOut, "confirm you’re not a bot") ||
+		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
+		return nil, "", fmt.Errorf("⚠️ O YouTube bloqueou temporariamente o download por proteção anti-bot na VPS. É necessário atualizar os cookies de autenticação do YouTube no servidor.")
+	}
+
+	if strings.Contains(lowerOut, "private video") || strings.Contains(lowerOut, "this video is private") {
+		return nil, "", fmt.Errorf("⚠️ Este vídeo é privado ou requer login e não pode ser acessado.")
+	}
+
 	if strings.Contains(lowerOut, "no video could be found") ||
 		strings.Contains(lowerOut, "there's no video") ||
 		strings.Contains(lowerOut, "no media found") ||
@@ -115,6 +125,16 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	out, err := cmd.CombinedOutput()
 	outStr := string(out)
 	lowerOut := strings.ToLower(outStr)
+
+	if strings.Contains(lowerOut, "sign in to confirm you") ||
+		strings.Contains(lowerOut, "confirm you’re not a bot") ||
+		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
+		return nil, "", fmt.Errorf("⚠️ O YouTube bloqueou temporariamente o download por proteção anti-bot na VPS. É necessário atualizar os cookies de autenticação do YouTube no servidor.")
+	}
+
+	if strings.Contains(lowerOut, "private video") || strings.Contains(lowerOut, "this video is private") {
+		return nil, "", fmt.Errorf("⚠️ Este vídeo é privado ou requer login e não pode ser acessado.")
+	}
 
 	if strings.Contains(lowerOut, "no video could be found") ||
 		strings.Contains(lowerOut, "there's no video in this") ||
