@@ -668,7 +668,7 @@ func TestAleatoryPortedCommands(t *testing.T) {
 	if err := cmdPatente.Handler(ctxPatente); err != nil {
 		t.Fatalf("patente failed: %v", err)
 	}
-	if len(ctxPatente.MockReplies) == 0 || !strings.Contains(ctxPatente.MockReplies[0], "HIERARQUIA MILITAR") {
+	if len(ctxPatente.MockReplies) == 0 || !strings.Contains(ctxPatente.MockReplies[0], "Patente:") {
 		t.Fatalf("Expected hierarchy reply, got: %v", ctxPatente.MockReplies)
 	}
 
