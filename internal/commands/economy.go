@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.mau.fi/whatsmeow/types"
 )
@@ -75,23 +76,31 @@ func RegisterEconomyCommands(r *Registry) {
 			_ = ctx.React("🎖️")
 			totalWealth := data.Balance + data.BankBalance
 			rank := GetMilitaryRank(data.Level)
+
+			shieldDesc := fmt.Sprintf("⚠️ _(vulnerável a /roubar - use %sescudo)_", ctx.Config.Prefix)
+			if data.ShieldUntil > time.Now().Unix() {
+				remDuration := time.Until(time.Unix(data.ShieldUntil, 0))
+				shieldDesc = fmt.Sprintf("🛡️ _(Protegido por Escudo por %dh%02dm)_", int(remDuration.Hours()), int(remDuration.Minutes())%60)
+			}
+
 			msg := fmt.Sprintf("╭── 💳 *BANCO CAIPIRINHA* ──╮\n" +
 				"│ 👤 *Titular:* @%s\n" +
 				"│ 🎖️ *Patente:* %s (Nível %d)\n" +
 				"╰───────────────────────────╯\n\n" +
 				"💵 *SALDO DISPONÍVEL*\n" +
-				"├ 👛 Carteira: *%d moedas* ⚠️ _(vulnerável a /roubar)_\n" +
+				"├ 👛 Carteira: *%d moedas* %s\n" +
 				"├ 🏦 Cofre do Banco: *%d moedas* 🛡️ _(100%% seguro)_\n" +
 				"├ 💎 Patrimônio Total: *%d moedas*\n" +
 				"└ ⭐ Experiência: *%d XP*\n" +
 				"\n────────────────────────────\n" +
 				"🎯 *AÇÕES FINANCEIRAS:*\n" +
+				"• Proteger carteira: `%sescudo`\n" +
 				"• Guardar no cofre: `%sguardar [quantia|tudo]`\n" +
 				"• Sacar moedas: `%ssacar [quantia|tudo]`\n" +
 				"• Fazer transferência: `%spix @usuario quantia`\n" +
 				"• Garimpar riquezas: `%sminerar`",
-				targetName, rank, data.Level, data.Balance, data.BankBalance, totalWealth, data.XP,
-				ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
+				targetName, rank, data.Level, data.Balance, shieldDesc, data.BankBalance, totalWealth, data.XP,
+				ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})
@@ -498,6 +507,88 @@ func RegisterEconomyCommands(r *Registry) {
 				"├ 👛 Carteira: *%d moedas*\n" +
 				"└ 🏦 Cofre do Banco: *%d moedas*",
 				amount, newWallet, newBank))
+		},
+	})
+
+	// Escudo Tático (Proteção contra /roubar)
+	r.Register(&Command{
+		Name:        "escudo",
+		Aliases:     []string{"shield", "protecao", "proteger", "defesa", "colete"},
+		Description: "Ativa ou consulta o escudo de proteção da carteira contra assaltos (/roubar)",
+		Category:    "Economia & RPG",
+		Handler: func(ctx *Context) error {
+			userJID := ctx.Sender.ToNonAD().String()
+			userEco, err := ctx.Storage.GetUserEconomy(userJID)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao acessar sua conta: %v", err))
+			}
+
+			now := time.Now().Unix()
+			isActive := userEco.ShieldUntil > now
+			cost := 200
+			duration := 24 * time.Hour
+
+			// Comprar / Ativar
+			if len(ctx.Args) > 0 {
+				arg := strings.ToLower(ctx.Args[0])
+				if arg == "comprar" || arg == "ativar" || arg == "buy" || arg == "sim" {
+					if userEco.Balance < cost {
+						_ = ctx.React("❌")
+						return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Você precisa de *%d moedas* na carteira para ativar o escudo por 24 horas!\nSeu saldo atual: *%d moedas*.", cost, userEco.Balance))
+					}
+
+					expiresAt, newBal, err := ctx.Storage.BuyShield(userJID, duration, cost)
+					if err != nil {
+						return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao ativar escudo: %v", err))
+					}
+
+					_ = ctx.React("🛡️")
+					return ctx.ReplyQuoted(fmt.Sprintf(
+						"🛡️⚡ *ESCUDO TÁTICO ATIVADO!* ⚡🛡️\n\n"+
+							"Parabéns! Sua carteira está protegida por um campo de força contra o comando `%sroubar`!\n\n"+
+							"💰 *Valor investido:* %d moedas\n"+
+							"👛 *Saldo restante:* %d moedas\n"+
+							"🎲 *Chance de Bloqueio:* 80%%\n"+
+							"⚡ *Contra-ataque:* Se o assaltante tentar te roubar, ele toma choque e você ganha moedas!\n"+
+							"⏳ *Válido até:* %s",
+						ctx.Config.Prefix, cost, newBal, expiresAt.Format("02/01/2006 às 15:04")))
+				}
+			}
+
+			// Se já está ativo, exibe o painel de status
+			if isActive {
+				remDuration := time.Until(time.Unix(userEco.ShieldUntil, 0))
+				hours := int(remDuration.Hours())
+				mins := int(remDuration.Minutes()) % 60
+				_ = ctx.React("🛡️")
+				return ctx.ReplyQuoted(fmt.Sprintf(
+					"╭── 🛡️ *STATUS DO ESCUDO* ──╮\n"+
+						"│ 👤 *Usuário:* @%s\n"+
+						"│ 🛡️ *Status:* ATIVO ✅\n"+
+						"│ ⏳ *Tempo Restante:* %dh %02dm\n"+
+						"│ 🎲 *Chance de Defesa:* 80%%\n"+
+						"│ ⚡ *Contra-ataque:* Eletrocuta o ladrão\n"+
+						"╰───────────────────────────╯\n\n"+
+						"💡 Para acumular mais +24 horas (200 moedas), digite:\n"+
+						"`%sescudo comprar`",
+					ctx.GetUserPhone(ctx.Sender), hours, mins, ctx.Config.Prefix))
+			}
+
+			// Se inativo, exibe apresentação e instrução de compra
+			_ = ctx.React("🛡️")
+			return ctx.ReplyQuoted(fmt.Sprintf(
+				"╭── 🛡️ *ESCUDO DE PROTEÇÃO* ──╮\n"+
+					"│ Proteja suas moedas na carteira contra /roubar!\n"+
+					"│\n"+
+					"│ 🛡️ *Status Atual:* INATIVO ❌\n"+
+					"│ 💰 *Custo:* %d moedas\n"+
+					"│ ⏳ *Duração:* 24 horas de proteção\n"+
+					"│ 🎲 *Eficácia:* 80%% de chance de repelir assaltos\n"+
+					"│ ⚡ *Choque Tático:* O ladrão toma choque e te paga moedas!\n"+
+					"╰────────────────────────────╯\n\n"+
+					"👉 Para ativar o escudo agora, digite:\n"+
+					"`%sescudo comprar`",
+				cost, ctx.Config.Prefix))
 		},
 	})
 }

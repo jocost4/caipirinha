@@ -301,6 +301,36 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			lastSteal[thiefJID] = time.Now()
 			stealMutex.Unlock()
 
+			// 4.1 Verifica se a vítima possui Escudo Tático ativo
+			if victimEco.ShieldUntil > time.Now().Unix() {
+				shieldRoll := rand.Intn(100) + 1 // 1 a 100
+				// O Escudo confere 80% de chance de defesa impenetrável contra assaltos
+				if shieldRoll <= 80 {
+					_ = ctx.React("🛡️")
+					// Contra-ataque de choque: ladrão toma choque e paga indenização de 50 moedas (ou o que tiver)
+					shockFine := 50
+					if thiefEco.Balance < shockFine {
+						shockFine = thiefEco.Balance
+					}
+					if shockFine > 0 {
+						_, _ = ctx.Storage.TransferBalance(thiefJID, victimJID, shockFine)
+					}
+
+					remDuration := time.Until(time.Unix(victimEco.ShieldUntil, 0))
+					hours := int(remDuration.Hours())
+					mins := int(remDuration.Minutes()) % 60
+
+					return ctx.ReplyQuoted(fmt.Sprintf(
+						"🛡️⚡ *DEFESA IMPENETRÁVEL! ESCUDO ATIVADO!* ⚡🛡️\n\n"+
+							"@%s tentou assaltar @%s, mas colidiu de frente contra um *Escudo Tático / Campo de Força*!\n\n"+
+							"⚡ O escudo repeliu o ataque com uma descarga elétrica de 10.000 Volts!\n"+
+							"💸 @%s tomou um choque violento e deixou cair *%d moedas* para @%s!\n"+
+							"🔒 *Vítima:* Saldo da carteira 100%% protegido (escudo ativo por mais %dh %02dm)!\n"+
+							"💡 *Dica:* Digite `%sescudo` para ativar a sua proteção também!",
+						thiefPhone, victimPhone, thiefPhone, shockFine, victimPhone, hours, mins, ctx.Config.Prefix))
+				}
+			}
+
 			// 5. Chance de sucesso (Iris formula: base 40% + (nivel * 2), max 75%)
 			chance := 40 + (thiefEco.Level * 2)
 			if chance > 75 {

@@ -99,6 +99,7 @@ func (d *DB) initSchema() error {
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_daily TEXT DEFAULT '';`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_mine INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN bank_balance INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN shield_until INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS marriages (
 		user1_jid TEXT NOT NULL,
 		user2_jid TEXT NOT NULL,
@@ -297,6 +298,7 @@ type UserData struct {
 	Level       int
 	LastDaily   string
 	LastMine    int64
+	ShieldUntil int64
 }
 
 type MarriageInfo struct {
@@ -308,11 +310,11 @@ func (d *DB) GetUserEconomy(jid string) (*UserData, error) {
 	var u UserData
 	u.JID = jid
 	err := d.sql.QueryRow(`
-		SELECT balance, COALESCE(bank_balance, 0), xp, level, COALESCE(last_daily, ''), COALESCE(last_mine, 0)
+		SELECT balance, COALESCE(bank_balance, 0), xp, level, COALESCE(last_daily, ''), COALESCE(last_mine, 0), COALESCE(shield_until, 0)
 		FROM users WHERE jid = ?
-	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine)
+	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine, &u.ShieldUntil)
 	if err == sql.ErrNoRows {
-		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine) VALUES (?, 100, 0, 0, 1, '', 0)`, jid)
+		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine, shield_until) VALUES (?, 100, 0, 0, 1, '', 0, 0)`, jid)
 		return &UserData{JID: jid, Balance: 100, BankBalance: 0, XP: 0, Level: 1, LastMine: 0}, nil
 	}
 	if err != nil {
@@ -387,6 +389,49 @@ func (d *DB) WithdrawBank(jid string, amount int) (newWallet, newBank int, err e
 		return 0, 0, err
 	}
 	return uAfter.Balance, uAfter.BankBalance, nil
+}
+
+// BuyShield purchases or extends the user's shield protection
+func (d *DB) BuyShield(jid string, duration time.Duration, cost int) (expiresAt time.Time, newBalance int, err error) {
+	if cost < 0 {
+		return time.Time{}, 0, fmt.Errorf("custo inválido")
+	}
+
+	u, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return time.Time{}, 0, err
+	}
+	if u.Balance < cost {
+		return time.Time{}, 0, fmt.Errorf("saldo insuficiente na carteira (você possui %d moedas)", u.Balance)
+	}
+
+	now := time.Now()
+	var newUntil time.Time
+	if u.ShieldUntil > now.Unix() {
+		newUntil = time.Unix(u.ShieldUntil, 0).Add(duration)
+	} else {
+		newUntil = now.Add(duration)
+	}
+
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return time.Time{}, 0, err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(`UPDATE users SET balance = balance - ?, shield_until = ? WHERE jid = ?`, cost, newUntil.Unix(), jid)
+	if err != nil {
+		return time.Time{}, 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return time.Time{}, 0, err
+	}
+
+	uAfter, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return newUntil, u.Balance - cost, nil
+	}
+	return newUntil, uAfter.Balance, nil
 }
 
 // GetMarriage returns the marriage info of a user if married
