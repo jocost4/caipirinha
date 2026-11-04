@@ -20,6 +20,15 @@ const (
 	DefaultRequestTimeout = 15 * time.Second
 )
 
+type ClientInputError struct {
+	StatusCode int
+	Message    string
+}
+
+func (e *ClientInputError) Error() string {
+	return fmt.Sprintf("instância retornou HTTP %d: %s", e.StatusCode, e.Message)
+}
+
 type Client struct {
 	Storage    *storage.DB
 	httpClient *http.Client
@@ -55,8 +64,70 @@ type CobaltResponse struct {
 	Error any    `json:"error,omitempty"`
 }
 
+// CleanMediaURL extracts and normalizes user input into a valid media URL
+func CleanMediaURL(input string) string {
+	s := strings.TrimSpace(input)
+	cleanRune := func(r rune) bool {
+		return r == 39 || r == 96 || r == 34 || r == 60 || r == 62 || r == 91 || r == 93 || r == 40 || r == 41
+	}
+	s = strings.TrimFunc(s, cleanRune)
+
+	// Remove common tag prefixes like @url: or url:
+	lower := strings.ToLower(s)
+	if strings.HasPrefix(lower, "@url:") {
+		s = strings.TrimSpace(s[5:])
+		s = strings.TrimFunc(s, cleanRune)
+	} else if strings.HasPrefix(lower, "url:") {
+		s = strings.TrimSpace(s[4:])
+		s = strings.TrimFunc(s, cleanRune)
+	}
+
+	// Extract URL if explicitly present with http:// or https://
+	for _, scheme := range []string{"https://", "http://"} {
+		if idx := strings.Index(s, scheme); idx != -1 {
+			parts := strings.Fields(s[idx:])
+			if len(parts) > 0 {
+				return strings.TrimFunc(parts[0], func(r rune) bool {
+					return cleanRune(r) || r == 44 || r == 59
+				})
+			}
+		}
+	}
+
+	// If user passed a link without scheme (e.g. www.instagram.com, instagram.com, youtu.be, tiktok.com, etc.)
+	domainPrefixes := []string{
+		"www.",
+		"youtube.com/", "m.youtube.com/", "youtu.be/",
+		"instagram.com/", "www.instagram.com/",
+		"tiktok.com/", "vt.tiktok.com/", "vm.tiktok.com/",
+		"twitter.com/", "x.com/",
+		"reddit.com/", "pin.it/", "pinterest.com/",
+		"fb.watch/", "facebook.com/", "threads.net/", "soundcloud.com/",
+	}
+
+	lower = strings.ToLower(s)
+	for _, p := range domainPrefixes {
+		if strings.HasPrefix(lower, p) {
+			fields := strings.Fields(s)
+			if len(fields) > 0 {
+				cleanURL := strings.TrimFunc(fields[0], func(r rune) bool {
+					return cleanRune(r) || r == 44 || r == 59
+				})
+				return "https://" + cleanURL
+			}
+		}
+	}
+
+	return s
+}
+
 // DownloadMedia downloads audio or video using the adaptive Cobalt instance pool
 func (c *Client) DownloadMedia(ctx context.Context, mediaURL string, isAudioOnly bool) ([]byte, string, error) {
+	mediaURL = CleanMediaURL(mediaURL)
+	if !strings.HasPrefix(mediaURL, "http://") && !strings.HasPrefix(mediaURL, "https://") {
+		return nil, "", fmt.Errorf("URL inválida: informe um link com protocolo http:// ou https:// (recebido: %s)", mediaURL)
+	}
+
 	candidates, err := c.Storage.GetBestCobaltInstances(4)
 	if err != nil {
 		candidates = nil
@@ -92,7 +163,7 @@ func (c *Client) DownloadMedia(ctx context.Context, mediaURL string, isAudioOnly
 	var lastErr error
 	for _, baseURL := range instanceURLs {
 		start := time.Now()
-		attemptCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+		attemptCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		data, mime, err := c.attemptDownload(attemptCtx, baseURL, payload)
 		cancel()
 		latency := time.Since(start).Milliseconds()
@@ -100,6 +171,12 @@ func (c *Client) DownloadMedia(ctx context.Context, mediaURL string, isAudioOnly
 		if err == nil {
 			_ = c.Storage.RecordCobaltResult(baseURL, true, latency)
 			return data, mime, nil
+		}
+
+		var clientErr *ClientInputError
+		if errors.As(err, &clientErr) {
+			// Don't penalize the instance in SQLite for client input errors (4xx)
+			return nil, "", err
 		}
 
 		_ = c.Storage.RecordCobaltResult(baseURL, false, latency)
@@ -152,6 +229,9 @@ func (c *Client) attemptDownload(ctx context.Context, baseURL string, payload Re
 
 	if resp.StatusCode != http.StatusOK {
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+			return nil, "", &ClientInputError{StatusCode: resp.StatusCode, Message: string(respBody)}
+		}
 		return nil, "", fmt.Errorf("instância retornou HTTP %d: %s", resp.StatusCode, string(respBody))
 	}
 
@@ -194,6 +274,10 @@ func (c *Client) attemptDownload(ctx context.Context, baseURL string, payload Re
 	buffer, err := io.ReadAll(limitReader)
 	if err != nil {
 		return nil, "", fmt.Errorf("erro ao ler stream de mídia: %w", err)
+	}
+
+	if len(buffer) == 0 {
+		return nil, "", errors.New("instância retornou stream de mídia vazio (0 bytes)")
 	}
 
 	if len(buffer) > MaxWhatsAppMediaBytes {

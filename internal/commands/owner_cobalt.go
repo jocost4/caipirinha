@@ -26,13 +26,14 @@ func RegisterOwnerCobaltCommands(r *Registry) {
 					"┃ 📥 *GESTÃO DO POOL COBALT:*\n" +
 					"┃ • `%scobalt status` : Lista as instâncias e saúde\n" +
 					"┃ • `%scobalt test`   : Testa ping de todas agora\n" +
+					"┃ • `%scobalt reset`  : Reseta quarentena e falhas\n" +
 					"┃ • `%scobalt add <url>` : Cadastra nova instância\n" +
 					"┃ • `%scobalt del <id>`  : Remove uma instância\n" +
 					"┃\n" +
 					"┃ ⚙️ *SISTEMA:*\n" +
 					"┃ • `%sstats` : Consumo de RAM e uptime\n" +
 					"╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯",
-				p, p, p, p, p,
+				p, p, p, p, p, p,
 			)
 			return ctx.ReplyQuoted(msg)
 		},
@@ -45,7 +46,7 @@ func RegisterOwnerCobaltCommands(r *Registry) {
 		RequireOwner: true,
 		Handler: func(ctx *Context) error {
 			if len(ctx.Args) == 0 {
-				return ctx.ReplyQuoted(fmt.Sprintf("ℹ️ Use: `%scobalt status`, `%scobalt test`, `%scobalt add <url>` ou `%scobalt del <id>`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
+				return ctx.ReplyQuoted(fmt.Sprintf("ℹ️ Use: `%scobalt status`, `%scobalt test`, `%scobalt add <url>` `%scobalt reset` ou `%scobalt del <id>`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
 			}
 
 			sub := strings.ToLower(ctx.Args[0])
@@ -140,7 +141,7 @@ func RegisterOwnerCobaltCommands(r *Registry) {
 			return ctx.ReplyQuoted("🧪 *RESULTADO DO TESTE DE LATÊNCIA:*\n\n" + strings.Join(results, "\n"))
 
 		default:
-			return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Subcomando desconhecido. Use: `%scobalt status`, `%scobalt test`, `%scobalt add` ou `%scobalt del`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
+			return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Subcomando desconhecido. Use: `%scobalt status`, `%scobalt test`, `%scobalt reset`, `%scobalt add` ou `%scobalt del`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
 		}
 		},
 	})

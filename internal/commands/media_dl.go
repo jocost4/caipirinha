@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"caipirinha/internal/cobalt"
 )
@@ -59,6 +60,13 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 
 	if strings.Contains(lowerOut, "does not pass filter duration") || strings.Contains(lowerOut, "duration <= 900") {
 		return nil, "", fmt.Errorf("⚠️ O vídeo ultrapassa o limite de 15 minutos de duração.")
+	}
+
+	if strings.Contains(lowerOut, "sign in to confirm your age") ||
+		strings.Contains(lowerOut, "confirm your age") ||
+		strings.Contains(lowerOut, "inappropriate for some users") ||
+		strings.Contains(lowerOut, "login_required") {
+		return nil, "", fmt.Errorf("⚠️ Este vídeo requer login ou verificação de idade (18+) no YouTube e não pode ser baixado publicamente.")
 	}
 
 	if strings.Contains(lowerOut, "sign in to confirm you") ||
@@ -129,6 +137,13 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	outStr := string(out)
 	lowerOut := strings.ToLower(outStr)
 
+	if strings.Contains(lowerOut, "sign in to confirm your age") ||
+		strings.Contains(lowerOut, "confirm your age") ||
+		strings.Contains(lowerOut, "inappropriate for some users") ||
+		strings.Contains(lowerOut, "login_required") {
+		return nil, "", fmt.Errorf("⚠️ Este vídeo requer login ou verificação de idade (18+) no YouTube e não pode ser baixado publicamente.")
+	}
+
 	if strings.Contains(lowerOut, "sign in to confirm you") ||
 		strings.Contains(lowerOut, "confirm you’re not a bot") ||
 		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
@@ -170,12 +185,36 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	return data, "video/mp4", nil
 }
 
+func resolveYouTubeSearch(query string) string {
+	ctxTimeout, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctxTimeout, "yt-dlp", "--no-warnings", "--flat-playlist", "--print", "id", fmt.Sprintf("ytsearch1:%s", query))
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	id := strings.TrimSpace(string(out))
+	if len(id) == 11 && strings.IndexFunc(id, unicode.IsSpace) == -1 {
+		return fmt.Sprintf("https://www.youtube.com/watch?v=%s", id)
+	}
+	return ""
+}
+
 func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
-	if strings.HasPrefix(queryOrURL, "http://") || strings.HasPrefix(queryOrURL, "https://") {
+	targetURL := cobalt.CleanMediaURL(queryOrURL)
+	if !strings.HasPrefix(targetURL, "http://") && !strings.HasPrefix(targetURL, "https://") {
+		resolved := resolveYouTubeSearch(queryOrURL)
+		if resolved != "" {
+			targetURL = resolved
+		}
+	}
+
+	if strings.HasPrefix(targetURL, "http://") || strings.HasPrefix(targetURL, "https://") {
 		cClient := cobalt.NewClient(ctx.Storage)
 		ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
-		data, mime, err := cClient.DownloadMedia(ctxTimeout, queryOrURL, true)
+		data, mime, err := cClient.DownloadMedia(ctxTimeout, targetURL, true)
 		if err == nil && len(data) > 0 {
 			return data, mime, nil
 		}
@@ -184,11 +223,19 @@ func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, err
 }
 
 func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
-	if strings.HasPrefix(queryOrURL, "http://") || strings.HasPrefix(queryOrURL, "https://") {
+	targetURL := cobalt.CleanMediaURL(queryOrURL)
+	if !strings.HasPrefix(targetURL, "http://") && !strings.HasPrefix(targetURL, "https://") {
+		resolved := resolveYouTubeSearch(queryOrURL)
+		if resolved != "" {
+			targetURL = resolved
+		}
+	}
+
+	if strings.HasPrefix(targetURL, "http://") || strings.HasPrefix(targetURL, "https://") {
 		cClient := cobalt.NewClient(ctx.Storage)
 		ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
-		data, mime, err := cClient.DownloadMedia(ctxTimeout, queryOrURL, false)
+		data, mime, err := cClient.DownloadMedia(ctxTimeout, targetURL, false)
 		if err == nil && len(data) > 0 {
 			return data, mime, nil
 		}
@@ -283,7 +330,7 @@ func RegisterMediaDLCommands(r *Registry) {
 			if len(ctx.Args) == 0 {
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie o link do TikTok:\n`%stiktok https://vt.tiktok.com/...`", ctx.Config.Prefix))
 			}
-			link := strings.TrimSpace(ctx.Args[0])
+			link := cobalt.CleanMediaURL(ctx.Args[0])
 			_ = ctx.React("⏳")
 
 			cClient := cobalt.NewClient(ctx.Storage)
@@ -316,7 +363,7 @@ func RegisterMediaDLCommands(r *Registry) {
 			if len(ctx.Args) == 0 {
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie o link do Instagram:\n`%sig https://instagram.com/reel/...`", ctx.Config.Prefix))
 			}
-			link := strings.TrimSpace(ctx.Args[0])
+			link := cobalt.CleanMediaURL(ctx.Args[0])
 			_ = ctx.React("⏳")
 
 			cClient := cobalt.NewClient(ctx.Storage)

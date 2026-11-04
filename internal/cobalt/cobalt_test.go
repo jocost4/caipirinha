@@ -31,7 +31,6 @@ func TestCobaltClientDownloadSuccess(t *testing.T) {
 
 	mediaPayload := []byte("mock-mp4-video-stream-content")
 
-	// Mock server delivering media binary and Cobalt API
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/media.mp4" {
 			w.Header().Set("Content-Type", "video/mp4")
@@ -39,7 +38,6 @@ func TestCobaltClientDownloadSuccess(t *testing.T) {
 			return
 		}
 
-		// Cobalt API response
 		w.Header().Set("Content-Type", "application/json")
 		res := CobaltResponse{
 			Status: "tunnel",
@@ -49,7 +47,6 @@ func TestCobaltClientDownloadSuccess(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	// Register the mock server into DB as top verified instance
 	_ = db.AddCobaltInstance(ts.URL)
 	_ = db.RecordCobaltResult(ts.URL, true, 20)
 
@@ -66,7 +63,6 @@ func TestCobaltClientDownloadSuccess(t *testing.T) {
 		t.Errorf("expected video/mp4, got %s", mime)
 	}
 
-	// Verify DB recorded success
 	best, err := db.GetBestCobaltInstances(1)
 	if err != nil || len(best) == 0 {
 		t.Fatalf("failed to get best instances: %v", err)
@@ -93,5 +89,44 @@ func TestCobaltClientPing(t *testing.T) {
 	}
 	if latency < 0 {
 		t.Errorf("invalid latency: %d", latency)
+	}
+}
+
+func TestCleanMediaURL(t *testing.T) {
+	tests := []struct {
+		input    string
+		expected string
+	}{
+		{
+			input:    "www.instagram.com/reel/DfSMLcsB_T2",
+			expected: "https://www.instagram.com/reel/DfSMLcsB_T2",
+		},
+		{
+			input:    "@url:`https://youtu.be/J6WB1ujI98g`",
+			expected: "https://youtu.be/J6WB1ujI98g",
+		},
+		{
+			input:    "`https://instagram.com/p/12345/`",
+			expected: "https://instagram.com/p/12345/",
+		},
+		{
+			input:    "https://vt.tiktok.com/ZSj12345/",
+			expected: "https://vt.tiktok.com/ZSj12345/",
+		},
+		{
+			input:    "youtu.be/J6WB1ujI98g",
+			expected: "https://youtu.be/J6WB1ujI98g",
+		},
+		{
+			input:    "Alok Hear Me Now",
+			expected: "Alok Hear Me Now",
+		},
+	}
+
+	for _, tc := range tests {
+		got := CleanMediaURL(tc.input)
+		if got != tc.expected {
+			t.Errorf("CleanMediaURL(%q) = %q; want %q", tc.input, got, tc.expected)
+		}
 	}
 }

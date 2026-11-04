@@ -52,7 +52,20 @@ func (d *DB) InitCobaltSchema() error {
 			_, _ = d.sql.Exec(`INSERT OR IGNORE INTO cobalt_instances (url) VALUES (?)`, strings.TrimRight(inst, "/"))
 		}
 	}
+
+	// Un-quarantine any expired or existing quarantines on boot
+	_, _ = d.sql.Exec(`UPDATE cobalt_instances SET quarantine_until = NULL, consecutive_fails = 0 WHERE quarantine_until IS NOT NULL AND quarantine_until <= datetime('now')`)
 	return nil
+}
+
+// ResetCobaltQuarantines clears quarantine and failure counts on all active instances
+func (d *DB) ResetCobaltQuarantines() error {
+	_, err := d.sql.Exec(`
+		UPDATE cobalt_instances
+		SET quarantine_until = NULL, consecutive_fails = 0
+		WHERE is_active = 1
+	`)
+	return err
 }
 
 // GetBestCobaltInstances retrieves top healthy instances ordered by health and latency
