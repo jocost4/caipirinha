@@ -229,10 +229,10 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 		},
 	})
 
-	// Roubar / Steal (Portado da Iris)
+	// Assaltar / Steal (Portado da Iris)
 	r.Register(&Command{
-		Name:         "roubar",
-		Aliases:      []string{"steal", "assaltar", "furto"},
+		Name:         "assaltar",
+		Aliases:      []string{"steal", "furto"},
 		Description:  "Tenta roubar moedas de outro membro do grupo (risco de prisão e multa!)",
 		Category:     "Jogos",
 		RequireGroup: true,

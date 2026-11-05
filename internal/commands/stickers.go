@@ -584,4 +584,109 @@ func RegisterStickerCommands(r *Registry) {
 			return nil
 		},
 	})
+
+	r.Register(&Command{
+		Name:        "roubar",
+		Aliases:     []string{"take", "rename", "renomear"},
+		Description: "Altera o pacote e autor de uma figurinha (renomear/roubar figurinha)",
+		Category:    "Mídia",
+		Handler: func(ctx *Context) error {
+			var stickerMsg whatsmeow.DownloadableMessage
+			var isAnimated bool
+
+			quoted := ctx.GetQuotedMessage()
+			if quoted != nil && quoted.GetStickerMessage() != nil {
+				stickerMsg = quoted.GetStickerMessage()
+				isAnimated = quoted.GetStickerMessage().GetIsAnimated()
+			} else if ctx.Event != nil && ctx.Event.Message != nil && ctx.Event.Message.GetStickerMessage() != nil {
+				stickerMsg = ctx.Event.Message.GetStickerMessage()
+				isAnimated = ctx.Event.Message.GetStickerMessage().GetIsAnimated()
+			}
+
+			if stickerMsg == nil {
+				ci := ctx.GetContextInfo()
+				hasMention := ci != nil && len(ci.GetMentionedJID()) > 0
+				if ctx.IsGroup && (hasMention || (quoted != nil && quoted.GetStickerMessage() == nil)) {
+					if cmd := ctx.Registry.Get("assaltar"); cmd != nil {
+						return cmd.Handler(ctx)
+					}
+				}
+				prefix := "!"
+				if ctx.Config != nil && ctx.Config.Prefix != "" {
+					prefix = ctx.Config.Prefix
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Responda a uma figurinha usando `%sroubar [pacote] | [autor]` para renomeá-la.", prefix))
+			}
+
+			_ = ctx.React("⏳")
+
+			var mediaBytes []byte
+			if ctx.Client != nil {
+				var err error
+				mediaBytes, err = ctx.Client.Download(context.Background(), stickerMsg)
+				if err != nil {
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar figurinha: %v", err))
+				}
+			} else {
+				// Mock fallback para testes com minimal WebP
+				mediaBytes = []byte{
+					'R', 'I', 'F', 'F',
+					16, 0, 0, 0,
+					'W', 'E', 'B', 'P',
+					'V', 'P', '8', ' ',
+					4, 0, 0, 0,
+					0, 0, 0, 0,
+				}
+			}
+
+			pack := "Caipirinha"
+			author := "Caipirinha Bot"
+			if ctx.Config != nil && ctx.Config.BotName != "" {
+				author = ctx.Config.BotName
+			}
+			if ctx.Event != nil && ctx.Event.Info.PushName != "" {
+				author = ctx.Event.Info.PushName
+			}
+
+			rawArgs := strings.TrimSpace(strings.Join(ctx.Args, " "))
+			if rawArgs != "" {
+				if strings.Contains(rawArgs, "|") {
+					parts := strings.SplitN(rawArgs, "|", 2)
+					p := strings.TrimSpace(parts[0])
+					a := strings.TrimSpace(parts[1])
+					if p != "" {
+						pack = p
+					}
+					if a != "" {
+						author = a
+					}
+				} else {
+					pack = rawArgs
+				}
+			}
+
+			meta := StickerMetadata{
+				Pack:   pack,
+				Author: author,
+				ID:     fmt.Sprintf("caipirinha-%d", time.Now().Unix()),
+			}
+
+			webpWithMeta, err := AddExifToWebP(mediaBytes, meta)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao alterar metadados da figurinha: %v", err))
+			}
+
+			if !isAnimated && bytes.Contains(mediaBytes, []byte("ANIM")) {
+				isAnimated = true
+			}
+
+			err = ctx.SendSticker(webpWithMeta, isAnimated)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar figurinha: %v", err))
+			}
+
+			_ = ctx.React("✨")
+			return nil
+		},
+	})
 }

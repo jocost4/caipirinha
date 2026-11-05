@@ -77,7 +77,7 @@ func RegisterEconomyCommands(r *Registry) {
 			totalWealth := data.Balance + data.BankBalance
 			rank := GetMilitaryRank(data.Level)
 
-			shieldDesc := fmt.Sprintf("⚠️ _(vulnerável a /roubar - use %sescudo)_", ctx.Config.Prefix)
+			shieldDesc := fmt.Sprintf("⚠️ _(vulnerável a /assaltar - use %sescudo)_", ctx.Config.Prefix)
 			if data.ShieldUntil > time.Now().Unix() {
 				remDuration := time.Until(time.Unix(data.ShieldUntil, 0))
 				shieldDesc = fmt.Sprintf("🛡️ _(Protegido por Escudo por %dh%02dm)_", int(remDuration.Hours()), int(remDuration.Minutes())%60)
@@ -420,7 +420,7 @@ func RegisterEconomyCommands(r *Registry) {
 	r.Register(&Command{
 		Name:        "guardar",
 		Aliases:     []string{"depositar", "deposito", "save"},
-		Description: "Guarda moedas da carteira no cofre do banco (imunes ao comando /roubar)",
+		Description: "Guarda moedas da carteira no cofre do banco (imunes ao comando /assaltar)",
 		Category:    "Economia & RPG",
 		Handler: func(ctx *Context) error {
 			if len(ctx.Args) == 0 {
@@ -510,11 +510,11 @@ func RegisterEconomyCommands(r *Registry) {
 		},
 	})
 
-	// Escudo Tático (Proteção contra /roubar)
+	// Escudo Tático (Proteção contra /assaltar)
 	r.Register(&Command{
 		Name:        "escudo",
 		Aliases:     []string{"shield", "protecao", "proteger", "defesa", "colete"},
-		Description: "Ativa ou consulta o escudo de proteção da carteira contra assaltos (/roubar)",
+		Description: "Ativa ou consulta o escudo de proteção da carteira contra assaltos (/assaltar)",
 		Category:    "Economia & RPG",
 		Handler: func(ctx *Context) error {
 			userJID := ctx.Sender.ToNonAD().String()
@@ -545,7 +545,7 @@ func RegisterEconomyCommands(r *Registry) {
 					_ = ctx.React("🛡️")
 					return ctx.ReplyQuoted(fmt.Sprintf(
 						"🛡️⚡ *ESCUDO TÁTICO ATIVADO!* ⚡🛡️\n\n"+
-							"Parabéns! Sua carteira está protegida por um campo de força contra o comando `%sroubar`!\n\n"+
+							"Parabéns! Sua carteira está protegida por um campo de força contra o comando `%sassaltar`!\n\n"+
 							"💰 *Valor investido:* %d moedas\n"+
 							"👛 *Saldo restante:* %d moedas\n"+
 							"🎲 *Chance de Bloqueio:* 80%%\n"+
@@ -578,7 +578,7 @@ func RegisterEconomyCommands(r *Registry) {
 			_ = ctx.React("🛡️")
 			return ctx.ReplyQuoted(fmt.Sprintf(
 				"╭── 🛡️ *ESCUDO DE PROTEÇÃO* ──╮\n"+
-					"│ Proteja suas moedas na carteira contra /roubar!\n"+
+					"│ Proteja suas moedas na carteira contra /assaltar!\n"+
 					"│\n"+
 					"│ 🛡️ *Status Atual:* INATIVO ❌\n"+
 					"│ 💰 *Custo:* %d moedas\n"+

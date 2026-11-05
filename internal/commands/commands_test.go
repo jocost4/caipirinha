@@ -10,7 +10,9 @@ import (
 	"caipirinha/internal/config"
 	"caipirinha/internal/storage"
 
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 )
 
 func setupTestEnv(t *testing.T) (*commands.Registry, *storage.DB, *config.Config) {
@@ -1075,5 +1077,106 @@ func TestOwnerPainelAndCobaltCommands(t *testing.T) {
 	}
 	if len(ctxCobalt.MockReplies) == 0 || !strings.Contains(ctxCobalt.MockReplies[0], "POOL DE INSTÂNCIAS COBALT") {
 		t.Errorf("unexpected cobalt reply: %v", ctxCobalt.MockReplies)
+	}
+}
+
+
+func TestRoubarCommand(t *testing.T) {
+	reg, db, cfg := setupTestEnv(t)
+	roubarCmd := reg.Get("roubar")
+	if roubarCmd == nil {
+		t.Fatal("roubar command not registered")
+	}
+
+	for _, alias := range []string{"take", "rename", "renomear"} {
+		if reg.Get(alias) == nil {
+			t.Errorf("alias %s not registered", alias)
+		}
+	}
+
+	// 1. Without quoted sticker -> should reply with warning
+	ctxNoQuoted := &commands.Context{
+		Registry: reg,
+		Storage:  db,
+		Config:   cfg,
+		Chat:     types.NewJID("12345", types.DefaultUserServer),
+		Sender:   types.NewJID("12345", types.DefaultUserServer),
+	}
+	if err := roubarCmd.Handler(ctxNoQuoted); err != nil {
+		t.Fatalf("handler failed: %v", err)
+	}
+	if len(ctxNoQuoted.MockReplies) == 0 || !strings.Contains(ctxNoQuoted.MockReplies[0], "Responda a uma figurinha") {
+		t.Errorf("expected warning reply, got: %v", ctxNoQuoted.MockReplies)
+	}
+
+	// 2. With quoted sticker and custom pack|author
+	ctxWithQuoted := &commands.Context{
+		Registry: reg,
+		Storage:  db,
+		Config:   cfg,
+		Chat:     types.NewJID("12345", types.DefaultUserServer),
+		Sender:   types.NewJID("12345", types.DefaultUserServer),
+		Args:     []string{"Meu", "Pack", "|", "Meu", "Autor"},
+		Event: &events.Message{
+			Info: types.MessageInfo{
+				PushName: "TestUser",
+			},
+			Message: &waE2E.Message{
+				ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+					ContextInfo: &waE2E.ContextInfo{
+						QuotedMessage: &waE2E.Message{
+							StickerMessage: &waE2E.StickerMessage{},
+						},
+					},
+				},
+			},
+		},
+	}
+	if err := roubarCmd.Handler(ctxWithQuoted); err != nil {
+		t.Fatalf("handler with quoted failed: %v", err)
+	}
+	if len(ctxWithQuoted.MockStickers) == 0 {
+		t.Fatalf("expected sticker to be sent")
+	}
+	resBytes := ctxWithQuoted.MockStickers[0]
+	if !commands.HasExif(resBytes) {
+		t.Errorf("expected resulting sticker to have EXIF")
+	}
+	if !strings.Contains(string(resBytes), "Meu Pack") || !strings.Contains(string(resBytes), "Meu Autor") {
+		t.Errorf("expected EXIF to contain Meu Pack and Meu Autor")
+	}
+
+	// 3. Test alias take without args -> default pack and PushName as author
+	takeCmd := reg.Get("take")
+	ctxTake := &commands.Context{
+		Registry: reg,
+		Storage:  db,
+		Config:   cfg,
+		Chat:     types.NewJID("12345", types.DefaultUserServer),
+		Sender:   types.NewJID("12345", types.DefaultUserServer),
+		Event: &events.Message{
+			Info: types.MessageInfo{
+				PushName: "Jojo",
+			},
+			Message: &waE2E.Message{
+				ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+					ContextInfo: &waE2E.ContextInfo{
+						QuotedMessage: &waE2E.Message{
+							StickerMessage: &waE2E.StickerMessage{},
+						},
+					},
+				},
+			},
+		},
+	}
+	if err := takeCmd.Handler(ctxTake); err != nil {
+		t.Fatalf("take handler failed: %v", err)
+	}
+	if len(ctxTake.MockStickers) == 0 {
+		t.Fatalf("expected sticker to be sent for take")
+	}
+	takeBytes := ctxTake.MockStickers[0]
+	if !strings.Contains(string(takeBytes), "Caipirinha") || !strings.Contains(string(takeBytes), "Jojo") {
+		t.Errorf("expected default pack Caipirinha and pushname Jojo in EXIF, got: %s", string(takeBytes))
 	}
 }
