@@ -1176,7 +1176,7 @@ func TestRoubarCommand(t *testing.T) {
 		t.Fatalf("expected sticker to be sent for take")
 	}
 	takeBytes := ctxTake.MockStickers[0]
-	if !strings.Contains(string(takeBytes), "Caipirinha") || !strings.Contains(string(takeBytes), "Jojo") {
-		t.Errorf("expected default pack Caipirinha and pushname Jojo in EXIF, got: %s", string(takeBytes))
+	if !strings.Contains(string(takeBytes), "Caipirinha") || strings.Contains(string(takeBytes), "Jojo") {
+		t.Errorf("author should NOT be in EXIF when not specified, got: %s", string(takeBytes))
 	}
 }

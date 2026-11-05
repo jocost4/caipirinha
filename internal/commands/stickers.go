@@ -26,7 +26,7 @@ var mediaSemaphore = make(chan struct{}, 2)
 // StickerMetadata defines WhatsApp sticker pack info and author
 type StickerMetadata struct {
 	Pack     string   `json:"sticker-pack-name"`
-	Author   string   `json:"sticker-pack-publisher"`
+	Author   string   `json:"sticker-pack-publisher,omitempty"`
 	ID       string   `json:"sticker-pack-id,omitempty"`
 	Emojis   []string `json:"emojis,omitempty"`
 }
@@ -60,9 +60,6 @@ func AddExifToWebP(webpData []byte, meta StickerMetadata) ([]byte, error) {
 
 	if meta.Pack == "" {
 		meta.Pack = "Caipirinha"
-	}
-	if meta.Author == "" {
-		meta.Author = "Caipirinha Bot"
 	}
 	if meta.ID == "" {
 		meta.ID = fmt.Sprintf("caipirinha-%d", time.Now().Unix())
@@ -640,13 +637,7 @@ func RegisterStickerCommands(r *Registry) {
 			}
 
 			pack := "Caipirinha"
-			author := "Caipirinha Bot"
-			if ctx.Config != nil && ctx.Config.BotName != "" {
-				author = ctx.Config.BotName
-			}
-			if ctx.Event != nil && ctx.Event.Info.PushName != "" {
-				author = ctx.Event.Info.PushName
-			}
+			author := ""
 
 			rawArgs := strings.TrimSpace(strings.Join(ctx.Args, " "))
 			if rawArgs != "" {
@@ -657,11 +648,10 @@ func RegisterStickerCommands(r *Registry) {
 					if p != "" {
 						pack = p
 					}
-					if a != "" {
-						author = a
-					}
+					author = a
 				} else {
 					pack = rawArgs
+					author = ""
 				}
 			}
 
