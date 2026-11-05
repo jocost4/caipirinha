@@ -364,8 +364,8 @@ func downloadMediaForSticker(ctx *Context, targetURL string) ([]byte, bool, erro
 func RegisterStickerCommands(r *Registry) {
 	r.Register(&Command{
 		Name:        "sticker",
-		Aliases:     []string{"s", "fig"},
-		Description: "Converte imagem ou vídeo em figurinha (use -crop para preencher 512x512)",
+		Aliases:     []string{"s", "fig", "crop", "cortar"},
+		Description: "Converte imagem ou vídeo em figurinha (use -crop, ou !crop / !cortar para preencher 512x512)",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {
 			var mediaMsg whatsmeow.DownloadableMessage
@@ -408,12 +408,14 @@ func RegisterStickerCommands(r *Registry) {
 				}
 			}
 
-			isCrop := false
-			for _, arg := range ctx.Args {
-				low := strings.ToLower(strings.TrimPrefix(arg, "-"))
-				if low == "crop" || low == "c" || low == "cortar" {
-					isCrop = true
-					break
+			isCrop := ctx.Command == "crop" || ctx.Command == "cortar"
+			if !isCrop {
+				for _, arg := range ctx.Args {
+					low := strings.ToLower(strings.TrimPrefix(arg, "-"))
+					if low == "crop" || low == "c" || low == "cortar" {
+						isCrop = true
+						break
+					}
 				}
 			}
 
