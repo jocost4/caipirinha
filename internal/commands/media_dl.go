@@ -2,7 +2,11 @@ package commands
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -213,6 +217,140 @@ func resolveYouTubeSearch(query string) string {
 	return ""
 }
 
+// extractMediaURL extracts and normalizes a media URL from arguments, body, or quoted message
+func extractMediaURL(ctx *Context) string {
+	raw := strings.TrimSpace(ctx.Body)
+	if raw == "" && len(ctx.Args) > 0 {
+		raw = strings.Join(ctx.Args, " ")
+	}
+
+	// If no URL found directly in body or args, inspect quoted message
+	if raw == "" || (!strings.Contains(raw, "http://") && !strings.Contains(raw, "https://")) {
+		if q := ctx.GetQuotedMessage(); q != nil {
+			var quotedText string
+			if q.Conversation != nil {
+				quotedText = *q.Conversation
+			} else if q.ExtendedTextMessage != nil && q.ExtendedTextMessage.Text != nil {
+				quotedText = *q.ExtendedTextMessage.Text
+			} else if q.ImageMessage != nil && q.ImageMessage.Caption != nil {
+				quotedText = *q.ImageMessage.Caption
+			} else if q.VideoMessage != nil && q.VideoMessage.Caption != nil {
+				quotedText = *q.VideoMessage.Caption
+			}
+			if quotedText != "" {
+				if strings.Contains(quotedText, "http://") || strings.Contains(quotedText, "https://") || raw == "" {
+					raw = quotedText
+				}
+			}
+		}
+	}
+
+	return cobalt.CleanMediaURL(raw)
+}
+
+// downloadTwitterFixTweet fetches media from Twitter/X using the public FixTweet API as a robust fallback
+func downloadTwitterFixTweet(targetURL string) ([]byte, string, error) {
+	u, err := url.Parse(targetURL)
+	if err != nil {
+		return nil, "", err
+	}
+	host := strings.ToLower(u.Host)
+	if !strings.Contains(host, "twitter.com") && !strings.Contains(host, "x.com") {
+		return nil, "", fmt.Errorf("não é uma URL do Twitter/X")
+	}
+
+	u.Host = "api.fxtwitter.com"
+	u.Scheme = "https"
+	u.RawQuery = ""
+
+	client := &http.Client{Timeout: 20 * time.Second}
+	req, err := http.NewRequest("GET", u.String(), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("User-Agent", "CaipirinhaBot/1.0")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("fxtwitter retornou status %d", resp.StatusCode)
+	}
+
+	var data struct {
+		Code  int `json:"code"`
+		Tweet struct {
+			Media struct {
+				Videos []struct {
+					URL    string `json:"url"`
+					Format string `json:"format"`
+				} `json:"videos"`
+				Photos []struct {
+					URL string `json:"url"`
+				} `json:"photos"`
+				All []struct {
+					URL    string `json:"url"`
+					Type   string `json:"type"`
+					Format string `json:"format"`
+				} `json:"all"`
+			} `json:"media"`
+		} `json:"tweet"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+		return nil, "", err
+	}
+
+	var mediaURL string
+	var mimeType string
+
+	if len(data.Tweet.Media.Videos) > 0 {
+		mediaURL = data.Tweet.Media.Videos[0].URL
+		mimeType = "video/mp4"
+	} else if len(data.Tweet.Media.Photos) > 0 {
+		mediaURL = data.Tweet.Media.Photos[0].URL
+		mimeType = "image/jpeg"
+	} else if len(data.Tweet.Media.All) > 0 {
+		mediaURL = data.Tweet.Media.All[0].URL
+		if data.Tweet.Media.All[0].Type == "photo" {
+			mimeType = "image/jpeg"
+		} else {
+			mimeType = "video/mp4"
+		}
+	}
+
+	if mediaURL == "" {
+		return nil, "", fmt.Errorf("nenhuma mídia encontrada na publicação do Twitter")
+	}
+
+	mResp, err := client.Get(mediaURL)
+	if err != nil {
+		return nil, "", err
+	}
+	defer mResp.Body.Close()
+
+	if mResp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("download da mídia retornou status %d", mResp.StatusCode)
+	}
+
+	buf, err := io.ReadAll(io.LimitReader(mResp.Body, cobalt.MaxWhatsAppMediaBytes+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if len(buf) > cobalt.MaxWhatsAppMediaBytes {
+		return nil, "", fmt.Errorf("⚠️ A mídia do Twitter excede o tamanho máximo de 25MB.")
+	}
+
+	if ct := mResp.Header.Get("Content-Type"); ct != "" && !strings.Contains(ct, "octet-stream") {
+		mimeType = ct
+	}
+
+	return buf, mimeType, nil
+}
+
 func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
 	targetURL := cobalt.CleanMediaURL(queryOrURL)
 	if !strings.HasPrefix(targetURL, "http://") && !strings.HasPrefix(targetURL, "https://") {
@@ -225,13 +363,13 @@ func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, err
 	if strings.HasPrefix(targetURL, "http://") || strings.HasPrefix(targetURL, "https://") {
 		cClient := cobalt.NewClient(ctx.Storage)
 		ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-		defer cancel()
 		data, mime, err := cClient.DownloadMedia(ctxTimeout, targetURL, true)
+		cancel()
 		if err == nil && len(data) > 0 {
 			return data, mime, nil
 		}
 	}
-	return downloadAudioYTDLP(queryOrURL)
+	return downloadAudioYTDLP(targetURL)
 }
 
 func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
@@ -244,15 +382,58 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, err
 	}
 
 	if strings.HasPrefix(targetURL, "http://") || strings.HasPrefix(targetURL, "https://") {
+		// 1. Try Cobalt Pool
 		cClient := cobalt.NewClient(ctx.Storage)
 		ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-		defer cancel()
 		data, mime, err := cClient.DownloadMedia(ctxTimeout, targetURL, false)
+		cancel()
 		if err == nil && len(data) > 0 {
 			return data, mime, nil
 		}
+
+		// 2. Twitter / X fallback via FixTweet
+		lower := strings.ToLower(targetURL)
+		if strings.Contains(lower, "twitter.com") || strings.Contains(lower, "x.com") {
+			if fxData, fxMime, fxErr := downloadTwitterFixTweet(targetURL); fxErr == nil && len(fxData) > 0 {
+				return fxData, fxMime, nil
+			}
+		}
 	}
-	return downloadVideoYTDLP(queryOrURL)
+
+	// 3. Fallback to yt-dlp
+	return downloadVideoYTDLP(targetURL)
+}
+
+func downloadAndSendSocialMedia(ctx *Context, platformName, exampleURL string) error {
+	link := extractMediaURL(ctx)
+	if link == "" || (!strings.HasPrefix(link, "http://") && !strings.HasPrefix(link, "https://")) {
+		return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie ou responda a um link do %s:\nExemplo: `%s%s %s`", platformName, ctx.Config.Prefix, ctx.Command, exampleURL))
+	}
+
+	_ = ctx.React("⏳")
+
+	mediaBytes, mime, err := downloadVideoAdaptive(ctx, link)
+	if err != nil {
+		if strings.HasPrefix(err.Error(), "⚠️") {
+			_ = ctx.React("⚠️")
+			return ctx.ReplyQuoted(err.Error())
+		}
+		_ = ctx.React("❌")
+		return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar %s: %v", platformName, err))
+	}
+
+	if strings.HasPrefix(mime, "image/") {
+		err = ctx.SendImageQuoted(mediaBytes, mime, fmt.Sprintf("📰 Mídia do %s baixada com sucesso!", platformName))
+	} else {
+		err = ctx.SendVideoQuoted(mediaBytes, mime, "", false)
+	}
+
+	if err != nil {
+		return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar mídia no WhatsApp: %v", err))
+	}
+
+	_ = ctx.React("🍿")
+	return nil
 }
 
 func RegisterMediaDLCommands(r *Registry) {
@@ -263,13 +444,15 @@ func RegisterMediaDLCommands(r *Registry) {
 		Description: "Baixa e envia áudio do YouTube por busca ou link direto",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {
-			if len(ctx.Args) == 0 && ctx.Body == "" {
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe o nome da música ou link do YouTube.\nExemplo: `%splay Alok Hear Me Now`", ctx.Config.Prefix))
-			}
-
-			query := ctx.Body
+			query := extractMediaURL(ctx)
 			if query == "" {
-				query = strings.Join(ctx.Args, " ")
+				query = ctx.Body
+				if query == "" {
+					query = strings.Join(ctx.Args, " ")
+				}
+			}
+			if strings.TrimSpace(query) == "" {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe o nome da música ou link do YouTube.\nExemplo: `%splay Alok Hear Me Now`", ctx.Config.Prefix))
 			}
 
 			_ = ctx.React("⏳")
@@ -294,20 +477,22 @@ func RegisterMediaDLCommands(r *Registry) {
 		},
 	})
 
-	// Download de Vídeo
+	// Download de Vídeo / YouTube
 	r.Register(&Command{
 		Name:        "video",
-		Aliases:     []string{"ytmp4", "downvideo", "youtube"},
+		Aliases:     []string{"ytmp4", "downvideo", "youtube", "yt"},
 		Description: "Baixa e envia vídeo do YouTube / redes sociais por link ou busca",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {
-			if len(ctx.Args) == 0 && ctx.Body == "" {
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe o nome do vídeo ou link.\nExemplo: `%svideo trailer gta 6`", ctx.Config.Prefix))
-			}
-
-			query := ctx.Body
+			query := extractMediaURL(ctx)
 			if query == "" {
-				query = strings.Join(ctx.Args, " ")
+				query = ctx.Body
+				if query == "" {
+					query = strings.Join(ctx.Args, " ")
+				}
+			}
+			if strings.TrimSpace(query) == "" {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe o nome do vídeo ou link.\nExemplo: `%svideo trailer gta 6`", ctx.Config.Prefix))
 			}
 
 			_ = ctx.React("⏳")
@@ -322,9 +507,13 @@ func RegisterMediaDLCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar vídeo: %v", err))
 			}
 
-			err = ctx.SendVideoQuoted(videoBytes, mime, "", false)
+			if strings.HasPrefix(mime, "image/") {
+				err = ctx.SendImageQuoted(videoBytes, mime, "")
+			} else {
+				err = ctx.SendVideoQuoted(videoBytes, mime, "", false)
+			}
 			if err != nil {
-				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar vídeo no WhatsApp: %v", err))
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar mídia no WhatsApp: %v", err))
 			}
 
 			_ = ctx.React("🍿")
@@ -335,78 +524,33 @@ func RegisterMediaDLCommands(r *Registry) {
 	// Download Direto TikTok
 	r.Register(&Command{
 		Name:        "tiktok",
-		Aliases:     []string{"tt", "tik"},
+		Aliases:     []string{"tt", "tik", "tk"},
 		Description: "Baixa vídeo do TikTok sem marca d'água via Cobalt Pool",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {
-			if len(ctx.Args) == 0 {
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie o link do TikTok:\n`%stiktok https://vt.tiktok.com/...`", ctx.Config.Prefix))
-			}
-			link := cobalt.CleanMediaURL(ctx.Args[0])
-			_ = ctx.React("⏳")
-
-			cClient := cobalt.NewClient(ctx.Storage)
-			ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-			defer cancel()
-
-			videoBytes, mime, err := cClient.DownloadMedia(ctxTimeout, link, false)
-			if err != nil {
-				var dlErr error
-				videoBytes, mime, dlErr = downloadVideoYTDLP(link)
-				if dlErr != nil {
-					_ = ctx.React("❌")
-					return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar TikTok: %v", err))
-				}
-			}
-
-			err = ctx.SendVideo(videoBytes, mime, "", false)
-			if err != nil {
-				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar vídeo no WhatsApp: %v", err))
-			}
-
-			_ = ctx.React("🍿")
-			return nil
+			return downloadAndSendSocialMedia(ctx, "TikTok", "https://vt.tiktok.com/ZSj12345/")
 		},
 	})
 
-	// Download Direto Instagram Reels / Vídeo
+	// Download Direto Instagram Reels / Vídeo / Foto
 	r.Register(&Command{
 		Name:        "instagram",
-		Aliases:     []string{"ig", "reels"},
-		Description: "Baixa Reels ou vídeo do Instagram via Cobalt Pool",
+		Aliases:     []string{"ig", "reels", "insta"},
+		Description: "Baixa Reels, vídeo ou foto do Instagram via Cobalt Pool",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {
-			if len(ctx.Args) == 0 {
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie o link do Instagram:\n`%sig https://instagram.com/reel/...`", ctx.Config.Prefix))
-			}
-			link := cobalt.CleanMediaURL(ctx.Args[0])
-			_ = ctx.React("⏳")
+			return downloadAndSendSocialMedia(ctx, "Instagram", "https://instagram.com/reel/...")
+		},
+	})
 
-			cClient := cobalt.NewClient(ctx.Storage)
-			ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-			defer cancel()
-
-			videoBytes, mime, err := cClient.DownloadMedia(ctxTimeout, link, false)
-			if err != nil {
-				var dlErr error
-				videoBytes, mime, dlErr = downloadVideoYTDLP(link)
-				if dlErr != nil {
-					_ = ctx.React("❌")
-					return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar Instagram: %v", err))
-				}
-			}
-
-			if strings.HasPrefix(mime, "image/") {
-				err = ctx.SendImageQuoted(videoBytes, mime, "📰 Mídia do Instagram baixada com sucesso!")
-			} else {
-				err = ctx.SendVideo(videoBytes, mime, "", false)
-			}
-			if err != nil {
-				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar mōdia no WhatsApp: %v", err))
-			}
-
-			_ = ctx.React("🍿")
-			return nil
+	// Download Direto Twitter / X
+	r.Register(&Command{
+		Name:        "twitter",
+		Aliases:     []string{"x", "tw", "twt"},
+		Description: "Baixa vídeo ou imagem do Twitter / X via Cobalt Pool",
+		Category:    "Mídia",
+		Handler: func(ctx *Context) error {
+			return downloadAndSendSocialMedia(ctx, "Twitter / X", "https://x.com/user/status/123456789")
 		},
 	})
 }

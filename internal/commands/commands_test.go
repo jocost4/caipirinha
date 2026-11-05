@@ -313,6 +313,43 @@ func TestMediaDLGuards(t *testing.T) {
 	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Informe o nome do vídeo") {
 		t.Errorf("expected warning reply when video has no args, got %v", ctx.MockReplies)
 	}
+
+	twitter := reg.Get("twitter")
+	if twitter == nil || reg.Get("x") == nil {
+		t.Fatal("twitter or x alias command not registered")
+	}
+	ctx.MockReplies = nil
+	ctx.Command = "x"
+	_ = twitter.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Twitter / X") {
+		t.Errorf("expected warning reply when twitter has no args, got %v", ctx.MockReplies)
+	}
+
+	tiktok := reg.Get("tiktok")
+	if tiktok == nil || reg.Get("tt") == nil {
+		t.Fatal("tiktok or tt alias command not registered")
+	}
+	ctx.MockReplies = nil
+	ctx.Command = "tiktok"
+	_ = tiktok.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "TikTok") {
+		t.Errorf("expected warning reply when tiktok has no args, got %v", ctx.MockReplies)
+	}
+
+	instagram := reg.Get("instagram")
+	if instagram == nil || reg.Get("ig") == nil {
+		t.Fatal("instagram or ig alias command not registered")
+	}
+	ctx.MockReplies = nil
+	ctx.Command = "instagram"
+	_ = instagram.Handler(ctx)
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "Instagram") {
+		t.Errorf("expected warning reply when instagram has no args, got %v", ctx.MockReplies)
+	}
+
+	if reg.Get("youtube") == nil || reg.Get("yt") == nil {
+		t.Fatal("youtube or yt alias not registered")
+	}
 }
 
 func TestExtraUtilCommands(t *testing.T) {

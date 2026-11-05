@@ -121,14 +121,22 @@ func CleanMediaURL(input string) string {
 	}
 	s = strings.TrimFunc(s, cleanRune)
 
-	// Remove common tag prefixes like @url: or url:
+	// Remove common tag prefixes like @url:, url:, @link:, link:, @video:, video:
 	lower := strings.ToLower(s)
-	if strings.HasPrefix(lower, "@url:") {
-		s = strings.TrimSpace(s[5:])
-		s = strings.TrimFunc(s, cleanRune)
-	} else if strings.HasPrefix(lower, "url:") {
-		s = strings.TrimSpace(s[4:])
-		s = strings.TrimFunc(s, cleanRune)
+	prefixes := []string{
+		"@url:", "url:",
+		"@link:", "link:",
+		"@video:", "video:",
+		"@midia:", "midia:",
+		"@media:", "media:",
+	}
+	for _, pfx := range prefixes {
+		if strings.HasPrefix(lower, pfx) {
+			s = strings.TrimSpace(s[len(pfx):])
+			s = strings.TrimFunc(s, cleanRune)
+			lower = strings.ToLower(s)
+			break
+		}
 	}
 
 	// Extract URL if explicitly present with http:// or https://
@@ -137,7 +145,7 @@ func CleanMediaURL(input string) string {
 			parts := strings.Fields(s[idx:])
 			if len(parts) > 0 {
 				res := strings.TrimFunc(parts[0], func(r rune) bool {
-					return cleanRune(r) || r == 44 || r == 59
+					return cleanRune(r) || r == 44 || r == 59 || r == 46
 				})
 				return stripTrackingParams(res)
 			}

@@ -133,6 +133,26 @@ func TestCleanMediaURL(t *testing.T) {
 			input:    "https://www.youtube.com/watch?v=J6WB1ujI98g&si=abcd1234&feature=share",
 			expected: "https://www.youtube.com/watch?v=J6WB1ujI98g",
 		},
+		{
+			input:    "@url:`https://x.com/jjulinhadiva/status/2118029205728637432?a=ejR7DWSlHgNefvP31zY&s=46`",
+			expected: "https://x.com/jjulinhadiva/status/2118029205728637432",
+		},
+		{
+			input:    "@url: `https://twitter.com/user/status/12345`",
+			expected: "https://twitter.com/user/status/12345",
+		},
+		{
+			input:    "@link: https://x.com/user/status/12345",
+			expected: "https://x.com/user/status/12345",
+		},
+		{
+			input:    "url: https://x.com/user/status/12345",
+			expected: "https://x.com/user/status/12345",
+		},
+		{
+			input:    "https://x.com/user/status/12345.",
+			expected: "https://x.com/user/status/12345",
+		},
 	}
 
 	for _, tc := range tests {
