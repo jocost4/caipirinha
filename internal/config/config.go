@@ -42,6 +42,11 @@ func Load() *Config {
 			if o != "" {
 				owners = append(owners, o)
 				ownerSet[o] = true
+				clean := strings.TrimPrefix(o, "+")
+				if clean != o {
+					owners = append(owners, clean)
+					ownerSet[clean] = true
+				}
 			}
 		}
 	}

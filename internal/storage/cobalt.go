@@ -45,8 +45,8 @@ func (d *DB) InitCobaltSchema() error {
 	_ = d.sql.QueryRow("SELECT COUNT(*) FROM cobalt_instances").Scan(&count)
 	if count == 0 {
 		defaultInstances := []string{
-			"https://cobaltapi.cjs.nz",
 			"https://rue-cobalt.xenon.zone",
+			"https://cobaltapi.cjs.nz",
 		}
 		for _, inst := range defaultInstances {
 			_, _ = d.sql.Exec(`INSERT OR IGNORE INTO cobalt_instances (url) VALUES (?)`, strings.TrimRight(inst, "/"))

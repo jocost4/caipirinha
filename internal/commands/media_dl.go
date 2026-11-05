@@ -351,8 +351,12 @@ func RegisterMediaDLCommands(r *Registry) {
 
 			videoBytes, mime, err := cClient.DownloadMedia(ctxTimeout, link, false)
 			if err != nil {
-				_ = ctx.React("❌")
-				return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar TikTok: %v", err))
+				var dlErr error
+				videoBytes, mime, dlErr = downloadVideoYTDLP(link)
+				if dlErr != nil {
+					_ = ctx.React("❌")
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar TikTok: %v", err))
+				}
 			}
 
 			err = ctx.SendVideo(videoBytes, mime, "", false)
@@ -384,13 +388,21 @@ func RegisterMediaDLCommands(r *Registry) {
 
 			videoBytes, mime, err := cClient.DownloadMedia(ctxTimeout, link, false)
 			if err != nil {
-				_ = ctx.React("❌")
-				return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar Instagram: %v", err))
+				var dlErr error
+				videoBytes, mime, dlErr = downloadVideoYTDLP(link)
+				if dlErr != nil {
+					_ = ctx.React("❌")
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar Instagram: %v", err))
+				}
 			}
 
-			err = ctx.SendVideo(videoBytes, mime, "", false)
+			if strings.HasPrefix(mime, "image/") {
+				err = ctx.SendImageQuoted(videoBytes, mime, "📰 Mídia do Instagram baixada com sucesso!")
+			} else {
+				err = ctx.SendVideo(videoBytes, mime, "", false)
+			}
 			if err != nil {
-				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar vídeo no WhatsApp: %v", err))
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar mōdia no WhatsApp: %v", err))
 			}
 
 			_ = ctx.React("🍿")

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -54,14 +55,62 @@ type RequestPayload struct {
 }
 
 type CobaltResponse struct {
-	Status string `json:"status"` // "tunnel", "redirect", "stream", "picker", "error"
-	URL    string `json:"url,omitempty"`
-	Picker []struct {
+	Status   string `json:"status"` // "tunnel", "redirect", "stream", "picker", "error"
+	URL      string `json:"url,omitempty"`
+	Filename string `json:"filename,omitempty"`
+	Picker   []struct {
 		Type string `json:"type"`
 		URL  string `json:"url"`
 	} `json:"picker,omitempty"`
 	Text  string `json:"text,omitempty"`
 	Error any    `json:"error,omitempty"`
+}
+
+// stripTrackingParams removes tracking and telemetry parameters (e.g. srtk, igsh, utm, si) from media URLs
+func stripTrackingParams(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	host := strings.ToLower(u.Host)
+	if strings.HasPrefix(host, "www.") {
+		host = host[4:]
+	}
+
+	// For social platforms where query parameters on reels/posts/videos are purely tracking/referral
+	if host == "instagram.com" || host == "threads.net" || host == "tiktok.com" ||
+		host == "vt.tiktok.com" || host == "vm.tiktok.com" || host == "twitter.com" || host == "x.com" ||
+		host == "fb.watch" {
+		u.RawQuery = ""
+		return u.String()
+	}
+
+	// For YouTube, preserve video ID ("v") and playlist ID ("list") but strip tracking parameters
+	if host == "youtube.com" || host == "m.youtube.com" || host == "youtu.be" {
+		if u.RawQuery != "" {
+			q := u.Query()
+			for _, k := range []string{"si", "feature", "pp", "utm_source", "utm_medium", "utm_campaign", "fbclid"} {
+				q.Del(k)
+			}
+			u.RawQuery = q.Encode()
+		}
+		return u.String()
+	}
+
+	// Generic tracking parameters cleanup for any other link
+	if u.RawQuery != "" {
+		q := u.Query()
+		trackingKeys := []string{
+			"srtk", "igsh", "utm_source", "utm_medium", "utm_campaign", "utm_term",
+			"utm_content", "si", "feature", "fbclid", "gclid", "_ga", "_gl",
+		}
+		for _, k := range trackingKeys {
+			q.Del(k)
+		}
+		u.RawQuery = q.Encode()
+	}
+
+	return u.String()
 }
 
 // CleanMediaURL extracts and normalizes user input into a valid media URL
@@ -87,9 +136,10 @@ func CleanMediaURL(input string) string {
 		if idx := strings.Index(s, scheme); idx != -1 {
 			parts := strings.Fields(s[idx:])
 			if len(parts) > 0 {
-				return strings.TrimFunc(parts[0], func(r rune) bool {
+				res := strings.TrimFunc(parts[0], func(r rune) bool {
 					return cleanRune(r) || r == 44 || r == 59
 				})
+				return stripTrackingParams(res)
 			}
 		}
 	}
@@ -113,7 +163,7 @@ func CleanMediaURL(input string) string {
 				cleanURL := strings.TrimFunc(fields[0], func(r rune) bool {
 					return cleanRune(r) || r == 44 || r == 59
 				})
-				return "https://" + cleanURL
+				return stripTrackingParams("https://" + cleanURL)
 			}
 		}
 	}
@@ -175,8 +225,11 @@ func (c *Client) DownloadMedia(ctx context.Context, mediaURL string, isAudioOnly
 
 		var clientErr *ClientInputError
 		if errors.As(err, &clientErr) {
-			// Don't penalize the instance in SQLite for client input errors (4xx)
-			return nil, "", err
+			if strings.Contains(clientErr.Message, "error.api.") {
+				_ = c.Storage.RecordCobaltResult(baseURL, false, latency)
+			}
+			lastErr = err
+			continue
 		}
 
 		_ = c.Storage.RecordCobaltResult(baseURL, false, latency)
@@ -285,9 +338,18 @@ func (c *Client) attemptDownload(ctx context.Context, baseURL string, payload Re
 	}
 
 	mime := mediaResp.Header.Get("Content-Type")
-	if mime == "" || mime == "application/octet-stream" {
+	fn := strings.ToLower(cobResp.Filename)
+	if strings.HasSuffix(fn, ".mp3") {
+		mime = "audio/mpeg"
+	} else if strings.HasSuffix(fn, ".jpg") || strings.HasSuffix(fn, ".jpeg") {
+		mime = "image/jpeg"
+	} else if strings.HasSuffix(fn, ".png") {
+		mime = "image/png"
+	} else if strings.HasSuffix(fn, ".mp4") {
+		mime = "video/mp4"
+	} else if mime == "" || mime == "application/octet-stream" {
 		if payload.DownloadMode == "audio" {
-			mime = "audio/mp4"
+			mime = "audio/mpeg"
 		} else {
 			mime = "video/mp4"
 		}

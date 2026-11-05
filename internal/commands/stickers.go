@@ -12,6 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"caipirinha/internal/cobalt"
+	"io"
+	"net/http"
+
 	"go.mau.fi/whatsmeow"
 )
 
@@ -293,6 +297,70 @@ func convertWebPToMP4(inputData []byte) ([]byte, error) {
 	return os.ReadFile(outPath)
 }
 
+func isSocialMediaURL(rawURL string) bool {
+	lower := strings.ToLower(rawURL)
+	socialDomains := []string{
+		"youtube.com", "youtu.be",
+		"instagram.com", "threads.net",
+		"tiktok.com",
+		"twitter.com", "x.com",
+		"facebook.com", "fb.watch",
+		"reddit.com",
+		"pinterest.com", "pin.it",
+		"twitch.tv", "soundcloud.com",
+	}
+	for _, domain := range socialDomains {
+		if strings.Contains(lower, domain) {
+			return true
+		}
+	}
+	return false
+}
+
+func downloadMediaForSticker(ctx *Context, targetURL string) ([]byte, bool, error) {
+	if isSocialMediaURL(targetURL) {
+		data, mime, err := downloadVideoAdaptive(ctx, targetURL)
+		if err != nil {
+			return nil, false, err
+		}
+		isAnimated := true
+		if strings.HasPrefix(mime, "image/") && !strings.Contains(mime, "gif") {
+			isAnimated = false
+		}
+		return data, isAnimated, nil
+	}
+
+	client := &http.Client{Timeout: 20 * time.Second}
+	req, err := http.NewRequestWithContext(context.Background(), "GET", targetURL, nil)
+	if err == nil {
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+		resp, err := client.Do(req)
+		if err == nil {
+			defer resp.Body.Close()
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				cType := strings.ToLower(resp.Header.Get("Content-Type"))
+				if strings.HasPrefix(cType, "image/") || strings.HasPrefix(cType, "video/") {
+					data, err := io.ReadAll(io.LimitReader(resp.Body, 25*1024*1024))
+					if err == nil && len(data) > 0 {
+						isAnimated := strings.HasPrefix(cType, "video/") || strings.Contains(cType, "gif")
+						return data, isAnimated, nil
+					}
+				}
+			}
+		}
+	}
+
+	data, mime, err := downloadVideoAdaptive(ctx, targetURL)
+	if err != nil {
+		return nil, false, err
+	}
+	isAnimated := true
+	if strings.HasPrefix(mime, "image/") && !strings.Contains(mime, "gif") {
+		isAnimated = false
+	}
+	return data, isAnimated, nil
+}
+
 func RegisterStickerCommands(r *Registry) {
 	r.Register(&Command{
 		Name:        "sticker",
@@ -340,14 +408,6 @@ func RegisterStickerCommands(r *Registry) {
 				}
 			}
 
-			if mediaMsg == nil {
-				prefix := "!"
-				if ctx.Config != nil && ctx.Config.Prefix != "" {
-					prefix = ctx.Config.Prefix
-				}
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie uma imagem/vídeo com a legenda `%s%s` ou responda a uma mídia usando `%s%s`.\n💡 *Dica:* use `%s%s -crop` para preencher 512x512.", prefix, ctx.Command, prefix, ctx.Command, prefix, ctx.Command))
-			}
-
 			isCrop := false
 			for _, arg := range ctx.Args {
 				low := strings.ToLower(strings.TrimPrefix(arg, "-"))
@@ -357,12 +417,61 @@ func RegisterStickerCommands(r *Registry) {
 				}
 			}
 
+			var mediaBytes []byte
+			var err error
+
+			if mediaMsg != nil {
+				_ = ctx.React("⏳")
+				mediaBytes, err = ctx.Client.Download(context.Background(), mediaMsg)
+				if err != nil {
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar mídia: %v", err))
+				}
+			} else {
+				var targetURL string
+				for _, arg := range ctx.Args {
+					cleaned := cobalt.CleanMediaURL(arg)
+					if strings.HasPrefix(cleaned, "http://") || strings.HasPrefix(cleaned, "https://") {
+						targetURL = cleaned
+						break
+					}
+				}
+
+				if targetURL == "" {
+					quoted := ctx.GetQuotedMessage()
+					if quoted != nil {
+						var qText string
+						if quoted.Conversation != nil {
+							qText = *quoted.Conversation
+						} else if quoted.ExtendedTextMessage != nil && quoted.ExtendedTextMessage.Text != nil {
+							qText = *quoted.ExtendedTextMessage.Text
+						}
+						if qText != "" {
+							for _, word := range strings.Fields(qText) {
+								cleaned := cobalt.CleanMediaURL(word)
+								if strings.HasPrefix(cleaned, "http://") || strings.HasPrefix(cleaned, "https://") {
+									targetURL = cleaned
+									break
+								}
+							}
+						}
+					}
+				}
+
+				if targetURL == "" {
+					prefix := "!"
+				if ctx.Config != nil && ctx.Config.Prefix != "" {
+					prefix = ctx.Config.Prefix
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie uma imagem/vídeo com a legenda `%s%s`, responda a uma mídia ou envie um link (`%s%s <link>`).\n💡 *Dica:* use `%s%s -crop` para preencher 512x512.", prefix, ctx.Command, prefix, ctx.Command, prefix, ctx.Command))
+			}
+
 			_ = ctx.React("⏳")
 
-			mediaBytes, err := ctx.Client.Download(context.Background(), mediaMsg)
+			mediaBytes, isAnimated, err = downloadMediaForSticker(ctx, targetURL)
 			if err != nil {
-				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar mídia: %v", err))
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar mídia do link: %v", err))
 			}
+		}
 
 			meta := StickerMetadata{
 				Pack:   "Caipirinha",

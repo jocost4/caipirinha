@@ -121,6 +121,18 @@ func TestCleanMediaURL(t *testing.T) {
 			input:    "Alok Hear Me Now",
 			expected: "Alok Hear Me Now",
 		},
+		{
+			input:    "https://www.instagram.com/reel/DfTUbiXg96O/?srtk=MXc2OGNscG4zM2tpcQ==",
+			expected: "https://www.instagram.com/reel/DfTUbiXg96O/",
+		},
+		{
+			input:    "https://youtu.be/J6WB1ujI98g?si=abcd1234",
+			expected: "https://youtu.be/J6WB1ujI98g",
+		},
+		{
+			input:    "https://www.youtube.com/watch?v=J6WB1ujI98g&si=abcd1234&feature=share",
+			expected: "https://www.youtube.com/watch?v=J6WB1ujI98g",
+		},
 	}
 
 	for _, tc := range tests {

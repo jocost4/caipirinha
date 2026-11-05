@@ -336,24 +336,6 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		return
 	}
 
-	// Check if sender is owner (messages from own phone are always owner)
-	isOwner := evt.Info.IsFromMe
-	if !isOwner {
-		u := sender.ToNonAD().User
-		s := sender.ToNonAD().String()
-		if h.cfg.OwnerSet[u] || h.cfg.OwnerSet[s] {
-			isOwner = true
-		} else {
-			// Fallback for partial prefix matches
-			for _, owner := range h.cfg.OwnerNumbers {
-				if owner != "" && (strings.Contains(s, owner) || strings.Contains(u, owner)) {
-					isOwner = true
-					break
-				}
-			}
-		}
-	}
-
 	ctx := &commands.Context{
 		Client:       h.client,
 		Event:        evt,
@@ -366,11 +348,53 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		Sender:       sender,
 		Chat:         chat,
 		IsGroup:      isGroup,
-		IsOwner:      isOwner,
 		StartTime:    time.Now(),
 		BotStartTime: botStartTime,
 		Prefix:       effectivePrefix,
 	}
+
+	// Check if sender is owner (messages from own phone are always owner)
+	isOwner := evt.Info.IsFromMe
+	if !isOwner {
+		senderPhone := ctx.GetUserPhone(sender)
+		candidates := []string{
+			sender.ToNonAD().User,
+			sender.ToNonAD().String(),
+			evt.Info.SenderAlt.ToNonAD().User,
+			evt.Info.SenderAlt.ToNonAD().String(),
+			senderPhone,
+		}
+		for _, cand := range candidates {
+			if cand == "" {
+				continue
+			}
+			if h.cfg.OwnerSet[cand] {
+				isOwner = true
+				break
+			}
+			for _, owner := range h.cfg.OwnerNumbers {
+				if owner == "" {
+					continue
+				}
+				if strings.Contains(cand, owner) || strings.Contains(owner, cand) {
+					isOwner = true
+					break
+				}
+				cleanOwner := strings.TrimPrefix(owner, "+")
+				cleanCand := strings.TrimPrefix(cand, "+")
+				if len(cleanOwner) >= 8 && len(cleanCand) >= 8 {
+					if cleanOwner[len(cleanOwner)-8:] == cleanCand[len(cleanCand)-8:] {
+						isOwner = true
+						break
+					}
+				}
+			}
+			if isOwner {
+				break
+			}
+		}
+	}
+	ctx.IsOwner = isOwner
 
 	// Execute command in dedicated goroutine with panic protection
 	go func() {
