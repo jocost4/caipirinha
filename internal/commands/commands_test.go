@@ -1180,3 +1180,35 @@ func TestRoubarCommand(t *testing.T) {
 		t.Errorf("author should NOT be in EXIF when not specified, got: %s", string(takeBytes))
 	}
 }
+
+func TestADMAndRoletaAndUI(t *testing.T) {
+	r := commands.NewRegistry()
+	commands.RegisterADMCommand(r)
+	commands.RegisterGameCommands(r)
+
+	// 1. Check ADM aliases
+	admCmd := r.Get("amigosdemerda")
+	if admCmd == nil {
+		t.Fatalf("expected amigosdemerda to be registered")
+	}
+	if r.Get("votar") == nil || r.Get("amigo") == nil || r.Get("adm") == nil {
+		t.Errorf("expected aliases 'votar', 'amigo', and 'adm' to be registered for amigosdemerda")
+	}
+
+	// 2. Check roleta mapping to cassino and roletarussa to Russian Roulette
+	roletaCmd := r.Get("roleta")
+	if roletaCmd == nil || roletaCmd.Name != "cassino" {
+		t.Fatalf("expected 'roleta' to map to cassino command, got: %v", roletaCmd)
+	}
+
+	roletarussaCmd := r.Get("roletarussa")
+	if roletarussaCmd == nil || roletarussaCmd.Name != "roletarussa" {
+		t.Fatalf("expected 'roletarussa' to map to roletarussa command, got: %v", roletarussaCmd)
+	}
+
+	// 3. Check UICardHeader has no box borders
+	header := commands.UICardHeader("TEST TITLE", "Sub")
+	if strings.Contains(header, "╭──") || strings.Contains(header, "╰──") {
+		t.Errorf("expected UICardHeader to not contain box borders, got: %s", header)
+	}
+}

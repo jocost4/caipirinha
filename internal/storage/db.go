@@ -111,6 +111,15 @@ func (d *DB) initSchema() error {
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_users_balance ON users(balance DESC);`)
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_users_xp ON users(xp DESC);`)
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_group_notes_lookup ON group_notes(group_jid, note_key);`)
+	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS group_member_activity (
+		group_jid TEXT NOT NULL,
+		user_jid TEXT NOT NULL,
+		message_count INTEGER DEFAULT 0,
+		last_message_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY(group_jid, user_jid)
+	);`)
+	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_activity_group_count ON group_member_activity(group_jid, message_count DESC);`)
+	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_activity_group_last ON group_member_activity(group_jid, last_message_at DESC);`)
 
 	if err := d.InitCobaltSchema(); err != nil {
 		return err
@@ -694,4 +703,46 @@ func (d *DB) SetGroupPrefix(groupJID string, prefix string) error {
 	}
 	d.groupPrefixCache.Store(groupJID, prefix)
 	return nil
+}
+
+
+// StealBankBalance transfers stolen funds from victim bank_balance into thief wallet balance
+func (d *DB) StealBankBalance(fromJID, toJID string, amount int) (int, error) {
+	if amount <= 0 {
+		return 0, nil
+	}
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var fromBank int
+	err = tx.QueryRow(`SELECT COALESCE(bank_balance, 0) FROM users WHERE jid = ?`, fromJID).Scan(&fromBank)
+	if err != nil || fromBank <= 0 {
+		return 0, fmt.Errorf("vítima não possui saldo no banco")
+	}
+
+	actualStolen := amount
+	if actualStolen > fromBank {
+		actualStolen = fromBank
+	}
+
+	_, err = tx.Exec(`UPDATE users SET bank_balance = bank_balance - ? WHERE jid = ?`, actualStolen, fromJID)
+	if err != nil {
+		return 0, err
+	}
+
+	_, err = tx.Exec(`
+		INSERT INTO users (jid, balance, xp, level, last_daily, last_mine) VALUES (?, 100 + ?, 0, 1, , 0)
+		ON CONFLICT(jid) DO UPDATE SET balance = balance + ?;
+	`, toJID, actualStolen, actualStolen)
+	if err != nil {
+		return 0, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return actualStolen, nil
 }

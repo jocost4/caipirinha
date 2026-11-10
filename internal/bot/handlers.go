@@ -152,6 +152,7 @@ func (h *Handler) handleGroupInfo(evt *events.GroupInfo) {
 }
 
 func extractMessageText(msg *waE2E.Message) string {
+	msg = commands.UnwrapMessage(msg)
 	if msg == nil {
 		return ""
 	}
@@ -225,6 +226,8 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		}
 	}
 
+
+
 	rawText := extractMessageText(evt.Message)
 
 	// 2. Anti-link Check in Groups (ignore bot's own messages)
@@ -276,6 +279,12 @@ func (h *Handler) handleMessage(evt *events.Message) {
 				}
 			}()
 		}
+	}
+
+	if isGroup && chat.String() != "" && sender.User != "" {
+		go func(gJID, uJID string) {
+			_ = h.storage.RecordMemberActivity(gJID, uJID)
+		}(chat.String(), sender.ToNonAD().String())
 	}
 
 	if rawText == "" {

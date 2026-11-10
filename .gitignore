@@ -10,3 +10,6 @@ cookies.txt
 *.cookies
 
 caipirinha
+data/
+caipirinha-bin
+*.bak

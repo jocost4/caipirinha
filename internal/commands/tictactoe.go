@@ -18,6 +18,7 @@ type TTTGame struct {
 	Board       [9]string
 	Turn        string
 	IsBot       bool
+	BetAmount   int
 	UpdatedAt   time.Time
 }
 
@@ -62,7 +63,6 @@ func checkWinner(b [9]string) string {
 }
 
 func botBestMove(b [9]string) int {
-	// 1. Can bot win in one move?
 	for i := 0; i < 9; i++ {
 		if b[i] == "" {
 			bCopy := b
@@ -72,7 +72,6 @@ func botBestMove(b [9]string) int {
 			}
 		}
 	}
-	// 2. Can player win in one move? Block!
 	for i := 0; i < 9; i++ {
 		if b[i] == "" {
 			bCopy := b
@@ -82,11 +81,9 @@ func botBestMove(b [9]string) int {
 			}
 		}
 	}
-	// 3. Center
 	if b[4] == "" {
 		return 4
 	}
-	// 4. Any open corner
 	corners := []int{0, 2, 6, 8}
 	rand.Shuffle(len(corners), func(i, j int) {
 		corners[i], corners[j] = corners[j], corners[i]
@@ -96,7 +93,6 @@ func botBestMove(b [9]string) int {
 			return c
 		}
 	}
-	// 5. Any open cell
 	for i := 0; i < 9; i++ {
 		if b[i] == "" {
 			return i
@@ -109,37 +105,53 @@ func RegisterTicTacToeCommands(r *Registry) {
 	r.Register(&Command{
 		Name:        "tictactoe",
 		Aliases:     []string{"ttt", "jogodavelha", "velha"},
-		Description: "Jogue Jogo da Velha contra um amigo ou contra o bot",
+		Description: "Jogue Jogo da Velha contra um amigo ou bot (com ou sem aposta de moedas)",
 		Category:    "Jogos",
 		Handler: func(ctx *Context) error {
 			chatID := ctx.Chat.String()
 			senderJID := ctx.Sender.ToNonAD().String()
 			senderUser := ctx.GetUserPhone(ctx.Sender)
 
+			if imprisoned, rem := isUserImprisoned(senderJID); imprisoned {
+				_ = ctx.React("🚨")
+				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nVocê está na solitária cumprindo pena! Restam *%d minuto(s)* de prisão para poder jogar.", rem))
+			}
+
 			tttGamesMu.Lock()
 			defer tttGamesMu.Unlock()
 
 			game, hasGame := tttGames[chatID]
 
-			// If game active and timeout > 5 minutes, cancel it
 			if hasGame && time.Since(game.UpdatedAt) > 5*time.Minute {
+				if game.BetAmount > 0 && ctx.Storage != nil {
+					_, _ = ctx.Storage.AddBalance(game.Player1, game.BetAmount)
+					if !game.IsBot && game.Player2 != "" {
+						_, _ = ctx.Storage.AddBalance(game.Player2, game.BetAmount)
+					}
+				}
 				delete(tttGames, chatID)
 				hasGame = false
 			}
 
-			// Subcommand: reset / desistir / parar
 			if len(ctx.Args) > 0 {
 				cmdArg := strings.ToLower(ctx.Args[0])
 				if cmdArg == "reset" || cmdArg == "desistir" || cmdArg == "parar" || cmdArg == "cancelar" {
 					if !hasGame {
 						return ctx.ReplyQuoted("⚠️ Não há nenhuma partida de Jogo da Velha em andamento neste chat.")
 					}
+					refundMsg := ""
+					if game.BetAmount > 0 && ctx.Storage != nil {
+						_, _ = ctx.Storage.AddBalance(game.Player1, game.BetAmount)
+						if !game.IsBot && game.Player2 != "" {
+							_, _ = ctx.Storage.AddBalance(game.Player2, game.BetAmount)
+						}
+						refundMsg = fmt.Sprintf("\n💰 *Apostas devolvidas:* %d moedas reembolsadas aos participantes.", game.BetAmount)
+					}
 					delete(tttGames, chatID)
-					return ctx.ReplyQuoted("🛑 Partida de Jogo da Velha encerrada/cancelada com sucesso!")
+					return ctx.ReplyQuoted("🛑 Partida de Jogo da Velha encerrada/cancelada com sucesso!" + refundMsg)
 				}
 			}
 
-			// Case 1: Active Game -> Process Move
 			if hasGame {
 				if len(ctx.Args) == 0 {
 					boardStr := renderBoard(game.Board)
@@ -147,8 +159,12 @@ func RegisterTicTacToeCommands(r *Registry) {
 					if game.Turn == game.Player2 {
 						turnName = game.Player2Name
 					}
-					return ctx.ReplyQuoted(fmt.Sprintf("🎮 *Jogo da Velha em Andamento:*\n\n%s\n\n❌ Jogador 1: @%s\n⭕ Jogador 2: @%s\n\nVez de: *%s*\nPara jogar, digite `%sttt [1-9]`",
-						boardStr, game.Player1Name, game.Player2Name, turnName, ctx.Config.Prefix))
+					betStr := ""
+					if game.BetAmount > 0 {
+						betStr = fmt.Sprintf("\n💰 *Aposta:* %d moedas (Pote total: %d moedas)", game.BetAmount, game.BetAmount*2)
+					}
+					return ctx.ReplyQuoted(fmt.Sprintf("🎮 *Jogo da Velha em Andamento:*%s\n\n%s\n\n❌ Jogador 1: @%s\n⭕ Jogador 2: @%s\n\nVez de: *%s*\nPara jogar, digite `%sttt [1-9]`",
+						betStr, boardStr, game.Player1Name, game.Player2Name, turnName, ctx.Config.Prefix))
 				}
 
 				pos, err := strconv.Atoi(ctx.Args[0])
@@ -157,7 +173,6 @@ func RegisterTicTacToeCommands(r *Registry) {
 				}
 				idx := pos - 1
 
-				// Verify turn
 				if game.Turn != senderJID && game.Turn != senderUser {
 					return ctx.ReplyQuoted("⏳ Não é a sua vez de jogar!")
 				}
@@ -173,22 +188,41 @@ func RegisterTicTacToeCommands(r *Registry) {
 				game.Board[idx] = mark
 				game.UpdatedAt = time.Now()
 
-				// Check win/draw after Player move
 				winner := checkWinner(game.Board)
 				if winner != "" {
 					delete(tttGames, chatID)
 					boardStr := renderBoard(game.Board)
 					if winner == "DRAW" {
-						return ctx.ReplyQuoted(fmt.Sprintf("🤝 *Empate!* Ninguém venceu esta partida de Jogo da Velha.\n\n%s", boardStr))
+						if game.BetAmount > 0 && ctx.Storage != nil {
+							_, _ = ctx.Storage.AddBalance(game.Player1, game.BetAmount)
+							if !game.IsBot && game.Player2 != "" {
+								_, _ = ctx.Storage.AddBalance(game.Player2, game.BetAmount)
+							}
+						}
+						refundNote := ""
+						if game.BetAmount > 0 {
+							refundNote = fmt.Sprintf("\n💰 As apostas de %d moedas foram devolvidas aos jogadores!", game.BetAmount)
+						}
+						return ctx.ReplyQuoted(fmt.Sprintf("🤝 *Empate!* Ninguém venceu esta partida de Jogo da Velha.%s\n\n%s", refundNote, boardStr))
 					}
+
 					winnerName := game.Player1Name
+					winnerJID := game.Player1
 					if winner == "O" {
 						winnerName = game.Player2Name
+						winnerJID = game.Player2
 					}
-					return ctx.ReplyQuoted(fmt.Sprintf("🎉 *Vitória de @%s!*\nParabéns!\n\n%s", winnerName, boardStr))
+
+					payoutMsg := ""
+					if game.BetAmount > 0 && ctx.Storage != nil {
+						pot := game.BetAmount * 2
+						_, _ = ctx.Storage.AddBalance(winnerJID, pot)
+						_, _, _, _ = ctx.Storage.AddXP(winnerJID, 30)
+						payoutMsg = fmt.Sprintf("\n💰 *Prêmio de Aposta:* @%s faturou o pote de *%d moedas*! (+30 XP) 🏆", winnerName, pot)
+					}
+					return ctx.ReplyQuoted(fmt.Sprintf("🎉 *Vitória de @%s!*%s\nParabéns!\n\n%s", winnerName, payoutMsg, boardStr))
 				}
 
-				// If against Bot, Bot plays immediately
 				if game.IsBot {
 					botIdx := botBestMove(game.Board)
 					if botIdx != -1 {
@@ -199,15 +233,24 @@ func RegisterTicTacToeCommands(r *Registry) {
 							delete(tttGames, chatID)
 							boardStr := renderBoard(game.Board)
 							if botWinner == "DRAW" {
-								return ctx.ReplyQuoted(fmt.Sprintf("🤝 *Empate!* Ninguém venceu.\n\n%s", boardStr))
+								if game.BetAmount > 0 && ctx.Storage != nil {
+									_, _ = ctx.Storage.AddBalance(game.Player1, game.BetAmount)
+								}
+								refundNote := ""
+								if game.BetAmount > 0 {
+									refundNote = fmt.Sprintf("\n💰 Sua aposta de %d moedas foi devolvida!", game.BetAmount)
+								}
+								return ctx.ReplyQuoted(fmt.Sprintf("🤝 *Empate!* Ninguém venceu.%s\n\n%s", refundNote, boardStr))
 							}
-							return ctx.ReplyQuoted(fmt.Sprintf("🤖 *Vitória do %s!* Mais sorte na próxima vez.\n\n%s", ctx.Config.BotName, boardStr))
+							lossMsg := ""
+							if game.BetAmount > 0 {
+								lossMsg = fmt.Sprintf("\n💸 Você perdeu sua aposta de *%d moedas* para o bot!", game.BetAmount)
+							}
+							return ctx.ReplyQuoted(fmt.Sprintf("🤖 *Vitória do %s!*%s Mais sorte na próxima vez.\n\n%s", ctx.Config.BotName, lossMsg, boardStr))
 						}
 					}
-					// Turn remains Player 1
 					game.Turn = game.Player1
 				} else {
-					// Switch turn to other player
 					if game.Turn == game.Player1 {
 						game.Turn = game.Player2
 					} else {
@@ -223,13 +266,34 @@ func RegisterTicTacToeCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🎮 *Jogo da Velha:*\n\n%s\n\nVez de: *%s* (Digite `%sttt [1-9]`)!", boardStr, turnName, ctx.Config.Prefix))
 			}
 
-			// Case 2: No active game -> Start new game
 			if len(ctx.Args) == 0 {
-				return ctx.ReplyQuoted(fmt.Sprintf("🎮 *Jogo da Velha:*\n\nComo jogar:\n- `%sttt bot` (jogar contra o bot)\n- `%sttt @usuario` (desafiar um amigo)\n- `%sttt [1-9]` (marcar posição)\n- `%sttt reset` (cancelar partida)", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
+				return ctx.ReplyQuoted(fmt.Sprintf("🎮 *Jogo da Velha:*\n\nComo jogar:\n- `%sttt bot [aposta]` (jogar contra o bot)\n- `%sttt @usuario [aposta]` (desafiar amigo)\n- `%sttt [1-9]` (marcar posição)\n- `%sttt reset` (cancelar partida)\n\n*Exemplos de Aposta:*\n`%sttt bot 100`\n`%sttt @amigo 500`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
+			betAmount := 0
+			for _, arg := range ctx.Args {
+				if v, err := strconv.Atoi(arg); err == nil && v > 0 {
+					betAmount = v
+					break
+				}
+			}
+
+			if betAmount > 0 && ctx.Storage != nil {
+				senderEco, err := ctx.Storage.GetUserEconomy(senderJID)
+				if err != nil || senderEco.Balance < betAmount {
+					curr := 0
+					if senderEco != nil {
+						curr = senderEco.Balance
+					}
+					return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Saldo insuficiente! Você precisa de *%d moedas* para apostar (seu saldo atual: *%d moedas*).", betAmount, curr))
+				}
 			}
 
 			targetArg := strings.ToLower(ctx.Args[0])
 			if targetArg == "bot" || targetArg == "ia" || targetArg == "solo" {
+				if betAmount > 0 && ctx.Storage != nil {
+					_, _ = ctx.Storage.AddBalance(senderJID, -betAmount)
+				}
 				newGame := &TTTGame{
 					ChatID:      chatID,
 					Player1:     senderJID,
@@ -238,14 +302,18 @@ func RegisterTicTacToeCommands(r *Registry) {
 					Player2Name: ctx.Config.BotName,
 					Turn:        senderJID,
 					IsBot:       true,
+					BetAmount:   betAmount,
 					UpdatedAt:   time.Now(),
 				}
 				tttGames[chatID] = newGame
 				boardStr := renderBoard(newGame.Board)
-				return ctx.ReplyQuoted(fmt.Sprintf("🎮 *Jogo da Velha iniciado contra %s!*\n\n%s\n\n❌ Você joga primeiro! Use `%sttt [1-9]` para escolher a posição.", ctx.Config.BotName, boardStr, ctx.Config.Prefix))
+				betNote := ""
+				if betAmount > 0 {
+					betNote = fmt.Sprintf("\n💰 *Aposta:* %d moedas (Pote em jogo: %d moedas)", betAmount, betAmount*2)
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("🎮 *Jogo da Velha iniciado contra %s!*%s\n\n%s\n\n❌ Você joga primeiro! Use `%sttt [1-9]` para escolher a posição.", ctx.Config.BotName, betNote, boardStr, ctx.Config.Prefix))
 			}
 
-			// Challenge another user
 			targets := getTargetJIDs(ctx)
 			if len(targets) == 0 {
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Mencione quem deseja desafiar ou digite `%sttt bot` para jogar contra o bot.", ctx.Config.Prefix))
@@ -253,6 +321,19 @@ func RegisterTicTacToeCommands(r *Registry) {
 			targetUser := targets[0].ToNonAD().String()
 			if targetUser == senderJID {
 				return ctx.ReplyQuoted("⚠️ Você não pode jogar contra você mesmo! Jogue contra um amigo ou contra o bot usando `!ttt bot`.")
+			}
+
+			if betAmount > 0 && ctx.Storage != nil {
+				targetEco, err := ctx.Storage.GetUserEconomy(targetUser)
+				if err != nil || targetEco.Balance < betAmount {
+					curr := 0
+					if targetEco != nil {
+						curr = targetEco.Balance
+					}
+					return ctx.ReplyQuoted(fmt.Sprintf("⚠️ O desafiado @%s não possui moedas suficientes para essa aposta de *%d moedas* (saldo dele: *%d*).", ctx.GetUserPhone(targets[0]), betAmount, curr))
+				}
+				_, _ = ctx.Storage.AddBalance(senderJID, -betAmount)
+				_, _ = ctx.Storage.AddBalance(targetUser, -betAmount)
 			}
 
 			newGame := &TTTGame{
@@ -263,11 +344,16 @@ func RegisterTicTacToeCommands(r *Registry) {
 				Player2Name: ctx.GetUserPhone(targets[0]),
 				Turn:        senderJID,
 				IsBot:       false,
+				BetAmount:   betAmount,
 				UpdatedAt:   time.Now(),
 			}
 			tttGames[chatID] = newGame
 			boardStr := renderBoard(newGame.Board)
-			return ctx.ReplyQuoted(fmt.Sprintf("⚔️ *Desafio de Jogo da Velha iniciado!*\n❌ @%s vs ⭕ @%s\n\n%s\n\n@%s joga primeiro! Use `%sttt [1-9]` para jogar.", senderUser, ctx.GetUserPhone(targets[0]), boardStr, senderUser, ctx.Config.Prefix))
+			betNote := ""
+			if betAmount > 0 {
+				betNote = fmt.Sprintf("\n💰 *Aposta por jogador:* %d moedas | *Pote do Vencedor:* %d moedas! 🏆", betAmount, betAmount*2)
+			}
+			return ctx.ReplyQuoted(fmt.Sprintf("⚔️ *Desafio de Jogo da Velha iniciado!*%s\n❌ @%s vs ⭕ @%s\n\n%s\n\n@%s joga primeiro! Use `%sttt [1-9]` para jogar.", betNote, senderUser, ctx.GetUserPhone(targets[0]), boardStr, senderUser, ctx.Config.Prefix))
 		},
 	})
 }

@@ -17,6 +17,20 @@ import (
 	"caipirinha/internal/cobalt"
 )
 
+func detectPlatformName(queryOrURL string) string {
+	lower := strings.ToLower(queryOrURL)
+	if strings.Contains(lower, "instagram.com") {
+		return "O Instagram"
+	} else if strings.Contains(lower, "tiktok.com") {
+		return "O TikTok"
+	} else if strings.Contains(lower, "twitter.com") || strings.Contains(lower, "x.com") {
+		return "O Twitter/X"
+	} else if strings.Contains(lower, "facebook.com") || strings.Contains(lower, "fb.watch") {
+		return "O Facebook"
+	}
+	return "O YouTube"
+}
+
 func getYTDLPCookiesArg() []string {
 	if path := os.Getenv("YTDLP_COOKIES"); path != "" {
 		if _, err := os.Stat(path); err == nil {
@@ -78,7 +92,7 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 	if strings.Contains(lowerOut, "sign in to confirm you") ||
 		strings.Contains(lowerOut, "confirm you’re not a bot") ||
 		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
-		return nil, "", fmt.Errorf("⚠️ O YouTube bloqueou temporariamente o download por proteção anti-bot na VPS. É necessário atualizar os cookies de autenticação do YouTube no servidor.")
+		return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot na VPS. É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
 	}
 
 	if strings.Contains(lowerOut, "private video") || strings.Contains(lowerOut, "this video is private") {
@@ -163,7 +177,7 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	if strings.Contains(lowerOut, "sign in to confirm you") ||
 		strings.Contains(lowerOut, "confirm you’re not a bot") ||
 		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
-		return nil, "", fmt.Errorf("⚠️ O YouTube bloqueou temporariamente o download por proteção anti-bot na VPS. É necessário atualizar os cookies de autenticação do YouTube no servidor.")
+		return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot na VPS. É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
 	}
 
 	if strings.Contains(lowerOut, "private video") || strings.Contains(lowerOut, "this video is private") {
@@ -248,15 +262,44 @@ func extractMediaURL(ctx *Context) string {
 	return cobalt.CleanMediaURL(raw)
 }
 
+// convertGIFToMP4 converts an animated GIF buffer into an MP4 video compatible with WhatsApp GIF playback
+func convertGIFToMP4(gifBytes []byte) ([]byte, error) {
+	tmpDir := os.TempDir()
+	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	inPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_gif_%s.gif", randSuffix))
+	outPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_gif_%s.mp4", randSuffix))
+	defer os.Remove(inPath)
+	defer os.Remove(outPath)
+
+	if err := os.WriteFile(inPath, gifBytes, 0644); err != nil {
+		return nil, err
+	}
+
+	cmd := exec.Command("ffmpeg", "-y", "-i", inPath,
+		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+		"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-movflags", "+faststart", outPath)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("ffmpeg gif conversion error: %w (%s)", err, string(out))
+	}
+
+	return os.ReadFile(outPath)
+}
+
 // downloadTwitterFixTweet fetches media from Twitter/X using the public FixTweet API as a robust fallback
-func downloadTwitterFixTweet(targetURL string) ([]byte, string, error) {
+func downloadTwitterFixTweet(targetURL string) ([]byte, string, bool, error) {
 	u, err := url.Parse(targetURL)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	host := strings.ToLower(u.Host)
 	if !strings.Contains(host, "twitter.com") && !strings.Contains(host, "x.com") {
-		return nil, "", fmt.Errorf("não é uma URL do Twitter/X")
+		return nil, "", false, fmt.Errorf("não é uma URL do Twitter/X")
+	}
+
+	for _, pfx := range []string{"/photo/", "/video/"} {
+		if idx := strings.Index(strings.ToLower(u.Path), pfx); idx != -1 {
+			u.Path = u.Path[:idx]
+		}
 	}
 
 	u.Host = "api.fxtwitter.com"
@@ -266,18 +309,18 @@ func downloadTwitterFixTweet(targetURL string) ([]byte, string, error) {
 	client := &http.Client{Timeout: 20 * time.Second}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	req.Header.Set("User-Agent", "CaipirinhaBot/1.0")
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("fxtwitter retornou status %d", resp.StatusCode)
+		return nil, "", false, fmt.Errorf("fxtwitter retornou status %d", resp.StatusCode)
 	}
 
 	var data struct {
@@ -287,6 +330,7 @@ func downloadTwitterFixTweet(targetURL string) ([]byte, string, error) {
 				Videos []struct {
 					URL    string `json:"url"`
 					Format string `json:"format"`
+					Type   string `json:"type"`
 				} `json:"videos"`
 				Photos []struct {
 					URL string `json:"url"`
@@ -301,15 +345,19 @@ func downloadTwitterFixTweet(targetURL string) ([]byte, string, error) {
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 
 	var mediaURL string
 	var mimeType string
+	var isGif bool
 
 	if len(data.Tweet.Media.Videos) > 0 {
 		mediaURL = data.Tweet.Media.Videos[0].URL
 		mimeType = "video/mp4"
+		if data.Tweet.Media.Videos[0].Type == "gif" || strings.Contains(mediaURL, "tweet_video") {
+			isGif = true
+		}
 	} else if len(data.Tweet.Media.Photos) > 0 {
 		mediaURL = data.Tweet.Media.Photos[0].URL
 		mimeType = "image/jpeg"
@@ -319,36 +367,45 @@ func downloadTwitterFixTweet(targetURL string) ([]byte, string, error) {
 			mimeType = "image/jpeg"
 		} else {
 			mimeType = "video/mp4"
+			if data.Tweet.Media.All[0].Type == "gif" || strings.Contains(mediaURL, "tweet_video") {
+				isGif = true
+			}
 		}
 	}
 
 	if mediaURL == "" {
-		return nil, "", fmt.Errorf("nenhuma mídia encontrada na publicação do Twitter")
+		return nil, "", false, fmt.Errorf("nenhuma mídia encontrada na publicação do Twitter")
 	}
 
 	mResp, err := client.Get(mediaURL)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	defer mResp.Body.Close()
 
 	if mResp.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("download da mídia retornou status %d", mResp.StatusCode)
+		return nil, "", false, fmt.Errorf("download da mídia retornou status %d", mResp.StatusCode)
 	}
 
 	buf, err := io.ReadAll(io.LimitReader(mResp.Body, cobalt.MaxWhatsAppMediaBytes+1))
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	if len(buf) > cobalt.MaxWhatsAppMediaBytes {
-		return nil, "", fmt.Errorf("⚠️ A mídia do Twitter excede o tamanho máximo de 25MB.")
+		return nil, "", false, fmt.Errorf("⚠️ A mídia do Twitter excede o tamanho máximo de 25MB.")
 	}
 
 	if ct := mResp.Header.Get("Content-Type"); ct != "" && !strings.Contains(ct, "octet-stream") {
 		mimeType = ct
 	}
 
-	return buf, mimeType, nil
+	if mimeType == "image/gif" {
+		if mp4Buf, err := convertGIFToMP4(buf); err == nil && len(mp4Buf) > 0 {
+			return mp4Buf, "video/mp4", true, nil
+		}
+	}
+
+	return buf, mimeType, isGif, nil
 }
 
 func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
@@ -372,7 +429,7 @@ func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, err
 	return downloadAudioYTDLP(targetURL)
 }
 
-func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
+func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, bool, error) {
 	targetURL := cobalt.CleanMediaURL(queryOrURL)
 	if !strings.HasPrefix(targetURL, "http://") && !strings.HasPrefix(targetURL, "https://") {
 		resolved := resolveYouTubeSearch(queryOrURL)
@@ -382,26 +439,54 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, err
 	}
 
 	if strings.HasPrefix(targetURL, "http://") || strings.HasPrefix(targetURL, "https://") {
-		// 1. Try Cobalt Pool
-		cClient := cobalt.NewClient(ctx.Storage)
-		ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-		data, mime, err := cClient.DownloadMedia(ctxTimeout, targetURL, false)
-		cancel()
-		if err == nil && len(data) > 0 {
-			return data, mime, nil
+		lower := strings.ToLower(targetURL)
+		isTwitter := strings.Contains(lower, "twitter.com") || strings.Contains(lower, "x.com")
+
+		// 1. Para Twitter / X: FixTweet tem prioridade absoluta por ser instantâneo (<1s),
+		// não sofrer re-encode/upscale pesado e preservar os metadados de GIF vs Vídeo
+		if isTwitter {
+			if fxData, fxMime, fxIsGif, fxErr := downloadTwitterFixTweet(targetURL); fxErr == nil && len(fxData) > 0 {
+				return fxData, fxMime, fxIsGif, nil
+			}
 		}
 
-		// 2. Twitter / X fallback via FixTweet
-		lower := strings.ToLower(targetURL)
-		if strings.Contains(lower, "twitter.com") || strings.Contains(lower, "x.com") {
-			if fxData, fxMime, fxErr := downloadTwitterFixTweet(targetURL); fxErr == nil && len(fxData) > 0 {
-				return fxData, fxMime, nil
+		// 2. Try Cobalt Pool
+		if ctx != nil && ctx.Storage != nil {
+			cClient := cobalt.NewClient(ctx.Storage)
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			data, mime, err := cClient.DownloadMedia(ctxTimeout, targetURL, false)
+			cancel()
+			if err == nil && len(data) > 0 {
+				if mime == "image/gif" {
+					if mp4, convErr := convertGIFToMP4(data); convErr == nil && len(mp4) > 0 {
+						return mp4, "video/mp4", true, nil
+					}
+				}
+				isGif := strings.Contains(targetURL, "tweet_video")
+				return data, mime, isGif, nil
+			}
+		}
+
+		// 3. Fallback adicional do Twitter se FixTweet falhou anteriormente
+		if isTwitter {
+			if fxData, fxMime, fxIsGif, fxErr := downloadTwitterFixTweet(targetURL); fxErr == nil && len(fxData) > 0 {
+				return fxData, fxMime, fxIsGif, nil
 			}
 		}
 	}
 
 	// 3. Fallback to yt-dlp
-	return downloadVideoYTDLP(targetURL)
+	data, mime, err := downloadVideoYTDLP(targetURL)
+	if err != nil {
+		return nil, "", false, err
+	}
+	if mime == "image/gif" {
+		if mp4, convErr := convertGIFToMP4(data); convErr == nil && len(mp4) > 0 {
+			return mp4, "video/mp4", true, nil
+		}
+	}
+	isGif := strings.Contains(targetURL, "tweet_video")
+	return data, mime, isGif, nil
 }
 
 func downloadAndSendSocialMedia(ctx *Context, platformName, exampleURL string) error {
@@ -412,7 +497,7 @@ func downloadAndSendSocialMedia(ctx *Context, platformName, exampleURL string) e
 
 	_ = ctx.React("⏳")
 
-	mediaBytes, mime, err := downloadVideoAdaptive(ctx, link)
+	mediaBytes, mime, isGif, err := downloadVideoAdaptive(ctx, link)
 	if err != nil {
 		if strings.HasPrefix(err.Error(), "⚠️") {
 			_ = ctx.React("⚠️")
@@ -422,7 +507,9 @@ func downloadAndSendSocialMedia(ctx *Context, platformName, exampleURL string) e
 		return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar %s: %v", platformName, err))
 	}
 
-	if strings.HasPrefix(mime, "image/") {
+	if isGif {
+		err = ctx.SendVideoQuoted(mediaBytes, "video/mp4", "", true)
+	} else if strings.HasPrefix(mime, "image/") {
 		err = ctx.SendImageQuoted(mediaBytes, mime, fmt.Sprintf("📰 Mídia do %s baixada com sucesso!", platformName))
 	} else {
 		err = ctx.SendVideoQuoted(mediaBytes, mime, "", false)
@@ -497,7 +584,7 @@ func RegisterMediaDLCommands(r *Registry) {
 
 			_ = ctx.React("⏳")
 
-			videoBytes, mime, err := downloadVideoAdaptive(ctx, query)
+			videoBytes, mime, isGif, err := downloadVideoAdaptive(ctx, query)
 			if err != nil {
 				if strings.HasPrefix(err.Error(), "⚠️") {
 					_ = ctx.React("⚠️")
@@ -507,7 +594,9 @@ func RegisterMediaDLCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar vídeo: %v", err))
 			}
 
-			if strings.HasPrefix(mime, "image/") {
+			if isGif {
+				err = ctx.SendVideoQuoted(videoBytes, "video/mp4", "", true)
+			} else if strings.HasPrefix(mime, "image/") {
 				err = ctx.SendImageQuoted(videoBytes, mime, "")
 			} else {
 				err = ctx.SendVideoQuoted(videoBytes, mime, "", false)

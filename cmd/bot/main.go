@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+
 	"caipirinha/internal/bot"
 	"caipirinha/internal/commands"
 	"caipirinha/internal/config"
@@ -51,6 +52,8 @@ func main() {
 	commands.RegisterAdminCommands(registry)
 	commands.RegisterStickerCommands(registry)
 	commands.RegisterGameCommands(registry)
+	commands.RegisterExtraGameCommands(registry)
+	commands.RegisterADMCommand(registry)
 	commands.RegisterMediaDLCommands(registry)
 	commands.RegisterExtraUtilCommands(registry)
 	commands.RegisterChatCommands(registry)
@@ -59,9 +62,12 @@ func main() {
 	commands.RegisterTTPCommands(registry)
 	commands.RegisterEconomyCommands(registry)
 	commands.RegisterSocialCommands(registry)
+	commands.RegisterSocialActionCommands(registry)
 	commands.RegisterRPGGameCommands(registry)
 	commands.RegisterBrazilUtilCommands(registry)
 	commands.RegisterOwnerCobaltCommands(registry)
+	commands.RegisterActivityCommands(registry)
+	commands.RegisterGamblingPvPCommands(registry)
 	log.Printf("[INFO] %d comandos registrados com sucesso.", len(registry.All()))
 
 	// Initialize WhatsApp client
@@ -75,10 +81,13 @@ func main() {
 	handler.Register()
 
 	// Connect and handle QR code / Pair Code
+
 	err = bot.Start(client, cfg.PairPhone)
 	if err != nil {
 		log.Fatalf("[FATAL] Erro ao iniciar cliente: %v", err)
 	}
+
+
 
 	// Wait for graceful shutdown
 	sigChan := make(chan os.Signal, 1)

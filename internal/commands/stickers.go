@@ -316,7 +316,7 @@ func isSocialMediaURL(rawURL string) bool {
 
 func downloadMediaForSticker(ctx *Context, targetURL string) ([]byte, bool, error) {
 	if isSocialMediaURL(targetURL) {
-		data, mime, err := downloadVideoAdaptive(ctx, targetURL)
+		data, mime, _, err := downloadVideoAdaptive(ctx, targetURL)
 		if err != nil {
 			return nil, false, err
 		}
@@ -347,7 +347,7 @@ func downloadMediaForSticker(ctx *Context, targetURL string) ([]byte, bool, erro
 		}
 	}
 
-	data, mime, err := downloadVideoAdaptive(ctx, targetURL)
+	data, mime, _, err := downloadVideoAdaptive(ctx, targetURL)
 	if err != nil {
 		return nil, false, err
 	}

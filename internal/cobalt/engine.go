@@ -82,6 +82,13 @@ func stripTrackingParams(rawURL string) string {
 		host == "vt.tiktok.com" || host == "vm.tiktok.com" || host == "twitter.com" || host == "x.com" ||
 		host == "fb.watch" {
 		u.RawQuery = ""
+		if host == "twitter.com" || host == "x.com" {
+			for _, pfx := range []string{"/photo/", "/video/"} {
+				if idx := strings.Index(strings.ToLower(u.Path), pfx); idx != -1 {
+					u.Path = u.Path[:idx]
+				}
+			}
+		}
 		return u.String()
 	}
 
@@ -186,9 +193,13 @@ func (c *Client) DownloadMedia(ctx context.Context, mediaURL string, isAudioOnly
 		return nil, "", fmt.Errorf("URL inválida: informe um link com protocolo http:// ou https:// (recebido: %s)", mediaURL)
 	}
 
-	candidates, err := c.Storage.GetBestCobaltInstances(4)
-	if err != nil {
-		candidates = nil
+	var candidates []storage.CobaltInstance
+	if c.Storage != nil {
+		var err error
+		candidates, err = c.Storage.GetBestCobaltInstances(4)
+		if err != nil {
+			candidates = nil
+		}
 	}
 
 	var instanceURLs []string

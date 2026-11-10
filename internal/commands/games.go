@@ -47,7 +47,7 @@ func RegisterGameCommands(r *Registry) {
 	// Cassino / Caça-Níqueis
 	r.Register(&Command{
 		Name:        "cassino",
-		Aliases:     []string{"spin", "slot", "slots"},
+		Aliases:     []string{"roleta", "spin", "slot", "slots", "cacaniqueis"},
 		Description: "Jogue no caça-níqueis virtual",
 		Category:    "Jogos",
 		Handler: func(ctx *Context) error {
@@ -177,8 +177,8 @@ func RegisterGameCommands(r *Registry) {
 
 	// Roleta Russa
 	r.Register(&Command{
-		Name:         "roleta",
-		Aliases:      []string{"roletarussa", "russianroulette"},
+		Name:         "roletarussa",
+		Aliases:      []string{"russianroulette", "roletaletal"},
 		Description:  "Gira o tambor e puxa o gatilho na roleta russa do grupo",
 		Category:     "Jogos",
 		RequireGroup: true,
@@ -287,8 +287,13 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			victimPhone := ctx.GetUserPhone(targets[0])
 			thiefPhone := ctx.GetUserPhone(ctx.Sender)
 
+			isBankHack := false
 			if victimEco.Balance < 50 {
-				return ctx.ReplyQuoted(fmt.Sprintf("💸 @%s está mais liso que sabonete molhado! Não tem nem 50 moedas para valer o risco do roubo.", victimPhone))
+				if victimEco.BankBalance >= 100 {
+					isBankHack = true
+				} else {
+					return ctx.ReplyQuoted(fmt.Sprintf("💸 @%s está mais liso que sabonete molhado! Não tem nem 50 moedas na carteira nem 100 no banco para valer o risco do roubo.", victimPhone))
+				}
 			}
 
 			thiefEco, err := ctx.Storage.GetUserEconomy(thiefJID)
@@ -304,10 +309,8 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			// 4.1 Verifica se a vítima possui Escudo Tático ativo
 			if victimEco.ShieldUntil > time.Now().Unix() {
 				shieldRoll := rand.Intn(100) + 1 // 1 a 100
-				// O Escudo confere 80% de chance de defesa impenetrável contra assaltos
 				if shieldRoll <= 80 {
 					_ = ctx.React("🛡️")
-					// Contra-ataque de choque: ladrão toma choque e paga indenização de 50 moedas (ou o que tiver)
 					shockFine := 50
 					if thiefEco.Balance < shockFine {
 						shockFine = thiefEco.Balance
@@ -320,18 +323,64 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 					hours := int(remDuration.Hours())
 					mins := int(remDuration.Minutes()) % 60
 
-					return ctx.ReplyQuoted(fmt.Sprintf(
-						"🛡️⚡ *DEFESA IMPENETRÁVEL! ESCUDO ATIVADO!* ⚡🛡️\n\n"+
-							"@%s tentou assaltar @%s, mas colidiu de frente contra um *Escudo Tático / Campo de Força*!\n\n"+
-							"⚡ O escudo repeliu o ataque com uma descarga elétrica de 10.000 Volts!\n"+
-							"💸 @%s tomou um choque violento e deixou cair *%d moedas* para @%s!\n"+
-							"🔒 *Vítima:* Saldo da carteira 100%% protegido (escudo ativo por mais %dh %02dm)!\n"+
-							"💡 *Dica:* Digite `%sescudo` para ativar a sua proteção também!",
-						thiefPhone, victimPhone, thiefPhone, shockFine, victimPhone, hours, mins, ctx.Config.Prefix))
+					targetType := "carteira"
+					if isBankHack {
+						targetType = "conta bancária"
+					}
+
+					return ctx.ReplyQuoted(fmt.Sprintf("🛡️⚡ *DEFESA IMPENETRÁVEL! ESCUDO ATIVADO!* ⚡🛡️\n\n@%s tentou invadir a %s de @%s, mas colidiu de frente contra um *Escudo Tático / Firewall Blindado*!\n\n⚡ O escudo repeliu o ataque com uma descarga elétrica de 10.000 Volts!\n💸 @%s tomou um choque violento e deixou cair *%d moedas* para @%s!\n🔒 *Vítima:* Saldo 100%% protegido (escudo ativo por mais %dh %02dm)!\n💡 *Dica:* Digite `%sescudo` para ativar a sua proteção também!", thiefPhone, targetType, victimPhone, thiefPhone, shockFine, victimPhone, hours, mins, ctx.Config.Prefix))
 				}
 			}
 
-			// 5. Chance de sucesso (Iris formula: base 40% + (nivel * 2), max 75%)
+			// CENÁRIO A: GOLPE DO PIX / INVASÃO DE CONTA BANCÁRIA (Quando a vítima guarda tudo no cofre do banco)
+			if isBankHack {
+				chance := 30 + (thiefEco.Level * 1)
+				if chance > 55 {
+					chance = 55
+				}
+				roll := rand.Intn(100) + 1
+
+				if roll <= chance {
+					pct := 0.05 + (rand.Float64() * 0.10)
+					stealAmount := int(float64(victimEco.BankBalance) * pct)
+					if stealAmount < 50 {
+						stealAmount = 50
+					}
+					if stealAmount > 3000 {
+						stealAmount = 3000
+					}
+					if stealAmount > victimEco.BankBalance {
+						stealAmount = victimEco.BankBalance
+					}
+
+					actualStolen, err := ctx.Storage.StealBankBalance(victimJID, thiefJID, stealAmount)
+					if err != nil {
+						return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao processar invasão bancária: %v", err))
+					}
+
+					_, _, _, _ = ctx.Storage.AddXP(thiefJID, 35)
+					_ = ctx.React("💳")
+					return ctx.ReplyQuoted(fmt.Sprintf("💳📱 *GOLPE DO PIX / CONTA BANCÁRIA INVADIDA!* 🕵️‍♂️💸\n\n@%s viu que @%s não tinha nada na carteira e aplicou um *Golpe Hacker / Clone de Chip* direto no cofre do banco!\n\n💸 *Valor drenado do cofre:* *%d moedas*!\n💰 *Seu novo saldo na carteira:* %d moedas\n⭐ *+35 XP de hacker cibernético*", thiefPhone, victimPhone, actualStolen, thiefEco.Balance+actualStolen))
+				}
+
+				fine := 150
+				if thiefEco.Balance < fine {
+					fine = thiefEco.Balance
+				}
+				if fine > 0 {
+					_, _ = ctx.Storage.TransferBalance(thiefJID, victimJID, fine)
+				}
+
+				prisonDuration := 15 * time.Minute
+				stealMutex.Lock()
+				prisonUntil[thiefJID] = time.Now().Add(prisonDuration)
+				stealMutex.Unlock()
+
+				_ = ctx.React("🚨")
+				return ctx.ReplyQuoted(fmt.Sprintf("🚨📱 *SISTEMA ANTIFRAUDE DO BANCO ACIONADO!* 🚓⛓️\n\n@%s tentou invadir o cofre bancário de @%s, mas o banco detectou a transação fraudulenta e bloqueou o acesso!\n\n🚓 A polícia cibernética rastreou o IP e mandou @%s direto pra tranca por *15 minutos*!\n💸 Multa por tentativa de fraude bancária: *%d moedas* debitadas e pagas para @%s!", thiefPhone, victimPhone, thiefPhone, fine, victimPhone))
+			}
+
+			// CENÁRIO B: ROUBO COMUM NA CARTEIRA
 			chance := 40 + (thiefEco.Level * 2)
 			if chance > 75 {
 				chance = 75
@@ -374,7 +423,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 					return ctx.ReplyQuoted(fmt.Sprintf("🔥👑 *O GOLPE DO SÉCULO!* 👑🔥\n\n@%s aplicou um golpe de mestre e limpou TUDO de @%s!\n💸 *Saque total:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+25 XP de malandragem*", thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount))
 				}
 
-				return ctx.ReplyQuoted(fmt.Sprintf("🥷 *ROUBO COM SUCESSO!* 💰\n\n@%s bateu a carteira de @%s sorrateiramente!\n💸 *Valor surrupiado:* %d moedas\n💰 *Seu novo saldo:* %d moedas\n⭐ *+25 XP de malandragem*", thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount))
+				return ctx.ReplyQuoted(fmt.Sprintf("🥷 *ROUBO COM SUCESSO!* 💰\n\n@%s bateu a carteira de @%s sorrateiramente!\n💸 *Valor surrupiado:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+25 XP de malandragem*", thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount))
 			}
 
 			// FRACASSO: POLÍCIA FLAGROU!

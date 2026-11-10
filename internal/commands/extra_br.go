@@ -180,7 +180,7 @@ func RegisterBrazilUtilCommands(r *Registry) {
 				return fmt.Sprintf("%.2f", f)
 			}
 
-			msg := fmt.Sprintf("╭─── 📈 *MERCADO FINANCEIRO* ───╮\n"+
+			msg := fmt.Sprintf("📈 *MERCADO FINANCEIRO*\n\n"+
 				"💵 *Dólar Comercial (USD)*\n"+
 				"├ 💰 Valor: *R$ %s*\n"+
 				"├ 📊 Variação: *%s%%*\n"+
@@ -192,8 +192,7 @@ func RegisterBrazilUtilCommands(r *Registry) {
 				"🪙 *Bitcoin (BTC)*\n"+
 				"├ 💰 Valor: *R$ %s*\n"+
 				"├ 📊 Variação: *%s%%*\n"+
-				"└ 📈 Máx: R$ %s | 📉 Mín: R$ %s\n"+
-				"╰───────────────────────────────╯\n"+
+				"└ 📈 Máx: R$ %s | 📉 Mín: R$ %s\n\n"+
 				"🕒 *Atualizado:* %s",
 				formatMoney(quotes.USDBRL.Bid), quotes.USDBRL.PctChange, formatMoney(quotes.USDBRL.High), formatMoney(quotes.USDBRL.Low),
 				formatMoney(quotes.EURBRL.Bid), quotes.EURBRL.PctChange, formatMoney(quotes.EURBRL.High), formatMoney(quotes.EURBRL.Low),

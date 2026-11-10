@@ -9,9 +9,9 @@ import (
 
 func UICardHeader(title, subtitle string) string {
 	if subtitle != "" {
-		return fmt.Sprintf("╭── %s ──╮\n│  _%s_\n╰──────────────────────────╯\n\n", title, subtitle)
+		return fmt.Sprintf("%s\n_%s_\n\n", title, subtitle)
 	}
-	return fmt.Sprintf("╭── %s ──╮\n╰──────────────────────────╯\n\n", title)
+	return fmt.Sprintf("%s\n\n", title)
 }
 
 func UIDivider() string {

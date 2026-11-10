@@ -157,6 +157,61 @@ func (c *Context) extractMentionedJIDs(text string) []string {
 
 // GetUserPhone returns a clean, human-readable phone number (e.g. 5565...) for a JID,
 // resolving internal WhatsApp LIDs to the participant's actual phone number in groups.
+// GetUserName returns a user display name (PushName, FullName, FirstName) if available,
+// falling back to their full phone number (e.g. 5565996295932).
+func (c *Context) GetUserName(jid types.JID) string {
+	if jid.IsEmpty() {
+		return ""
+	}
+	targetNonAD := jid.ToNonAD()
+	if c.Event != nil && c.Sender.ToNonAD() == targetNonAD && c.Event.Info.PushName != "" {
+		return c.Event.Info.PushName
+	}
+	phone := c.GetUserPhone(jid)
+	if c.Client != nil && c.Client.Store != nil && c.Client.Store.Contacts != nil {
+		contact, err := c.Client.Store.Contacts.GetContact(context.Background(), targetNonAD)
+		if err == nil && contact.Found {
+			if contact.PushName != "" {
+				return contact.PushName
+			}
+			if contact.FullName != "" {
+				return contact.FullName
+			}
+			if contact.FirstName != "" {
+				return contact.FirstName
+			}
+			if contact.BusinessName != "" {
+				return contact.BusinessName
+			}
+		}
+		if jid.Server == "lid" && phone != "" {
+			phoneJID := types.NewJID(phone, types.DefaultUserServer)
+			contact, err := c.Client.Store.Contacts.GetContact(context.Background(), phoneJID)
+		if err == nil && contact.Found {
+				if contact.PushName != "" {
+					return contact.PushName
+				}
+				if contact.FullName != "" {
+					return contact.FullName
+				}
+				if contact.FirstName != "" {
+					return contact.FirstName
+				}
+				if contact.BusinessName != "" {
+					return contact.BusinessName
+				}
+			}
+		}
+	}
+	if phone != "" {
+		return phone
+	}
+	if jid.User != "" {
+		return jid.User
+	}
+	return "Desconhecido"
+}
+
 func (c *Context) GetUserPhone(jid types.JID) string {
 	if jid.IsEmpty() {
 		return ""
@@ -790,4 +845,35 @@ func (r *Registry) Get(name string) *Command {
 
 func (r *Registry) All() []*Command {
 	return r.list
+}
+
+// UnwrapMessage extracts the underlying message from Ephemeral, ViewOnce, DocumentWithCaption, etc.
+func UnwrapMessage(msg *waE2E.Message) *waE2E.Message {
+	if msg == nil {
+		return nil
+	}
+	for {
+		if msg.EphemeralMessage != nil && msg.EphemeralMessage.Message != nil {
+			msg = msg.EphemeralMessage.Message
+			continue
+		}
+		if msg.ViewOnceMessage != nil && msg.ViewOnceMessage.Message != nil {
+			msg = msg.ViewOnceMessage.Message
+			continue
+		}
+		if msg.ViewOnceMessageV2 != nil && msg.ViewOnceMessageV2.Message != nil {
+			msg = msg.ViewOnceMessageV2.Message
+			continue
+		}
+		if msg.ViewOnceMessageV2Extension != nil && msg.ViewOnceMessageV2Extension.Message != nil {
+			msg = msg.ViewOnceMessageV2Extension.Message
+			continue
+		}
+		if msg.DocumentWithCaptionMessage != nil && msg.DocumentWithCaptionMessage.Message != nil {
+			msg = msg.DocumentWithCaptionMessage.Message
+			continue
+		}
+		break
+	}
+	return msg
 }

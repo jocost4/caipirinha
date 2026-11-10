@@ -20,19 +20,16 @@ func RegisterOwnerCobaltCommands(r *Registry) {
 		Handler: func(ctx *Context) error {
 			p := ctx.Config.Prefix
 			msg := fmt.Sprintf(
-				"╭━━━〔 🛠️ *PAINEL DO DONO* 〕━━━╮\n" +
-					"┃ Olá, Chefe! Comandos restritos de gestão:\n" +
-					"┃\n" +
-					"┃ 📥 *GESTÃO DO POOL COBALT:*\n" +
-					"┃ • `%scobalt status` : Lista as instâncias e saúde\n" +
-					"┃ • `%scobalt test`   : Testa ping de todas agora\n" +
-					"┃ • `%scobalt reset`  : Reseta quarentena e falhas\n" +
-					"┃ • `%scobalt add <url>` : Cadastra nova instância\n" +
-					"┃ • `%scobalt del <id>`  : Remove uma instância\n" +
-					"┃\n" +
-					"┃ ⚙️ *SISTEMA:*\n" +
-					"┃ • `%sstats` : Consumo de RAM e uptime\n" +
-					"╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯",
+				"🛠️ *PAINEL DO DONO*\n" +
+					"_Olá, Chefe! Comandos restritos de gestão:_\n\n" +
+					"📥 *GESTÃO DO POOL COBALT:*\n" +
+					"• `%scobalt status` : Lista as instâncias e saúde\n" +
+					"• `%scobalt test`   : Testa ping de todas agora\n" +
+					"• `%scobalt reset`  : Reseta quarentena e falhas\n" +
+					"• `%scobalt add <url>` : Cadastra nova instância\n" +
+					"• `%scobalt del <id>`  : Remove uma instância\n\n" +
+					"⚙️ *SISTEMA:*\n" +
+					"• `%sstats` : Consumo de RAM e uptime",
 				p, p, p, p, p, p,
 			)
 			return ctx.ReplyQuoted(msg)

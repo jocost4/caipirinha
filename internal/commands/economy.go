@@ -83,10 +83,9 @@ func RegisterEconomyCommands(r *Registry) {
 				shieldDesc = fmt.Sprintf("🛡️ _(Protegido por Escudo por %dh%02dm)_", int(remDuration.Hours()), int(remDuration.Minutes())%60)
 			}
 
-			msg := fmt.Sprintf("╭── 💳 *BANCO CAIPIRINHA* ──╮\n" +
-				"│ 👤 *Titular:* @%s\n" +
-				"│ 🎖️ *Patente:* %s (Nível %d)\n" +
-				"╰───────────────────────────╯\n\n" +
+			msg := fmt.Sprintf("💳 *BANCO CAIPIRINHA*\n" +
+				"👤 *Titular:* @%s\n" +
+				"🎖️ *Patente:* %s (Nível %d)\n\n" +
 				"💵 *SALDO DISPONÍVEL*\n" +
 				"├ 👛 Carteira: *%d moedas* %s\n" +
 				"├ 🏦 Cofre do Banco: *%d moedas* 🛡️ _(100%% seguro)_\n" +
@@ -200,10 +199,9 @@ func RegisterEconomyCommands(r *Registry) {
 
 			_ = ctx.React("💰")
 			rank := GetMilitaryRank(data.Level)
-			msg := fmt.Sprintf("╭── 💳 *BANCO CAIPIRINHA* ──╮\n"+
-				"│ 👤 *Titular:* @%s\n"+
-				"│ 🎖️ *Patente:* %s (Nível %d)\n"+
-				"╰───────────────────────────╯\n\n"+
+			msg := fmt.Sprintf("💳 *BANCO CAIPIRINHA*\n"+
+				"👤 *Titular:* @%s\n"+
+				"🎖️ *Patente:* %s (Nível %d)\n\n"+
 				"💵 *SALDO ATUAL*\n"+
 				"├ 👛 Carteira: *%d moedas*\n"+
 				"└ ⭐ Experiência: *%d XP*\n"+
@@ -562,13 +560,12 @@ func RegisterEconomyCommands(r *Registry) {
 				mins := int(remDuration.Minutes()) % 60
 				_ = ctx.React("🛡️")
 				return ctx.ReplyQuoted(fmt.Sprintf(
-					"╭── 🛡️ *STATUS DO ESCUDO* ──╮\n"+
-						"│ 👤 *Usuário:* @%s\n"+
-						"│ 🛡️ *Status:* ATIVO ✅\n"+
-						"│ ⏳ *Tempo Restante:* %dh %02dm\n"+
-						"│ 🎲 *Chance de Defesa:* 80%%\n"+
-						"│ ⚡ *Contra-ataque:* Eletrocuta o ladrão\n"+
-						"╰───────────────────────────╯\n\n"+
+					"🛡️ *STATUS DO ESCUDO*\n"+
+						"👤 *Usuário:* @%s\n"+
+						"🛡️ *Status:* ATIVO ✅\n"+
+						"⏳ *Tempo Restante:* %dh %02dm\n"+
+						"🎲 *Chance de Defesa:* 80%%\n"+
+						"⚡ *Contra-ataque:* Eletrocuta o ladrão\n\n"+
 						"💡 Para acumular mais +24 horas (200 moedas), digite:\n"+
 						"`%sescudo comprar`",
 					ctx.GetUserPhone(ctx.Sender), hours, mins, ctx.Config.Prefix))
@@ -577,15 +574,13 @@ func RegisterEconomyCommands(r *Registry) {
 			// Se inativo, exibe apresentação e instrução de compra
 			_ = ctx.React("🛡️")
 			return ctx.ReplyQuoted(fmt.Sprintf(
-				"╭── 🛡️ *ESCUDO DE PROTEÇÃO* ──╮\n"+
-					"│ Proteja suas moedas na carteira contra /assaltar!\n"+
-					"│\n"+
-					"│ 🛡️ *Status Atual:* INATIVO ❌\n"+
-					"│ 💰 *Custo:* %d moedas\n"+
-					"│ ⏳ *Duração:* 24 horas de proteção\n"+
-					"│ 🎲 *Eficácia:* 80%% de chance de repelir assaltos\n"+
-					"│ ⚡ *Choque Tático:* O ladrão toma choque e te paga moedas!\n"+
-					"╰────────────────────────────╯\n\n"+
+				"🛡️ *ESCUDO DE PROTEÇÃO*\n"+
+					"_Proteja suas moedas na carteira contra /assaltar!_\n\n"+
+					"🛡️ *Status Atual:* INATIVO ❌\n"+
+					"💰 *Custo:* %d moedas\n"+
+					"⏳ *Duração:* 24 horas de proteção\n"+
+					"🎲 *Eficácia:* 80%% de chance de repelir assaltos\n"+
+					"⚡ *Choque Tático:* O ladrão toma choque e te paga moedas!\n\n"+
 					"👉 Para ativar o escudo agora, digite:\n"+
 					"`%sescudo comprar`",
 				cost, ctx.Config.Prefix))

@@ -41,33 +41,6 @@ type WordItem struct {
 	Clue string
 }
 
-var gameWords = []WordItem{
-	{"BANANA", "Comida / Fruta"},
-	{"CHOCOLATE", "Comida / Doce"},
-	{"PIZZA", "Comida / Fast Food"},
-	{"HAMBURGUER", "Comida / Lanche"},
-	{"MELANCIA", "Comida / Fruta"},
-	{"NETFLIX", "Aplicativo / Streaming"},
-	{"WHATSAPP", "Aplicativo / Mensagens"},
-	{"YOUTUBE", "Aplicativo / Vídeos"},
-	{"SPOTIFY", "Aplicativo / Música"},
-	{"INSTAGRAM", "Aplicativo / Rede Social"},
-	{"COMPUTADOR", "Tecnologia / Eletrônico"},
-	{"TECLADO", "Tecnologia / Periférico"},
-	{"CELULAR", "Tecnologia / Dispositivo"},
-	{"GUITARRA", "Instrumento Musical"},
-	{"FUTEBOL", "Esporte / Paixão Nacional"},
-	{"CAIPIRINHA", "Bebida Típica Brasileira"},
-	{"PARADOXO", "Filosofia / Conceito"},
-	{"NARUTO", "Anime / Personagem"},
-	{"GOKU", "Anime / Guerreiro Saiyajin"},
-	{"PIKACHU", "Anime / Pokémon Elétrico"},
-	{"ASTRONAUTA", "Profissão / Espaço"},
-	{"DINOSSAURO", "Animal Pré-histórico"},
-	{"GIRAFA", "Animal / Pescoçudo"},
-	{"ELEFANTE", "Animal / Tromba Grande"},
-	{"TUBARAO", "Animal Marinho / Predador"},
-}
 
 func scrambleWord(s string) string {
 	runes := []rune(s)
@@ -206,7 +179,7 @@ func RegisterRPGGameCommands(r *Registry) {
 			}
 
 			// Pick a random word
-			item := gameWords[rand.Intn(len(gameWords))]
+			item := getRandomWordNoRepeat()
 			scrambled := scrambleWord(item.Original)
 
 			newSess := &AnagramSession{
@@ -254,7 +227,7 @@ func RegisterRPGGameCommands(r *Registry) {
 
 			// If no session exists or user typed !forca novo / !forca reset
 			if !exists || (len(ctx.Args) > 0 && (ctx.Args[0] == "novo" || ctx.Args[0] == "reset")) {
-				item := gameWords[rand.Intn(len(gameWords))]
+				item := getRandomWordNoRepeat()
 				newSess := &HangmanSession{
 					Word:           item.Original,
 					Clue:           item.Clue,

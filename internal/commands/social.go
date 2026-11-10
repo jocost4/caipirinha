@@ -174,40 +174,7 @@ func RegisterSocialCommands(r *Registry) {
 		},
 	})
 
-	// !tapa / !slap
-	r.Register(&Command{
-		Name:         "tapa",
-		Aliases:      []string{"slap", "bofete"},
-		Description:  "Dá um tapa virtual em outro membro do grupo",
-		Category:     "Social & Diversão",
-		RequireGroup: true,
-		Handler: func(ctx *Context) error {
-			targets := getTargetJIDs(ctx)
-			if len(targets) == 0 {
-				return ctx.ReplyQuoted(fmt.Sprintf("👋 Mencione ou cite a mensagem de quem você quer dar um tapa!\nExemplo: `%stapa @usuario`", ctx.Config.Prefix))
-			}
-			_ = ctx.React("👋")
-			return ctx.ReplyQuoted(fmt.Sprintf("👋💥 *POW!* @%s deu um tapa estalado na cara de @%s!", ctx.GetUserPhone(ctx.Sender), ctx.GetUserPhone(targets[0])))
-		},
-	})
-
-	// !beijar / !kiss
-	r.Register(&Command{
-		Name:         "beijar",
-		Aliases:      []string{"kiss", "beijo"},
-		Description:  "Dá um beijo carinhoso em outro membro do grupo",
-		Category:     "Social & Diversão",
-		RequireGroup: true,
-		Handler: func(ctx *Context) error {
-			targets := getTargetJIDs(ctx)
-			if len(targets) == 0 {
-				return ctx.ReplyQuoted(fmt.Sprintf("💋 Mencione ou cite quem você quer beijar!\nExemplo: `%sbeijar @usuario`", ctx.Config.Prefix))
-			}
-			_ = ctx.React("😘")
-			return ctx.ReplyQuoted(fmt.Sprintf("💋✨ @%s deu um beijo cheio de carinho em @%s! Que fofos! 💕", ctx.GetUserPhone(ctx.Sender), ctx.GetUserPhone(targets[0])))
-		},
-	})
-
+RegisterSocialActionCommands(r)
 	// !conselho / !conselhob (Provérbios e reflexões)
 	r.Register(&Command{
 		Name:        "conselho",
@@ -560,11 +527,10 @@ func RegisterSocialCommands(r *Registry) {
 			minutes := int(duration.Minutes()) % 60
 
 			_ = ctx.React("💍")
-			msg := fmt.Sprintf("╭── 💍 *CERTIDÃO DE CASAMENTO* ──╮\n"+
-				"│ 👰🤵 *Cônjuges:* @%s ❤️ @%s\n"+
-				"│ 📅 *Data:* %s\n"+
-				"│ ⏳ *Tempo Juntos:* %d dias, %d h e %d min\n"+
-				"╰────────────────────────────────╯\n\n"+
+			msg := fmt.Sprintf("💍 *CERTIDÃO DE CASAMENTO*\n"+
+				"👰🤵 *Cônjuges:* @%s ❤️ @%s\n"+
+				"📅 *Data:* %s\n"+
+				"⏳ *Tempo Juntos:* %d dias, %d h e %d min\n\n"+
 				"💕 _\"O amor não se vê com os olhos, mas com o coração.\"_",
 				targetPhone, pPhone,
 				marriage.MarriedAt.Format("02/01/2006 às 15:04"),
