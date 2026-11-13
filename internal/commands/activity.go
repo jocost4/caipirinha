@@ -3,10 +3,13 @@ package commands
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"caipirinha/internal/storage"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
@@ -23,6 +26,74 @@ var (
 	kickMutex    sync.Mutex
 	pendingKicks = make(map[string]*pendingKickState) // groupJID -> pendingKickState
 )
+
+// getParticipantActivity resolves and merges member activity across LID, Phone JID, and user IDs
+func getParticipantActivity(p types.GroupParticipant, activities map[string]*storage.MemberActivity, db *storage.DB) *storage.MemberActivity {
+	var merged *storage.MemberActivity
+	seen := make(map[string]bool)
+
+	checkKey := func(k string) {
+		if k == "" || seen[k] {
+			return
+		}
+		seen[k] = true
+		if act, ok := activities[k]; ok && act != nil {
+			if merged == nil {
+				c := *act
+				merged = &c
+			} else {
+				merged.MessageCount += act.MessageCount
+				if act.LastMessageAt.After(merged.LastMessageAt) {
+					merged.LastMessageAt = act.LastMessageAt
+				}
+			}
+		}
+	}
+
+	if !p.JID.IsEmpty() {
+		checkKey(p.JID.ToNonAD().String())
+		checkKey(p.JID.User)
+	}
+	if !p.LID.IsEmpty() {
+		checkKey(p.LID.ToNonAD().String())
+		checkKey(p.LID.User)
+	}
+	if !p.PhoneNumber.IsEmpty() {
+		checkKey(p.PhoneNumber.ToNonAD().String())
+		checkKey(p.PhoneNumber.User)
+	}
+
+	// Also perform database LID <-> PN reverse lookup if not found yet
+	if merged == nil && db != nil {
+		if p.LID.User != "" {
+			if pn, err := db.GetPNFromLID(p.LID.User); err == nil && pn != "" {
+				checkKey(pn + "@s.whatsapp.net")
+				checkKey(pn)
+			}
+		}
+		if p.PhoneNumber.User != "" {
+			if lid, err := db.GetLIDFromPN(p.PhoneNumber.User); err == nil && lid != "" {
+				checkKey(lid + "@lid")
+				checkKey(lid)
+			}
+		}
+		if p.JID.User != "" {
+			if p.JID.Server != "lid" {
+				if lid, err := db.GetLIDFromPN(p.JID.User); err == nil && lid != "" {
+					checkKey(lid + "@lid")
+					checkKey(lid)
+				}
+			} else {
+				if pn, err := db.GetPNFromLID(p.JID.User); err == nil && pn != "" {
+					checkKey(pn + "@s.whatsapp.net")
+					checkKey(pn)
+				}
+			}
+		}
+	}
+
+	return merged
+}
 
 func RegisterActivityCommands(r *Registry) {
 	// Top Mensagens / Contador de Atividade no Grupo
@@ -58,6 +129,16 @@ func RegisterActivityCommands(r *Registry) {
 				phone := s.UserJID
 				if idx := strings.Index(phone, "@"); idx != -1 {
 					phone = phone[:idx]
+				}
+				// If phone is LID (e.g. 14-15 digits), resolve to real phone number
+				resolved := ctx.GetUserPhone(types.NewJID(phone, "lid"))
+				if resolved != "" && resolved != phone {
+					phone = resolved
+				}
+				if len(phone) >= 14 && ctx.Storage != nil {
+					if pn, err := ctx.Storage.GetPNFromLID(phone); err == nil && pn != "" {
+						phone = pn
+					}
 				}
 				sb.WriteString(fmt.Sprintf("%s *@%s* ➔ *%d* msgs\n", prefix, phone, s.MessageCount))
 			}
@@ -109,45 +190,86 @@ func RegisterActivityCommands(r *Registry) {
 			}
 
 			botJID := ""
+			botPhone := ""
 			if ctx.Client.Store != nil && ctx.Client.Store.ID != nil {
 				botJID = ctx.Client.Store.ID.ToNonAD().String()
+				botPhone = ctx.Client.Store.ID.User
 			}
 
-			var inactiveList []string
+			type inactiveItem struct {
+				Phone         string
+				LastMessageAt time.Time
+				MessageCount  int
+				NeverSpoke    bool
+			}
+
+			var inactiveList []inactiveItem
+			adminsProtected := 0
 			cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
 
 			for _, p := range info.Participants {
 				pJID := p.JID.ToNonAD().String()
-				if pJID == botJID {
+				if pJID == botJID || (botPhone != "" && (p.PhoneNumber.User == botPhone || p.JID.User == botPhone)) {
 					continue
 				}
 				// Administradores nunca são marcados como inativos para remoção
 				if p.IsAdmin || p.IsSuperAdmin {
+					adminsProtected++
 					continue
 				}
 
-				act, exists := activities[pJID]
-				phone := p.JID.User
-				if p.PhoneNumber.User != "" {
-					phone = p.PhoneNumber.User
+				act := getParticipantActivity(p, activities, ctx.Storage)
+				phone := ctx.GetUserPhone(p.JID)
+				if phone == "" || (len(phone) >= 14 && p.PhoneNumber.User != "") {
+					if p.PhoneNumber.User != "" {
+						phone = p.PhoneNumber.User
+					} else if p.JID.Server != "lid" && p.JID.User != "" {
+						phone = p.JID.User
+					}
 				}
 
-				if !exists || act.MessageCount == 0 {
-					inactiveList = append(inactiveList, fmt.Sprintf("• @%s (Nunca falou)", phone))
+				if act == nil || act.MessageCount == 0 {
+					inactiveList = append(inactiveList, inactiveItem{
+						Phone:        phone,
+						MessageCount: 0,
+						NeverSpoke:   true,
+					})
 				} else if act.LastMessageAt.Before(cutoff) {
-					diffDays := int(time.Since(act.LastMessageAt).Hours() / 24)
-					inactiveList = append(inactiveList, fmt.Sprintf("• @%s (Sem falar há %d dias, %d msgs)", phone, diffDays, act.MessageCount))
+					inactiveList = append(inactiveList, inactiveItem{
+						Phone:         phone,
+						LastMessageAt: act.LastMessageAt,
+						MessageCount:  act.MessageCount,
+						NeverSpoke:    false,
+					})
 				}
 			}
 
 			if len(inactiveList) == 0 {
 				_ = ctx.React("👏")
-				return ctx.ReplyQuoted(fmt.Sprintf("🎉 *Parabéns!* Não foram encontrados membros comuns inativos há mais de *%d dias* neste grupo!", days))
+				return ctx.ReplyQuoted(fmt.Sprintf("🎉 *Parabéns!* Não foram encontrados membros comuns inativos há mais de *%d dias* neste grupo! (%d admins protegidos)", days, adminsProtected))
 			}
+
+			// Ordenação inteligente: primeiro quem nunca falou no grupo, depois quem falou há mais tempo
+			sort.Slice(inactiveList, func(i, j int) bool {
+				if inactiveList[i].NeverSpoke && !inactiveList[j].NeverSpoke {
+					return true
+				}
+				if !inactiveList[i].NeverSpoke && inactiveList[j].NeverSpoke {
+					return false
+				}
+				if !inactiveList[i].NeverSpoke && !inactiveList[j].NeverSpoke {
+					return inactiveList[i].LastMessageAt.Before(inactiveList[j].LastMessageAt)
+				}
+				return inactiveList[i].Phone < inactiveList[j].Phone
+			})
 
 			var sb strings.Builder
 			sb.WriteString(fmt.Sprintf("💤 *MEMBROS INATIVOS NO GRUPO (%d DIAS)* 💤\n", days))
-			sb.WriteString(fmt.Sprintf("Total de inativos: *%d* (admins protegidos)\n\n", len(inactiveList)))
+			sb.WriteString(fmt.Sprintf("Total de inativos: *%d* membros comuns\n", len(inactiveList)))
+			if adminsProtected > 0 {
+				sb.WriteString(fmt.Sprintf("🛡️ *Admins protegidos:* %d (não inclusos para remoção)\n", adminsProtected))
+			}
+			sb.WriteString("\n")
 
 			limitShow := 25
 			for i, item := range inactiveList {
@@ -155,11 +277,19 @@ func RegisterActivityCommands(r *Registry) {
 					sb.WriteString(fmt.Sprintf("\n... e mais *%d* membros inativos.", len(inactiveList)-limitShow))
 					break
 				}
-				sb.WriteString(item + "\n")
+				if item.NeverSpoke {
+					sb.WriteString(fmt.Sprintf("• @%s (Nunca falou no grupo)\n", item.Phone))
+				} else {
+					diffDays := int(time.Since(item.LastMessageAt).Hours() / 24)
+					if diffDays < days {
+						diffDays = days
+					}
+					sb.WriteString(fmt.Sprintf("• @%s (Sem falar há %d dias, %d msgs acumuladas)\n", item.Phone, diffDays, item.MessageCount))
+				}
 			}
 
 			sb.WriteString("\n━━━━━━━━━━━━━━━━━━━━\n")
-			sb.WriteString(fmt.Sprintf("💡 *Aos Administradores:* Para remover todos os inativos deste período com segurança, digite:\n`%skickinativos %d`", ctx.Config.Prefix, days))
+			sb.WriteString(fmt.Sprintf("💡 *Aos Administradores:* Para remover todos os %d inativos deste período com segurança, digite:\n`%skickinativos %d`", len(inactiveList), ctx.Config.Prefix, days))
 
 			return ctx.ReplyQuoted(sb.String())
 		},
@@ -243,8 +373,10 @@ func RegisterActivityCommands(r *Registry) {
 			}
 
 			botJID := ""
+			botPhone := ""
 			if ctx.Client.Store != nil && ctx.Client.Store.ID != nil {
 				botJID = ctx.Client.Store.ID.ToNonAD().String()
+				botPhone = ctx.Client.Store.ID.User
 			}
 
 			var candidates []types.JID
@@ -252,15 +384,15 @@ func RegisterActivityCommands(r *Registry) {
 
 			for _, p := range info.Participants {
 				pJID := p.JID.ToNonAD().String()
-				if pJID == botJID {
+				if pJID == botJID || (botPhone != "" && (p.PhoneNumber.User == botPhone || p.JID.User == botPhone)) {
 					continue
 				}
 				if p.IsAdmin || p.IsSuperAdmin {
 					continue
 				}
 
-				act, exists := activities[pJID]
-				if !exists || act.MessageCount == 0 {
+				act := getParticipantActivity(p, activities, ctx.Storage)
+				if act == nil || act.MessageCount == 0 {
 					candidates = append(candidates, p.JID)
 				} else if act.LastMessageAt.Before(cutoff) {
 					candidates = append(candidates, p.JID)

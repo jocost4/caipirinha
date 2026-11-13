@@ -281,10 +281,18 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		}
 	}
 
-	if isGroup && chat.String() != "" && sender.User != "" {
-		go func(gJID, uJID string) {
-			_ = h.storage.RecordMemberActivity(gJID, uJID)
-		}(chat.String(), sender.ToNonAD().String())
+	// 3. Member Activity Tracking in Groups
+	if !evt.Info.IsFromMe && isGroup && chat.String() != "" && sender.User != "" {
+		isContentMsg := evt.Message != nil && evt.Message.ReactionMessage == nil && evt.Message.ProtocolMessage == nil
+		if isContentMsg {
+			targetJID := sender.ToNonAD().String()
+			if sender.Server == "lid" && !evt.Info.SenderAlt.IsEmpty() && evt.Info.SenderAlt.Server != "lid" {
+				targetJID = evt.Info.SenderAlt.ToNonAD().String()
+			}
+			go func(gJID, uJID string) {
+				_ = h.storage.RecordMemberActivity(gJID, uJID)
+			}(chat.String(), targetJID)
+		}
 	}
 
 	if rawText == "" {
