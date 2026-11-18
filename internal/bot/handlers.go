@@ -353,6 +353,11 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		return
 	}
 
+	callPrefix := matchedPrefix
+	if callPrefix == "" {
+		callPrefix = effectivePrefix
+	}
+
 	ctx := &commands.Context{
 		Client:       h.client,
 		Event:        evt,
@@ -367,7 +372,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		IsGroup:      isGroup,
 		StartTime:    time.Now(),
 		BotStartTime: botStartTime,
-		Prefix:       effectivePrefix,
+		Prefix:       callPrefix,
 	}
 
 	// Check if sender is owner (messages from own phone are always owner)

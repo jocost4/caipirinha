@@ -250,6 +250,9 @@ func ConvertToWebPWithMeta(inputData []byte, isAnimated bool, isCrop bool, meta 
 }
 
 func convertWebPToPNG(inputData []byte) ([]byte, error) {
+	mediaSemaphore <- struct{}{}
+	defer func() { <-mediaSemaphore }()
+
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	inPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_in_%s.webp", randSuffix))
@@ -261,10 +264,14 @@ func convertWebPToPNG(inputData []byte) ([]byte, error) {
 	defer os.Remove(inPath)
 	defer os.Remove(outPath)
 
-	cmd := exec.Command("ffmpeg", "-y", "-i", inPath, "-vframes", "1", outPath)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return nil, fmt.Errorf("ffmpeg error: %v (%s)", err, string(out))
+	// ImageMagick convert handles both static and animated WebP (frame 0)
+	cmd := exec.Command("convert", fmt.Sprintf("%s[0]", inPath), outPath)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		// Fallback to ffmpeg
+		cmdFf := exec.Command("ffmpeg", "-y", "-i", inPath, "-vframes", "1", outPath)
+		if outFf, errFf := cmdFf.CombinedOutput(); errFf != nil {
+			return nil, fmt.Errorf("convert error: %v (%s) | ffmpeg error: %v (%s)", err, string(out), errFf, string(outFf))
+		}
 	}
 
 	return os.ReadFile(outPath)
@@ -277,15 +284,31 @@ func convertWebPToMP4(inputData []byte) ([]byte, error) {
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	inPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_in_%s.webp", randSuffix))
+	gifPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_mid_%s.gif", randSuffix))
 	outPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_out_%s.mp4", randSuffix))
 
 	if err := os.WriteFile(inPath, inputData, 0600); err != nil {
 		return nil, fmt.Errorf("failed to write temp input: %w", err)
 	}
 	defer os.Remove(inPath)
+	defer os.Remove(gifPath)
 	defer os.Remove(outPath)
 
-	cmd := exec.Command("ffmpeg", "-y", "-i", inPath, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-movflags", "+faststart", outPath)
+	// FFmpeg native demuxer does not support animated WebP (ANIM/ANMF chunks).
+	// Convert WebP to GIF first using ImageMagick convert (preserves frame durations),
+	// then convert to MP4 with FFmpeg using libx264, yuv420p, even dimensions and faststart.
+	cmdConv := exec.Command("convert", inPath, gifPath)
+	if outConv, errConv := cmdConv.CombinedOutput(); errConv != nil {
+		// Fallback to direct ffmpeg (works for static or if format differs)
+		cmdDirect := exec.Command("ffmpeg", "-y", "-i", inPath, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-movflags", "+faststart", outPath)
+		outDirect, errDirect := cmdDirect.CombinedOutput()
+		if errDirect != nil {
+			return nil, fmt.Errorf("convert error: %v (%s) | ffmpeg error: %v (%s)", errConv, string(outConv), errDirect, string(outDirect))
+		}
+		return os.ReadFile(outPath)
+	}
+
+	cmd := exec.Command("ffmpeg", "-y", "-i", gifPath, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-movflags", "+faststart", outPath)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("ffmpeg error: %v (%s)", err, string(out))
@@ -363,7 +386,7 @@ func RegisterStickerCommands(r *Registry) {
 		Name:        "sticker",
 		Aliases:     []string{"s", "fig", "crop", "cortar"},
 		Description: "Converte imagem ou vídeo em figurinha (use -crop, ou !crop / !cortar para preencher 512x512)",
-		Category:    "Mídia",
+		Category:    "Figurinhas & Texto",
 		Handler: func(ctx *Context) error {
 			var mediaMsg whatsmeow.DownloadableMessage
 			isAnimated := false
@@ -457,10 +480,13 @@ func RegisterStickerCommands(r *Registry) {
 				}
 
 				if targetURL == "" {
-					prefix := "!"
-				if ctx.Config != nil && ctx.Config.Prefix != "" {
-					prefix = ctx.Config.Prefix
-				}
+					prefix := ctx.Prefix
+					if prefix == "" && ctx.Config != nil && ctx.Config.Prefix != "" {
+						prefix = ctx.Config.Prefix
+					}
+					if prefix == "" {
+						prefix = "!"
+					}
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Envie uma imagem/vídeo com a legenda `%s%s`, responda a uma mídia ou envie um link (`%s%s <link>`).\n💡 *Dica:* use `%s%s -crop` para preencher 512x512.", prefix, ctx.Command, prefix, ctx.Command, prefix, ctx.Command))
 			}
 
@@ -512,13 +538,16 @@ func RegisterStickerCommands(r *Registry) {
 		Name:        "toimg",
 		Aliases:     []string{"toimage", "foto"},
 		Description: "Converte uma figurinha em imagem",
-		Category:    "Mídia",
+		Category:    "Figurinhas & Texto",
 		Handler: func(ctx *Context) error {
 			quoted := ctx.GetQuotedMessage()
 			if quoted == nil || quoted.GetStickerMessage() == nil {
-				prefix := "!"
-				if ctx.Config != nil && ctx.Config.Prefix != "" {
+				prefix := ctx.Prefix
+				if prefix == "" && ctx.Config != nil && ctx.Config.Prefix != "" {
 					prefix = ctx.Config.Prefix
+				}
+				if prefix == "" {
+					prefix = "!"
 				}
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Responda a uma figurinha usando `%stoimg` para convertê-la em imagem.", prefix))
 			}
@@ -547,15 +576,18 @@ func RegisterStickerCommands(r *Registry) {
 
 	r.Register(&Command{
 		Name:        "tovideo",
-		Aliases:     []string{"tovid", "mp4"},
+		Aliases:     []string{"tovid", "mp4", "sgif", "togif", "gif"},
 		Description: "Converte uma figurinha animada em vídeo MP4",
-		Category:    "Mídia",
+		Category:    "Figurinhas & Texto",
 		Handler: func(ctx *Context) error {
 			quoted := ctx.GetQuotedMessage()
 			if quoted == nil || quoted.GetStickerMessage() == nil {
-				prefix := "!"
-				if ctx.Config != nil && ctx.Config.Prefix != "" {
+				prefix := ctx.Prefix
+				if prefix == "" && ctx.Config != nil && ctx.Config.Prefix != "" {
 					prefix = ctx.Config.Prefix
+				}
+				if prefix == "" {
+					prefix = "!"
 				}
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Responda a uma figurinha animada usando `%stovideo` para convertê-la em vídeo.", prefix))
 			}
@@ -586,7 +618,7 @@ func RegisterStickerCommands(r *Registry) {
 		Name:        "roubar",
 		Aliases:     []string{"take", "rename", "renomear"},
 		Description: "Altera o pacote e autor de uma figurinha (renomear/roubar figurinha)",
-		Category:    "Mídia",
+		Category:    "Figurinhas & Texto",
 		Handler: func(ctx *Context) error {
 			var stickerMsg whatsmeow.DownloadableMessage
 			var isAnimated bool
@@ -608,9 +640,12 @@ func RegisterStickerCommands(r *Registry) {
 						return cmd.Handler(ctx)
 					}
 				}
-				prefix := "!"
-				if ctx.Config != nil && ctx.Config.Prefix != "" {
+				prefix := ctx.Prefix
+				if prefix == "" && ctx.Config != nil && ctx.Config.Prefix != "" {
 					prefix = ctx.Config.Prefix
+				}
+				if prefix == "" {
+					prefix = "!"
 				}
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Responda a uma figurinha usando `%sroubar [pacote] | [autor]` para renomeá-la.", prefix))
 			}
