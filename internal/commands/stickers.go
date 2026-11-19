@@ -18,6 +18,7 @@ import (
 	"net/http"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 )
 
 // mediaSemaphore limits concurrent ffmpeg/conversion processes to prevent CPU/RAM exhaustion on low-spec VPS (1 OCPU)
@@ -433,10 +434,13 @@ func RegisterStickerCommands(r *Registry) {
 			}
 
 			// 3. Fallback to cached media if DirectPath is missing (e.g. quoted view-once message)
-			if mediaMsg != nil && len(mediaMsg.GetDirectPath()) == 0 {
+			if mediaMsg == nil || len(mediaMsg.GetDirectPath()) == 0 {
 				if qID := ctx.GetQuotedStanzaID(); qID != "" {
 					if cached, ok := GetCachedMedia(qID); ok {
 						mediaMsg = cached
+						if _, isVid := cached.(*waE2E.VideoMessage); isVid {
+							isAnimated = true
+						}
 					}
 				}
 			}
