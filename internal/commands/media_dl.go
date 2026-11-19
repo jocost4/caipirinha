@@ -352,6 +352,12 @@ func downloadInstagramMedia(targetURL string) ([]byte, string, bool, error) {
 		mimeType = "video/mp4"
 	} else if ct := resp.Header.Get("Content-Type"); ct != "" && !strings.Contains(ct, "octet-stream") {
 		mimeType = ct
+		if mimeType == "image/webp" {
+			if pngBytes, convErr := convertWebPToPNG(buf); convErr == nil && len(pngBytes) > 0 {
+				buf = pngBytes
+				mimeType = "image/png"
+			}
+		}
 	}
 
 	return buf, mimeType, false, nil
