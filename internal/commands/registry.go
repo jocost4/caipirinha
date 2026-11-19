@@ -682,33 +682,45 @@ func (c *Context) GetContextInfo() *waE2E.ContextInfo {
 	if c.Event == nil || c.Event.Message == nil {
 		return nil
 	}
-	if ext := c.Event.Message.GetExtendedTextMessage(); ext != nil && ext.GetContextInfo() != nil {
+	msg := UnwrapMessage(c.Event.Message)
+	if msg == nil {
+		return nil
+	}
+	if ext := msg.GetExtendedTextMessage(); ext != nil && ext.GetContextInfo() != nil {
 		return ext.GetContextInfo()
 	}
-	if img := c.Event.Message.GetImageMessage(); img != nil && img.GetContextInfo() != nil {
+	if img := msg.GetImageMessage(); img != nil && img.GetContextInfo() != nil {
 		return img.GetContextInfo()
 	}
-	if vid := c.Event.Message.GetVideoMessage(); vid != nil && vid.GetContextInfo() != nil {
+	if vid := msg.GetVideoMessage(); vid != nil && vid.GetContextInfo() != nil {
 		return vid.GetContextInfo()
 	}
-	if aud := c.Event.Message.GetAudioMessage(); aud != nil && aud.GetContextInfo() != nil {
+	if aud := msg.GetAudioMessage(); aud != nil && aud.GetContextInfo() != nil {
 		return aud.GetContextInfo()
 	}
-	if doc := c.Event.Message.GetDocumentMessage(); doc != nil && doc.GetContextInfo() != nil {
+	if doc := msg.GetDocumentMessage(); doc != nil && doc.GetContextInfo() != nil {
 		return doc.GetContextInfo()
 	}
-	if stk := c.Event.Message.GetStickerMessage(); stk != nil && stk.GetContextInfo() != nil {
+	if stk := msg.GetStickerMessage(); stk != nil && stk.GetContextInfo() != nil {
 		return stk.GetContextInfo()
 	}
 	return nil
 }
 
-// GetQuotedMessage returns the quoted message if any
+// GetQuotedMessage returns the quoted message if any (unwrapped)
 func (c *Context) GetQuotedMessage() *waE2E.Message {
 	if ci := c.GetContextInfo(); ci != nil {
-		return ci.GetQuotedMessage()
+		return UnwrapMessage(ci.GetQuotedMessage())
 	}
 	return nil
+}
+
+// GetQuotedStanzaID returns the stanza/message ID of the quoted message if any
+func (c *Context) GetQuotedStanzaID() string {
+	if ci := c.GetContextInfo(); ci != nil && ci.StanzaID != nil {
+		return *ci.StanzaID
+	}
+	return ""
 }
 
 // GetGroupInfo retrieves group details

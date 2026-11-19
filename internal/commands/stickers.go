@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -391,19 +392,22 @@ func RegisterStickerCommands(r *Registry) {
 			var mediaMsg whatsmeow.DownloadableMessage
 			isAnimated := false
 
-			// 1. Direct attachment
-			if ctx.Event.Message.GetImageMessage() != nil {
-				mediaMsg = ctx.Event.Message.GetImageMessage()
-			} else if ctx.Event.Message.GetVideoMessage() != nil {
-				mediaMsg = ctx.Event.Message.GetVideoMessage()
-				isAnimated = true
-			} else if ctx.Event.Message.GetDocumentMessage() != nil {
-				mime := ctx.Event.Message.GetDocumentMessage().GetMimetype()
-				if strings.HasPrefix(mime, "image/") {
-					mediaMsg = ctx.Event.Message.GetDocumentMessage()
-				} else if strings.HasPrefix(mime, "video/") {
-					mediaMsg = ctx.Event.Message.GetDocumentMessage()
+			// 1. Direct attachment (unwrapped for View-Once, Ephemeral, etc.)
+			directMsg := UnwrapMessage(ctx.Event.Message)
+			if directMsg != nil {
+				if directMsg.GetImageMessage() != nil {
+					mediaMsg = directMsg.GetImageMessage()
+				} else if directMsg.GetVideoMessage() != nil {
+					mediaMsg = directMsg.GetVideoMessage()
 					isAnimated = true
+				} else if directMsg.GetDocumentMessage() != nil {
+					mime := directMsg.GetDocumentMessage().GetMimetype()
+					if strings.HasPrefix(mime, "image/") {
+						mediaMsg = directMsg.GetDocumentMessage()
+					} else if strings.HasPrefix(mime, "video/") {
+						mediaMsg = directMsg.GetDocumentMessage()
+						isAnimated = true
+					}
 				}
 			}
 
@@ -428,6 +432,15 @@ func RegisterStickerCommands(r *Registry) {
 				}
 			}
 
+			// 3. Fallback to cached media if DirectPath is missing (e.g. quoted view-once message)
+			if mediaMsg != nil && len(mediaMsg.GetDirectPath()) == 0 {
+				if qID := ctx.GetQuotedStanzaID(); qID != "" {
+					if cached, ok := GetCachedMedia(qID); ok {
+						mediaMsg = cached
+					}
+				}
+			}
+
 			isCrop := ctx.Command == "crop" || ctx.Command == "cortar"
 			if !isCrop {
 				for _, arg := range ctx.Args {
@@ -443,9 +456,16 @@ func RegisterStickerCommands(r *Registry) {
 			var err error
 
 			if mediaMsg != nil {
+				if len(mediaMsg.GetDirectPath()) == 0 {
+					return ctx.ReplyQuoted("⚠️ *Mídia de visualização única:* O WhatsApp não permite baixar mídias de visualização única ao *responder/citar*.\n\n💡 *Como criar a figurinha:*\nEnvie a foto de visualização única com a legenda `.s` diretamente nela (sem responder), ou envie como foto normal!")
+				}
+
 				_ = ctx.React("⏳")
 				mediaBytes, err = ctx.Client.Download(context.Background(), mediaMsg)
 				if err != nil {
+					if errors.Is(err, whatsmeow.ErrNoURLPresent) || strings.Contains(err.Error(), "no url present") {
+						return ctx.ReplyQuoted("⚠️ *Mídia indisponível:* Não foi possível baixar essa mídia (visualização única ou link expirado).\n\n💡 *Dica:* Envie a imagem com a legenda `.s` diretamente nela!")
+					}
 					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao baixar mídia: %v", err))
 				}
 			} else {
@@ -506,15 +526,42 @@ func RegisterStickerCommands(r *Registry) {
 			if ctx.Config != nil && ctx.Config.BotName != "" {
 				meta.Author = ctx.Config.BotName
 			}
+			customNamed := false
 			for i, arg := range ctx.Args {
 				low := strings.ToLower(strings.TrimPrefix(arg, "-"))
 				if (low == "custom" || low == "cst") && i+1 < len(ctx.Args) {
+					customNamed = true
 					parts := strings.Split(ctx.Args[i+1], "|")
 					if len(parts) >= 2 {
 						meta.Author = strings.TrimSpace(parts[0])
 						meta.Pack = strings.TrimSpace(parts[1])
 					} else if len(parts) == 1 {
 						meta.Author = strings.TrimSpace(parts[0])
+					}
+				}
+			}
+
+			// If not using -custom, accept non-flag arguments as sticker/pack name (e.g. .s NomeDaFigurinha ou .s Pacote | Autor)
+			if !customNamed {
+				var remaining []string
+				for _, arg := range ctx.Args {
+					low := strings.ToLower(strings.TrimPrefix(arg, "-"))
+					if low == "crop" || low == "c" || low == "cortar" {
+						continue
+					}
+					if cobalt.CleanMediaURL(arg) != "" {
+						continue
+					}
+					remaining = append(remaining, arg)
+				}
+				if len(remaining) > 0 {
+					customText := strings.Join(remaining, " ")
+					parts := strings.Split(customText, "|")
+					if len(parts) >= 2 {
+						meta.Pack = strings.TrimSpace(parts[0])
+						meta.Author = strings.TrimSpace(parts[1])
+					} else {
+						meta.Pack = strings.TrimSpace(parts[0])
 					}
 				}
 			}

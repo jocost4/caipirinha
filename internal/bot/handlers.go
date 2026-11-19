@@ -195,6 +195,31 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		sender = *h.client.Store.ID
 	}
 
+	// Cache incoming media for subsequent quoted commands (especially View-Once quotes)
+	if evt.Message != nil {
+		unwrapped := commands.UnwrapMessage(evt.Message)
+		if unwrapped != nil {
+			var dlMsg whatsmeow.DownloadableMessage
+			if img := unwrapped.GetImageMessage(); img != nil && len(img.GetDirectPath()) > 0 {
+				dlMsg = img
+			} else if vid := unwrapped.GetVideoMessage(); vid != nil && len(vid.GetDirectPath()) > 0 {
+				dlMsg = vid
+			} else if doc := unwrapped.GetDocumentMessage(); doc != nil && len(doc.GetDirectPath()) > 0 {
+				dlMsg = doc
+			} else if stk := unwrapped.GetStickerMessage(); stk != nil && len(stk.GetDirectPath()) > 0 {
+				dlMsg = stk
+			}
+			if dlMsg != nil {
+				if evt.Info.ID != "" {
+					commands.CacheMedia(evt.Info.ID, dlMsg)
+			}
+				if evt.UnavailableRequestID != "" {
+					commands.CacheMedia(string(evt.UnavailableRequestID), dlMsg)
+				}
+			}
+		}
+	}
+
 	// 1. AntiFake check on message sender in groups
 	if !evt.Info.IsFromMe && isGroup && h.storage.IsAntiFake(chat.String()) {
 		isFake := false
@@ -260,7 +285,8 @@ func (h *Handler) handleMessage(evt *events.Message) {
 	// 3. Auto-Sticker in Groups (when an image is received without a command prefix)
 	if !evt.Info.IsFromMe && isGroup && h.storage.IsAutoSticker(chat.String()) {
 		trimmed := strings.TrimSpace(rawText)
-		if !strings.HasPrefix(trimmed, effectivePrefix) && evt.Message != nil && evt.Message.GetImageMessage() != nil {
+		directMsg := commands.UnwrapMessage(evt.Message)
+		if !strings.HasPrefix(trimmed, effectivePrefix) && directMsg != nil && directMsg.GetImageMessage() != nil {
 			go func() {
 				ctx := &commands.Context{
 					Client:  h.client,
@@ -270,11 +296,11 @@ func (h *Handler) handleMessage(evt *events.Message) {
 					IsGroup: true,
 					Prefix:  effectivePrefix,
 				}
-				mediaBytes, err := h.client.Download(context.Background(), evt.Message.GetImageMessage())
+				mediaBytes, err := h.client.Download(context.Background(), directMsg.GetImageMessage())
 				if err == nil {
 					webpBytes, err := commands.ConvertToWebP(mediaBytes, false)
 					if err == nil {
-						_ = ctx.SendSticker(webpBytes)
+						_ = ctx.SendSticker(webpBytes, false)
 					}
 				}
 			}()
