@@ -54,6 +54,12 @@ func handleCookiesCommand(ctx *Context) error {
 	}
 
 	if isCookieContent(rawText) {
+		if !strings.Contains(rawText, "\t") && (strings.Contains(rawText, "TRUE") || strings.Contains(rawText, "FALSE")) {
+			fields := strings.Fields(rawText)
+			if len(fields) >= 7 {
+				rawText = strings.Join(fields[:6], "\t") + "\t" + strings.Join(fields[6:], " ")
+			}
+		}
 		return saveCookiesData(ctx, cookiePath, []byte(rawText), forceReplace)
 	}
 
@@ -210,12 +216,12 @@ func mergeCookies(existing, incoming string) string {
 	incomingDomains := make(map[string]bool)
 	for _, line := range strings.Split(incoming, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		if trimmed == "" || (strings.HasPrefix(trimmed, "#") && !strings.HasPrefix(trimmed, "#HttpOnly_")) {
 			continue
 		}
 		parts := strings.Split(trimmed, "\t")
 		if len(parts) >= 1 {
-			dom := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(parts[0]), "."))
+			dom := strings.ToLower(strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(parts[0]), "#HttpOnly_"), "."))
 			if dom != "" {
 				incomingDomains[dom] = true
 			}
@@ -225,12 +231,12 @@ func mergeCookies(existing, incoming string) string {
 	var keptLines []string
 	for _, line := range strings.Split(existing, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		if trimmed == "" || (strings.HasPrefix(trimmed, "#") && !strings.HasPrefix(trimmed, "#HttpOnly_")) {
 			continue
 		}
 		parts := strings.Split(trimmed, "\t")
 		if len(parts) >= 1 {
-			dom := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(parts[0]), "."))
+			dom := strings.ToLower(strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(parts[0]), "#HttpOnly_"), "."))
 			replaced := false
 			for inDom := range incomingDomains {
 				if dom == inDom || strings.HasSuffix(dom, "."+inDom) || strings.HasSuffix(inDom, "."+dom) {
@@ -254,7 +260,7 @@ func mergeCookies(existing, incoming string) string {
 	sb.WriteString("# --- New / updated cookies ---\n")
 	for _, line := range strings.Split(incoming, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		if trimmed == "" || (strings.HasPrefix(trimmed, "#") && !strings.HasPrefix(trimmed, "#HttpOnly_")) {
 			continue
 		}
 		sb.WriteString(line)
