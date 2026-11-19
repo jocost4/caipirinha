@@ -187,6 +187,8 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	if strings.Contains(lowerOut, "no video could be found") ||
 		strings.Contains(lowerOut, "there's no video in this") ||
 		strings.Contains(lowerOut, "no video found") ||
+		strings.Contains(lowerOut, "no video formats") ||
+		strings.Contains(lowerOut, "no suitable formats") ||
 		strings.Contains(lowerOut, "no media found") ||
 		strings.Contains(lowerOut, "downloading 0 items") {
 		return nil, "", fmt.Errorf("⚠️ Nenhum vídeo foi encontrado neste link. Verifique se a publicação realmente possui um vídeo.")
@@ -283,6 +285,62 @@ func convertGIFToMP4(gifBytes []byte) ([]byte, error) {
 	}
 
 	return os.ReadFile(outPath)
+}
+
+// downloadInstagramMedia fetches media (photo or video) from Instagram using the fallback scraper
+func downloadInstagramMedia(targetURL string) ([]byte, string, bool, error) {
+	ctxTimeout, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	scriptPath := "scripts/ig_fetch.py"
+	if _, err := os.Stat(scriptPath); os.IsNotExist(err) {
+		scriptPath = "caipirinha/scripts/ig_fetch.py"
+	}
+
+	cmd := exec.CommandContext(ctxTimeout, "python3", scriptPath, targetURL)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, "", false, fmt.Errorf("falha ao consultar post do Instagram: %w", err)
+	}
+
+	var res struct {
+		IsVideo bool   `json:"is_video"`
+		URL     string `json:"url"`
+	}
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, "", false, fmt.Errorf("erro ao decodificar resposta do Instagram: %w", err)
+	}
+	if res.URL == "" {
+		return nil, "", false, fmt.Errorf("nenhuma mídia encontrada para este post do Instagram")
+	}
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Get(res.URL)
+	if err != nil {
+		return nil, "", false, fmt.Errorf("falha ao baixar mídia do Instagram: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", false, fmt.Errorf("servidor do Instagram retornou status %d", resp.StatusCode)
+	}
+
+	buf, err := io.ReadAll(io.LimitReader(resp.Body, cobalt.MaxWhatsAppMediaBytes+1))
+	if err != nil {
+		return nil, "", false, err
+	}
+	if len(buf) > cobalt.MaxWhatsAppMediaBytes {
+		return nil, "", false, fmt.Errorf("⚠️ A mídia do Instagram excede o tamanho máximo de 25MB.")
+	}
+
+	mimeType := "image/jpeg"
+	if res.IsVideo {
+		mimeType = "video/mp4"
+	} else if ct := resp.Header.Get("Content-Type"); ct != "" && !strings.Contains(ct, "octet-stream") {
+		mimeType = ct
+	}
+
+	return buf, mimeType, false, nil
 }
 
 // downloadTwitterFixTweet fetches media from Twitter/X using the public FixTweet API as a robust fallback
@@ -441,6 +499,7 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 	if strings.HasPrefix(targetURL, "http://") || strings.HasPrefix(targetURL, "https://") {
 		lower := strings.ToLower(targetURL)
 		isTwitter := strings.Contains(lower, "twitter.com") || strings.Contains(lower, "x.com")
+	isInstagram := strings.Contains(lower, "instagram.com") || strings.Contains(lower, "instagr.am")
 
 		// 1. Para Twitter / X: FixTweet tem prioridade absoluta por ser instantâneo (<1s),
 		// não sofrer re-encode/upscale pesado e preservar os metadados de GIF vs Vídeo
@@ -467,6 +526,11 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 			}
 		}
 
+		if isInstagram {
+			if igData, igMime, igIsGif, igErr := downloadInstagramMedia(targetURL); igErr == nil && len(igData) > 0 {
+				return igData, igMime, igIsGif, nil
+			}
+		}
 		// 3. Fallback adicional do Twitter se FixTweet falhou anteriormente
 		if isTwitter {
 			if fxData, fxMime, fxIsGif, fxErr := downloadTwitterFixTweet(targetURL); fxErr == nil && len(fxData) > 0 {
@@ -478,6 +542,11 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 	// 3. Fallback to yt-dlp
 	data, mime, err := downloadVideoYTDLP(targetURL)
 	if err != nil {
+		if strings.Contains(strings.ToLower(targetURL), "instagram.com") || strings.Contains(strings.ToLower(targetURL), "instagr.am") {
+			if igData, igMime, igIsGif, igErr := downloadInstagramMedia(targetURL); igErr == nil && len(igData) > 0 {
+				return igData, igMime, igIsGif, nil
+			}
+		}
 		return nil, "", false, err
 	}
 	if mime == "image/gif" {
@@ -510,7 +579,7 @@ func downloadAndSendSocialMedia(ctx *Context, platformName, exampleURL string) e
 	if isGif {
 		err = ctx.SendVideoQuoted(mediaBytes, "video/mp4", "", true)
 	} else if strings.HasPrefix(mime, "image/") {
-		err = ctx.SendImageQuoted(mediaBytes, mime, fmt.Sprintf("📰 Mídia do %s baixada com sucesso!", platformName))
+		err = ctx.SendImageQuoted(mediaBytes, mime, "")
 	} else {
 		err = ctx.SendVideoQuoted(mediaBytes, mime, "", false)
 	}
