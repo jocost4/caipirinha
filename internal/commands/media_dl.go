@@ -91,8 +91,12 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 
 	if strings.Contains(lowerOut, "sign in to confirm you") ||
 		strings.Contains(lowerOut, "confirm you’re not a bot") ||
+		strings.Contains(lowerOut, "http error 429") ||
+		strings.Contains(lowerOut, "too many requests") ||
+		strings.Contains(lowerOut, "rate limit") ||
+		strings.Contains(lowerOut, "empty media response") ||
 		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
-		return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot na VPS. É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
+		return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot ou limite de requisições na VPS (HTTP 429). É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
 	}
 
 	if strings.Contains(lowerOut, "private video") || strings.Contains(lowerOut, "this video is private") {
@@ -176,8 +180,12 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 
 	if strings.Contains(lowerOut, "sign in to confirm you") ||
 		strings.Contains(lowerOut, "confirm you’re not a bot") ||
+		strings.Contains(lowerOut, "http error 429") ||
+		strings.Contains(lowerOut, "too many requests") ||
+		strings.Contains(lowerOut, "rate limit") ||
+		strings.Contains(lowerOut, "empty media response") ||
 		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
-		return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot na VPS. É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
+		return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot ou limite de requisições na VPS (HTTP 429). É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
 	}
 
 	if strings.Contains(lowerOut, "private video") || strings.Contains(lowerOut, "this video is private") {
