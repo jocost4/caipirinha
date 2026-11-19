@@ -134,6 +134,7 @@ func sendCookiesStatus(ctx *Context, cookiePath string) error {
 
 	hasYouTube := false
 	hasInstagram := false
+	hasInstagramSession := false
 	hasTwitter := false
 	hasGoogle := false
 	countLines := 0
@@ -148,6 +149,9 @@ func sendCookiesStatus(ctx *Context, cookiePath string) error {
 		}
 		if strings.Contains(low, "instagram.com") {
 			hasInstagram = true
+			if strings.Contains(low, "sessionid") {
+				hasInstagramSession = true
+			}
 		}
 		if strings.Contains(low, "twitter.com") || strings.Contains(low, "x.com") {
 			hasTwitter = true
@@ -163,7 +167,11 @@ func sendCookiesStatus(ctx *Context, cookiePath string) error {
 	}
 	statusIG := "⚪ Opcional / Não presente"
 	if hasInstagram {
-		statusIG = "🟢 Presente"
+		if hasInstagramSession {
+			statusIG = "🟢 Autenticado (sessão ativa)"
+		} else {
+			statusIG = "🟡 Presente (sem login / falta sessionid)"
+		}
 	}
 	statusTW := "⚪ Opcional / Não presente"
 	if hasTwitter {
@@ -287,6 +295,7 @@ func saveCookiesData(ctx *Context, targetPath string, data []byte, forceReplace 
 
 	hasYT := strings.Contains(strings.ToLower(content), "youtube.com")
 	hasIG := strings.Contains(strings.ToLower(content), "instagram.com")
+	hasIGSession := hasIG && strings.Contains(strings.ToLower(content), "sessionid")
 	hasTW := strings.Contains(strings.ToLower(content), "twitter.com") || strings.Contains(strings.ToLower(content), "x.com")
 	hasGoogle := strings.Contains(strings.ToLower(content), "google.com")
 
@@ -296,7 +305,11 @@ func saveCookiesData(ctx *Context, targetPath string, data []byte, forceReplace 
 	}
 	statIG := "⚪ Não presente"
 	if hasIG {
-		statIG = "🟢 Ativo"
+		if hasIGSession {
+			statIG = "🟢 Autenticado (sessão ativa)"
+		} else {
+			statIG = "🟡 Presente (sem login / falta sessionid)"
+		}
 	}
 	statTW := "⚪ Não presente"
 	if hasTW {

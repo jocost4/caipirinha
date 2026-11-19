@@ -89,12 +89,15 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("⚠️ Este vídeo requer login ou verificação de idade (18+) no YouTube e não pode ser baixado publicamente.")
 	}
 
+	if strings.Contains(lowerOut, "empty media response") {
+		return nil, "", fmt.Errorf("⚠️ O %s exige conta conectada para liberar este vídeo/Reel. Os cookies atuais no bot estão sem a sessão ativa (falta o cookie \x27sessionid\x27 do Instagram).", detectPlatformName(queryOrURL))
+	}
+
 	if strings.Contains(lowerOut, "sign in to confirm you") ||
 		strings.Contains(lowerOut, "confirm you’re not a bot") ||
 		strings.Contains(lowerOut, "http error 429") ||
 		strings.Contains(lowerOut, "too many requests") ||
 		strings.Contains(lowerOut, "rate limit") ||
-		strings.Contains(lowerOut, "empty media response") ||
 		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
 		return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot ou limite de requisições na VPS (HTTP 429). É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
 	}
@@ -178,12 +181,15 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("⚠️ Este vídeo requer login ou verificação de idade (18+) no YouTube e não pode ser baixado publicamente.")
 	}
 
+	if strings.Contains(lowerOut, "empty media response") {
+		return nil, "", fmt.Errorf("⚠️ O %s exige conta conectada para liberar este vídeo/Reel. Os cookies atuais no bot estão sem a sessão ativa (falta o cookie \x27sessionid\x27 do Instagram).", detectPlatformName(queryOrURL))
+	}
+
 	if strings.Contains(lowerOut, "sign in to confirm you") ||
 		strings.Contains(lowerOut, "confirm you’re not a bot") ||
 		strings.Contains(lowerOut, "http error 429") ||
 		strings.Contains(lowerOut, "too many requests") ||
 		strings.Contains(lowerOut, "rate limit") ||
-		strings.Contains(lowerOut, "empty media response") ||
 		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
 		return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot ou limite de requisições na VPS (HTTP 429). É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
 	}
