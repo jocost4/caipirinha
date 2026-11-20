@@ -527,6 +527,16 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 			if fxData, fxMime, fxIsGif, fxErr := downloadTwitterFixTweet(targetURL); fxErr == nil && len(fxData) > 0 {
 				return fxData, fxMime, fxIsGif, nil
 			}
+			// Se FixTweet falhou para Twitter, tenta yt-dlp diretamente antes do Cobalt pool
+			if yData, yMime, yErr := downloadVideoYTDLP(targetURL); yErr == nil && len(yData) > 0 {
+				if yMime == "image/gif" {
+					if mp4, convErr := convertGIFToMP4(yData); convErr == nil && len(mp4) > 0 {
+						return mp4, "video/mp4", true, nil
+					}
+				}
+				isGif := strings.Contains(targetURL, "tweet_video")
+				return yData, yMime, isGif, nil
+			}
 		}
 
 		// 2. Try Cobalt Pool

@@ -66,6 +66,7 @@ func main() {
 	commands.RegisterRPGGameCommands(registry)
 	commands.RegisterBrazilUtilCommands(registry)
 	commands.RegisterOwnerCobaltCommands(registry)
+	commands.RegisterCookiesCommand(registry)
 	commands.RegisterActivityCommands(registry)
 	commands.RegisterGamblingPvPCommands(registry)
 	log.Printf("[INFO] %d comandos registrados com sucesso.", len(registry.All()))

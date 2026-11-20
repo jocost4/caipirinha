@@ -18,6 +18,10 @@ import (
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"encoding/json"
+	"math"
+	"os/exec"
+	"strconv"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -488,6 +492,90 @@ func (c *Context) SendSticker(data []byte, isAnimated ...bool) error {
 	return err
 }
 
+
+// extractVideoThumbnailAndMeta extracts a low-res JPEG thumbnail, duration, width and height
+func extractVideoThumbnailAndMeta(videoBytes []byte) ([]byte, uint32, uint32, uint32) {
+	if len(videoBytes) == 0 {
+		return nil, 0, 0, 0
+	}
+	ctxThumb, cancelThumb := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancelThumb()
+	cmdThumb := exec.CommandContext(ctxThumb, "ffmpeg", "-y", "-i", "pipe:0", "-vframes", "1",
+		"-vf", "scale='min(320,iw)':-2", "-q:v", "3", "-f", "image2", "pipe:1")
+	cmdThumb.Stdin = bytes.NewReader(videoBytes)
+	thumbBytes, _ := cmdThumb.Output()
+
+	ctxProbe, cancelProbe := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelProbe()
+	cmdProbe := exec.CommandContext(ctxProbe, "ffprobe", "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "stream=width,height,duration", "-show_entries", "format=duration", "-of", "json", "pipe:0")
+	cmdProbe.Stdin = bytes.NewReader(videoBytes)
+	probeOut, _ := cmdProbe.Output()
+
+	var seconds, width, height uint32
+	if len(probeOut) > 0 {
+		var probeData struct {
+			Streams []struct {
+				Width    uint32 `json:"width"`
+				Height   uint32 `json:"height"`
+				Duration string `json:"duration"`
+			} `json:"streams"`
+			Format struct {
+				Duration string `json:"duration"`
+			} `json:"format"`
+		}
+		if err := json.Unmarshal(probeOut, &probeData); err == nil {
+			if len(probeData.Streams) > 0 {
+				width = probeData.Streams[0].Width
+				height = probeData.Streams[0].Height
+				durStr := probeData.Streams[0].Duration
+				if durStr == "" {
+					durStr = probeData.Format.Duration
+				}
+				if durFloat, err := strconv.ParseFloat(durStr, 64); err == nil && durFloat > 0 {
+					seconds = uint32(math.Round(durFloat))
+				}
+			}
+		}
+	}
+	return thumbBytes, seconds, width, height
+}
+
+// extractImageThumbnailAndMeta extracts a low-res JPEG thumbnail and dimensions
+func extractImageThumbnailAndMeta(imageBytes []byte) ([]byte, uint32, uint32) {
+	if len(imageBytes) == 0 {
+		return nil, 0, 0
+	}
+	ctxThumb, cancelThumb := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancelThumb()
+	cmdThumb := exec.CommandContext(ctxThumb, "ffmpeg", "-y", "-i", "pipe:0", "-vframes", "1",
+		"-vf", "scale='min(320,iw)':-2", "-q:v", "3", "-f", "image2", "pipe:1")
+	cmdThumb.Stdin = bytes.NewReader(imageBytes)
+	thumbBytes, _ := cmdThumb.Output()
+
+	ctxProbe, cancelProbe := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelProbe()
+	cmdProbe := exec.CommandContext(ctxProbe, "ffprobe", "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "stream=width,height", "-of", "json", "pipe:0")
+	cmdProbe.Stdin = bytes.NewReader(imageBytes)
+	probeOut, _ := cmdProbe.Output()
+
+	var width, height uint32
+	if len(probeOut) > 0 {
+		var probeData struct {
+			Streams []struct {
+				Width  uint32 `json:"width"`
+				Height uint32 `json:"height"`
+			} `json:"streams"`
+		}
+		if err := json.Unmarshal(probeOut, &probeData); err == nil && len(probeData.Streams) > 0 {
+			width = probeData.Streams[0].Width
+			height = probeData.Streams[0].Height
+		}
+	}
+	return thumbBytes, width, height
+}
+
 // SendImage uploads and sends an image with optional caption
 func (c *Context) SendImage(data []byte, mimeType string, caption string) error {
 	if c.Client == nil {
@@ -506,19 +594,32 @@ func (c *Context) SendImage(data []byte, mimeType string, caption string) error 
 		}
 	}
 
-	msg := &waE2E.Message{
-		ImageMessage: &waE2E.ImageMessage{
-			URL:           proto.String(resp.URL),
-			DirectPath:    proto.String(resp.DirectPath),
-			MediaKey:      resp.MediaKey,
-			Mimetype:      proto.String(mimeType),
-			FileEncSHA256: resp.FileEncSHA256,
-			FileSHA256:    resp.FileSHA256,
-			FileLength:    proto.Uint64(resp.FileLength),
-			Caption:       proto.String(caption),
-			ContextInfo:   ctxInfo,
-		},
+	var captionPtr *string
+	if strings.TrimSpace(caption) != "" {
+		captionPtr = proto.String(caption)
 	}
+	thumb, w, h := extractImageThumbnailAndMeta(data)
+
+	imgMsg := &waE2E.ImageMessage{
+		URL:           proto.String(resp.URL),
+		DirectPath:    proto.String(resp.DirectPath),
+		MediaKey:      resp.MediaKey,
+		Mimetype:      proto.String(mimeType),
+		FileEncSHA256: resp.FileEncSHA256,
+		FileSHA256:    resp.FileSHA256,
+		FileLength:    proto.Uint64(resp.FileLength),
+		Caption:       captionPtr,
+		ContextInfo:   ctxInfo,
+		JPEGThumbnail: thumb,
+	}
+	if w > 0 {
+		imgMsg.Width = proto.Uint32(w)
+	}
+	if h > 0 {
+		imgMsg.Height = proto.Uint32(h)
+	}
+
+	msg := &waE2E.Message{ImageMessage: imgMsg}
 	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
 	return err
 }
@@ -535,20 +636,32 @@ func (c *Context) SendImageQuoted(data []byte, mimeType string, caption string) 
 	}
 
 	ctxInfo := c.buildQuotedContextInfo(caption)
-
-	msg := &waE2E.Message{
-		ImageMessage: &waE2E.ImageMessage{
-			URL:           proto.String(resp.URL),
-			DirectPath:    proto.String(resp.DirectPath),
-			MediaKey:      resp.MediaKey,
-			Mimetype:      proto.String(mimeType),
-			FileEncSHA256: resp.FileEncSHA256,
-			FileSHA256:    resp.FileSHA256,
-			FileLength:    proto.Uint64(resp.FileLength),
-			Caption:       proto.String(caption),
-			ContextInfo:   ctxInfo,
-		},
+	var captionPtr *string
+	if strings.TrimSpace(caption) != "" {
+		captionPtr = proto.String(caption)
 	}
+	thumb, w, h := extractImageThumbnailAndMeta(data)
+
+	imgMsg := &waE2E.ImageMessage{
+		URL:           proto.String(resp.URL),
+		DirectPath:    proto.String(resp.DirectPath),
+		MediaKey:      resp.MediaKey,
+		Mimetype:      proto.String(mimeType),
+		FileEncSHA256: resp.FileEncSHA256,
+		FileSHA256:    resp.FileSHA256,
+		FileLength:    proto.Uint64(resp.FileLength),
+		Caption:       captionPtr,
+		ContextInfo:   ctxInfo,
+		JPEGThumbnail: thumb,
+	}
+	if w > 0 {
+		imgMsg.Width = proto.Uint32(w)
+	}
+	if h > 0 {
+		imgMsg.Height = proto.Uint32(h)
+	}
+
+	msg := &waE2E.Message{ImageMessage: imgMsg}
 	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
 	return err
 }
@@ -571,20 +684,36 @@ func (c *Context) SendVideo(data []byte, mimeType string, caption string, isGifP
 		}
 	}
 
-	msg := &waE2E.Message{
-		VideoMessage: &waE2E.VideoMessage{
-			URL:           proto.String(resp.URL),
-			DirectPath:    proto.String(resp.DirectPath),
-			MediaKey:      resp.MediaKey,
-			Mimetype:      proto.String(mimeType),
-			FileEncSHA256: resp.FileEncSHA256,
-			FileSHA256:    resp.FileSHA256,
-			FileLength:    proto.Uint64(resp.FileLength),
-			Caption:       proto.String(caption),
-			GifPlayback:   proto.Bool(isGifPlayback),
-			ContextInfo:   ctxInfo,
-		},
+	var captionPtr *string
+	if strings.TrimSpace(caption) != "" {
+		captionPtr = proto.String(caption)
 	}
+	thumb, sec, w, h := extractVideoThumbnailAndMeta(data)
+
+	vidMsg := &waE2E.VideoMessage{
+		URL:           proto.String(resp.URL),
+		DirectPath:    proto.String(resp.DirectPath),
+		MediaKey:      resp.MediaKey,
+		Mimetype:      proto.String(mimeType),
+		FileEncSHA256: resp.FileEncSHA256,
+		FileSHA256:    resp.FileSHA256,
+		FileLength:    proto.Uint64(resp.FileLength),
+		Caption:       captionPtr,
+		GifPlayback:   proto.Bool(isGifPlayback),
+		ContextInfo:   ctxInfo,
+		JPEGThumbnail: thumb,
+	}
+	if sec > 0 {
+		vidMsg.Seconds = proto.Uint32(sec)
+	}
+	if w > 0 {
+		vidMsg.Width = proto.Uint32(w)
+	}
+	if h > 0 {
+		vidMsg.Height = proto.Uint32(h)
+	}
+
+	msg := &waE2E.Message{VideoMessage: vidMsg}
 	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
 	return err
 }
@@ -601,21 +730,36 @@ func (c *Context) SendVideoQuoted(data []byte, mimeType string, caption string, 
 	}
 
 	ctxInfo := c.buildQuotedContextInfo(caption)
-
-	msg := &waE2E.Message{
-		VideoMessage: &waE2E.VideoMessage{
-			URL:           proto.String(resp.URL),
-			DirectPath:    proto.String(resp.DirectPath),
-			MediaKey:      resp.MediaKey,
-			Mimetype:      proto.String(mimeType),
-			FileEncSHA256: resp.FileEncSHA256,
-			FileSHA256:    resp.FileSHA256,
-			FileLength:    proto.Uint64(resp.FileLength),
-			Caption:       proto.String(caption),
-			GifPlayback:   proto.Bool(isGifPlayback),
-			ContextInfo:   ctxInfo,
-		},
+	var captionPtr *string
+	if strings.TrimSpace(caption) != "" {
+		captionPtr = proto.String(caption)
 	}
+	thumb, sec, w, h := extractVideoThumbnailAndMeta(data)
+
+	vidMsg := &waE2E.VideoMessage{
+		URL:           proto.String(resp.URL),
+		DirectPath:    proto.String(resp.DirectPath),
+		MediaKey:      resp.MediaKey,
+		Mimetype:      proto.String(mimeType),
+		FileEncSHA256: resp.FileEncSHA256,
+		FileSHA256:    resp.FileSHA256,
+		FileLength:    proto.Uint64(resp.FileLength),
+		Caption:       captionPtr,
+		GifPlayback:   proto.Bool(isGifPlayback),
+		ContextInfo:   ctxInfo,
+		JPEGThumbnail: thumb,
+	}
+	if sec > 0 {
+		vidMsg.Seconds = proto.Uint32(sec)
+	}
+	if w > 0 {
+		vidMsg.Width = proto.Uint32(w)
+	}
+	if h > 0 {
+		vidMsg.Height = proto.Uint32(h)
+	}
+
+	msg := &waE2E.Message{VideoMessage: vidMsg}
 	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
 	return err
 }
