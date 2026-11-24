@@ -495,6 +495,30 @@ func (c *Context) SendSticker(data []byte, isAnimated ...bool) error {
 
 
 // extractAudioFromMedia extracts audio from video/audio bytes and converts to WhatsApp Opus (OGG)
+// downloadAudioFromAudioMessage downloads an AudioMessage directly using its encryption details
+func (c *Context) downloadAudioFromAudioMessage(aud *waE2E.AudioMessage) ([]byte, error) {
+	if c.Client == nil || aud == nil || len(aud.GetDirectPath()) == 0 {
+		return nil, fmt.Errorf("invalid audio message or client")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	encSHA256 := aud.GetFileEncSHA256()
+	mediaKey := aud.GetMediaKey()
+	fileSHA256 := aud.GetFileSHA256()
+
+	return c.Client.DownloadMediaWithPath(
+		ctx,
+		aud.GetDirectPath(),
+		encSHA256,
+		fileSHA256,
+		mediaKey,
+		whatsmeow.MediaAudio,
+		"",
+		false,
+	)
+}
+
 func extractAudioFromMedia(mediaBytes []byte) ([]byte, uint32, error) {
 	if len(mediaBytes) == 0 {
 		return nil, 0, fmt.Errorf("empty media bytes")

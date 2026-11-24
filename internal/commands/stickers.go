@@ -574,17 +574,24 @@ func RegisterStickerCommands(r *Registry) {
 			var audioSec uint32
 
 			if !forceNoAudio {
-				// Check if there is an audio message quoted along with a media/sticker
 				quoted := ctx.GetQuotedMessage()
+				// 1. Quoted Audio
 				if quoted != nil && quoted.GetAudioMessage() != nil {
-					if audData, errAud := ctx.Client.Download(context.Background(), quoted.GetAudioMessage()); errAud == nil && len(audData) > 0 {
+					if audData, errAud := ctx.downloadAudioFromAudioMessage(quoted.GetAudioMessage()); errAud == nil && len(audData) > 0 {
 						if convertedAud, sec, errConv := extractAudioFromMedia(audData); errConv == nil && len(convertedAud) > 0 {
 							audioBytes = convertedAud
 							audioSec = sec
 						}
 					}
-				} else if isAnimated && len(mediaBytes) > 0 {
-					// Extract native sound from the video
+				} else if quoted != nil && quoted.GetStickerMessage() != nil && quoted.GetStickerMessage().GetAudioMessage() != nil {
+					// 2. Quoted Sound Sticker
+					audMsg := quoted.GetStickerMessage().GetAudioMessage()
+					if audData, errAud := ctx.downloadAudioFromAudioMessage(audMsg); errAud == nil && len(audData) > 0 {
+						audioBytes = audData
+						audioSec = audMsg.GetSeconds()
+					}
+				} else if len(mediaBytes) > 0 {
+					// 3. Extract audio from video/GIF or media
 					if convertedAud, sec, errConv := extractAudioFromMedia(mediaBytes); errConv == nil && len(convertedAud) > 0 {
 						audioBytes = convertedAud
 						audioSec = sec
@@ -801,10 +808,11 @@ func RegisterStickerCommands(r *Registry) {
 
 			var audioBytes []byte
 			var audioSec uint32
-			if rawSticker != nil && rawSticker.GetAudioMessage() != nil && ctx.Client != nil {
-				if audData, errAud := ctx.Client.Download(context.Background(), rawSticker.GetAudioMessage()); errAud == nil && len(audData) > 0 {
+			if rawSticker != nil && rawSticker.GetAudioMessage() != nil {
+				audMsg := rawSticker.GetAudioMessage()
+				if audData, errAud := ctx.downloadAudioFromAudioMessage(audMsg); errAud == nil && len(audData) > 0 {
 					audioBytes = audData
-					audioSec = rawSticker.GetAudioMessage().GetSeconds()
+					audioSec = audMsg.GetSeconds()
 				}
 			}
 
