@@ -493,6 +493,132 @@ func (c *Context) SendSticker(data []byte, isAnimated ...bool) error {
 }
 
 
+
+// extractAudioFromMedia extracts audio from video/audio bytes and converts to WhatsApp Opus (OGG)
+func extractAudioFromMedia(mediaBytes []byte) ([]byte, uint32, error) {
+	if len(mediaBytes) == 0 {
+		return nil, 0, fmt.Errorf("empty media bytes")
+	}
+
+	ctxAudio, cancelAudio := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancelAudio()
+
+	cmd := exec.CommandContext(ctxAudio, "ffmpeg", "-y", "-i", "pipe:0",
+		"-vn", "-c:a", "libopus", "-b:a", "48k", "-ar", "48000", "-ac", "1", "-f", "ogg", "pipe:1")
+	cmd.Stdin = bytes.NewReader(mediaBytes)
+	audioBytes, err := cmd.Output()
+	if err != nil || len(audioBytes) == 0 {
+		return nil, 0, fmt.Errorf("ffmpeg audio extraction failed: %w", err)
+	}
+
+	ctxProbe, cancelProbe := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancelProbe()
+	cmdProbe := exec.CommandContext(ctxProbe, "ffprobe", "-v", "error", "-select_streams", "a:0",
+		"-show_entries", "stream=duration", "-show_entries", "format=duration", "-of", "json", "pipe:0")
+	cmdProbe.Stdin = bytes.NewReader(audioBytes)
+	probeOut, _ := cmdProbe.Output()
+
+	var seconds uint32
+	if len(probeOut) > 0 {
+		var probeData struct {
+			Streams []struct {
+				Duration string `json:"duration"`
+			} `json:"streams"`
+			Format struct {
+				Duration string `json:"duration"`
+			} `json:"format"`
+		}
+		if err := json.Unmarshal(probeOut, &probeData); err == nil {
+			var dStr string
+			if len(probeData.Streams) > 0 && probeData.Streams[0].Duration != "" {
+				dStr = probeData.Streams[0].Duration
+			} else if probeData.Format.Duration != "" {
+				dStr = probeData.Format.Duration
+			}
+			if dStr != "" {
+				var secFloat float64
+				if _, err := fmt.Sscanf(dStr, "%f", &secFloat); err == nil && secFloat > 0 {
+					seconds = uint32(secFloat + 0.5)
+				}
+			}
+		}
+	}
+	if seconds == 0 {
+		seconds = 3
+	}
+
+	return audioBytes, seconds, nil
+}
+
+// SendAudioSticker uploads and sends a WebP sticker with embedded audio (Sound Sticker)
+func (c *Context) SendAudioSticker(stickerData []byte, audioData []byte, seconds uint32, isAnimated ...bool) error {
+	if c.Client == nil {
+		c.MockStickers = append(c.MockStickers, stickerData)
+		return nil
+	}
+
+	if !HasExif(stickerData) {
+		botName := "Caipirinha Bot"
+		if c.Config != nil && c.Config.BotName != "" {
+			botName = c.Config.BotName
+		}
+		if withExif, err := AddExifToWebP(stickerData, StickerMetadata{
+			Pack:   "Caipirinha",
+			Author: botName,
+			ID:     fmt.Sprintf("caipirinha-%d", time.Now().Unix()),
+		}); err == nil {
+			stickerData = withExif
+		}
+	}
+
+	respSticker, err := c.Client.Upload(context.Background(), stickerData, whatsmeow.MediaImage)
+	if err != nil {
+		return fmt.Errorf("failed to upload sticker: %w", err)
+	}
+
+	animated := false
+	if len(isAnimated) > 0 {
+		animated = isAnimated[0]
+	} else if bytes.Contains(stickerData, []byte("ANIM")) {
+		animated = true
+	}
+
+	stickerMsg := &waE2E.StickerMessage{
+		URL:           proto.String(respSticker.URL),
+		DirectPath:    proto.String(respSticker.DirectPath),
+		MediaKey:      respSticker.MediaKey,
+		Mimetype:      proto.String("image/webp"),
+		FileEncSHA256: respSticker.FileEncSHA256,
+		FileSHA256:    respSticker.FileSHA256,
+		FileLength:    proto.Uint64(respSticker.FileLength),
+		IsAnimated:    proto.Bool(animated),
+	}
+
+	if len(audioData) > 0 {
+		respAudio, err := c.Client.Upload(context.Background(), audioData, whatsmeow.MediaAudio)
+		if err == nil {
+			stickerMsg.Audio = &waE2E.StickerMessage_AudioMessage{
+				AudioMessage: &waE2E.AudioMessage{
+					URL:           proto.String(respAudio.URL),
+					DirectPath:    proto.String(respAudio.DirectPath),
+					MediaKey:      respAudio.MediaKey,
+					Mimetype:      proto.String("audio/ogg; codecs=opus"),
+					FileEncSHA256: respAudio.FileEncSHA256,
+					FileSHA256:    respAudio.FileSHA256,
+					FileLength:    proto.Uint64(respAudio.FileLength),
+					Seconds:       proto.Uint32(seconds),
+				},
+			}
+		}
+	}
+
+	msg := &waE2E.Message{
+		StickerMessage: stickerMsg,
+	}
+	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
+	return err
+}
+
 // extractVideoThumbnailAndMeta extracts a low-res JPEG thumbnail, duration, width and height
 func extractVideoThumbnailAndMeta(videoBytes []byte) ([]byte, uint32, uint32, uint32) {
 	if len(videoBytes) == 0 {

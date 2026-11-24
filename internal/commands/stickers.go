@@ -384,14 +384,9 @@ func downloadMediaForSticker(ctx *Context, targetURL string) ([]byte, bool, erro
 }
 
 func RegisterStickerCommands(r *Registry) {
-	r.Register(&Command{
-		Name:        "sticker",
-		Aliases:     []string{"s", "fig", "crop", "cortar"},
-		Description: "Converte imagem ou vídeo em figurinha (use -crop, ou !crop / !cortar para preencher 512x512)",
-		Category:    "Figurinhas & Texto",
-		Handler: func(ctx *Context) error {
-			var mediaMsg whatsmeow.DownloadableMessage
-			isAnimated := false
+	stickerHandler := func(ctx *Context, forceNoAudio bool) error {
+		var mediaMsg whatsmeow.DownloadableMessage
+		isAnimated := false
 
 			// 1. Direct attachment (unwrapped for View-Once, Ephemeral, etc.)
 			directMsg := UnwrapMessage(ctx.Event.Message)
@@ -575,13 +570,58 @@ func RegisterStickerCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao processar figurinha com ffmpeg: %v", err))
 			}
 
-			err = ctx.SendSticker(webpBytes, isAnimated)
+			var audioBytes []byte
+			var audioSec uint32
+
+			if !forceNoAudio {
+				// Check if there is an audio message quoted along with a media/sticker
+				quoted := ctx.GetQuotedMessage()
+				if quoted != nil && quoted.GetAudioMessage() != nil {
+					if audData, errAud := ctx.Client.Download(context.Background(), quoted.GetAudioMessage()); errAud == nil && len(audData) > 0 {
+						if convertedAud, sec, errConv := extractAudioFromMedia(audData); errConv == nil && len(convertedAud) > 0 {
+							audioBytes = convertedAud
+							audioSec = sec
+						}
+					}
+				} else if isAnimated && len(mediaBytes) > 0 {
+					// Extract native sound from the video
+					if convertedAud, sec, errConv := extractAudioFromMedia(mediaBytes); errConv == nil && len(convertedAud) > 0 {
+						audioBytes = convertedAud
+						audioSec = sec
+					}
+				}
+			}
+
+			if len(audioBytes) > 0 {
+				err = ctx.SendAudioSticker(webpBytes, audioBytes, audioSec, isAnimated)
+			} else {
+				err = ctx.SendSticker(webpBytes, isAnimated)
+			}
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar figurinha: %v", err))
 			}
 
 			_ = ctx.React("✨")
 			return nil
+	}
+
+	r.Register(&Command{
+		Name:        "sticker",
+		Aliases:     []string{"s", "fig", "crop", "cortar"},
+		Description: "Converte imagem ou vídeo em figurinha com áudio por padrão (use -crop para preencher)",
+		Category:    "Figurinhas & Texto",
+		Handler: func(ctx *Context) error {
+			return stickerHandler(ctx, false)
+		},
+	})
+
+	r.Register(&Command{
+		Name:        "sa",
+		Aliases:     []string{"s-sem-audio", "snoaudio", "snoaud"},
+		Description: "Converte imagem ou vídeo em figurinha sem áudio",
+		Category:    "Figurinhas & Texto",
+		Handler: func(ctx *Context) error {
+			return stickerHandler(ctx, true)
 		},
 	})
 

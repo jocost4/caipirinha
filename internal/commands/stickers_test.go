@@ -40,6 +40,21 @@ func TestStickersCategoryAndAliases(t *testing.T) {
 		t.Errorf("expected sticker in 'Figurinhas & Texto'")
 	}
 
+	saCmd := reg.Get("sa")
+	if saCmd == nil || saCmd.Category != "Figurinhas & Texto" {
+		t.Errorf("expected sa command registered in 'Figurinhas & Texto'")
+	}
+	hasS := false
+	for _, a := range stickerCmd.Aliases {
+		if a == "s" {
+			hasS = true
+			break
+		}
+	}
+	if !hasS {
+		t.Errorf("expected alias 's' for sticker")
+	}
+
 	toimg := reg.Get("toimg")
 	if toimg == nil || toimg.Category != "Figurinhas & Texto" {
 		t.Errorf("expected toimg in 'Figurinhas & Texto'")
