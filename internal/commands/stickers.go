@@ -712,15 +712,18 @@ func RegisterStickerCommands(r *Registry) {
 		Category:    "Figurinhas & Texto",
 		Handler: func(ctx *Context) error {
 			var stickerMsg whatsmeow.DownloadableMessage
+			var rawSticker *waE2E.StickerMessage
 			var isAnimated bool
 
 			quoted := ctx.GetQuotedMessage()
 			if quoted != nil && quoted.GetStickerMessage() != nil {
-				stickerMsg = quoted.GetStickerMessage()
-				isAnimated = quoted.GetStickerMessage().GetIsAnimated()
+				rawSticker = quoted.GetStickerMessage()
+				stickerMsg = rawSticker
+				isAnimated = rawSticker.GetIsAnimated()
 			} else if ctx.Event != nil && ctx.Event.Message != nil && ctx.Event.Message.GetStickerMessage() != nil {
-				stickerMsg = ctx.Event.Message.GetStickerMessage()
-				isAnimated = ctx.Event.Message.GetStickerMessage().GetIsAnimated()
+				rawSticker = ctx.Event.Message.GetStickerMessage()
+				stickerMsg = rawSticker
+				isAnimated = rawSticker.GetIsAnimated()
 			}
 
 			if stickerMsg == nil {
@@ -796,7 +799,20 @@ func RegisterStickerCommands(r *Registry) {
 				isAnimated = true
 			}
 
-			err = ctx.SendSticker(webpWithMeta, isAnimated)
+			var audioBytes []byte
+			var audioSec uint32
+			if rawSticker != nil && rawSticker.GetAudioMessage() != nil && ctx.Client != nil {
+				if audData, errAud := ctx.Client.Download(context.Background(), rawSticker.GetAudioMessage()); errAud == nil && len(audData) > 0 {
+					audioBytes = audData
+					audioSec = rawSticker.GetAudioMessage().GetSeconds()
+				}
+			}
+
+			if len(audioBytes) > 0 {
+				err = ctx.SendAudioSticker(webpWithMeta, audioBytes, audioSec, isAnimated)
+			} else {
+				err = ctx.SendSticker(webpWithMeta, isAnimated)
+			}
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao enviar figurinha: %v", err))
 			}
