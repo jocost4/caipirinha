@@ -528,7 +528,8 @@ func extractAudioFromMedia(mediaBytes []byte) ([]byte, uint32, error) {
 	defer cancelAudio()
 
 	cmd := exec.CommandContext(ctxAudio, "ffmpeg", "-y", "-i", "pipe:0",
-		"-vn", "-c:a", "libopus", "-b:a", "48k", "-ar", "48000", "-ac", "1", "-f", "ogg", "pipe:1")
+		"-t", "10", "-vn", "-c:a", "libopus", "-b:a", "32k", "-vbr", "on", "-compression_level", "10",
+		"-frame_duration", "20", "-application", "voip", "-ar", "48000", "-ac", "1", "-f", "ogg", "pipe:1")
 	cmd.Stdin = bytes.NewReader(mediaBytes)
 	audioBytes, err := cmd.Output()
 	if err != nil || len(audioBytes) == 0 {
@@ -631,6 +632,7 @@ func (c *Context) SendAudioSticker(stickerData []byte, audioData []byte, seconds
 					FileSHA256:    respAudio.FileSHA256,
 					FileLength:    proto.Uint64(respAudio.FileLength),
 					Seconds:       proto.Uint32(seconds),
+					PTT:           proto.Bool(true),
 				},
 			}
 		}
