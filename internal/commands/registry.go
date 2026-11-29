@@ -967,23 +967,51 @@ func (c *Context) SendAudio(data []byte, mimeType string, isPTT bool) error {
 		return fmt.Errorf("failed to upload audio: %w", err)
 	}
 
-	msg := &waE2E.Message{
-		AudioMessage: &waE2E.AudioMessage{
-			URL:           proto.String(resp.URL),
-			DirectPath:    proto.String(resp.DirectPath),
-			MediaKey:      resp.MediaKey,
-			Mimetype:      proto.String(mimeType),
-			FileEncSHA256: resp.FileEncSHA256,
-			FileSHA256:    resp.FileSHA256,
-			FileLength:    proto.Uint64(resp.FileLength),
-			PTT:           proto.Bool(isPTT),
-		},
+	now := time.Now().Unix()
+	audMsg := &waE2E.AudioMessage{
+		URL:               proto.String(resp.URL),
+		DirectPath:        proto.String(resp.DirectPath),
+		MediaKey:          resp.MediaKey,
+		Mimetype:          proto.String(mimeType),
+		FileEncSHA256:     resp.FileEncSHA256,
+		FileSHA256:        resp.FileSHA256,
+		FileLength:        proto.Uint64(resp.FileLength),
+		MediaKeyTimestamp: proto.Int64(now),
+		PTT:               proto.Bool(isPTT),
 	}
+	if sec := probeAudioDurationSeconds(data); sec > 0 {
+		audMsg.Seconds = proto.Uint32(sec)
+	}
+	msg := &waE2E.Message{AudioMessage: audMsg}
 	sendResp, err := c.Client.SendMessage(context.Background(), c.Chat, msg)
 	if err == nil && sendResp.ID != "" {
 		CacheMedia(sendResp.ID, msg.AudioMessage)
 	}
 	return err
+}
+
+// probeAudioDurationSeconds returns the audio duration in whole seconds via ffprobe
+func probeAudioDurationSeconds(data []byte) uint32 {
+	if len(data) == 0 {
+		return 0
+	}
+	tmpPath := filepath.Join(os.TempDir(), fmt.Sprintf("caipi_aud_probe_%d.tmp", time.Now().UnixNano()))
+	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+		return 0
+	}
+	defer os.Remove(tmpPath)
+
+	ctxProbe, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctxProbe, "ffprobe", "-v", "error",
+		"-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", tmpPath).Output()
+	if err != nil {
+		return 0
+	}
+	if dur, err := strconv.ParseFloat(strings.TrimSpace(string(out)), 64); err == nil && dur > 0 {
+		return uint32(math.Round(dur))
+	}
+	return 0
 }
 
 // SendAudioQuoted uploads and sends an audio file or voice note (PTT) quoting the triggering message
@@ -998,20 +1026,24 @@ func (c *Context) SendAudioQuoted(data []byte, mimeType string, isPTT bool) erro
 	}
 
 	ctxInfo := c.buildQuotedContextInfo("")
+	now := time.Now().Unix()
 
-	msg := &waE2E.Message{
-		AudioMessage: &waE2E.AudioMessage{
-			URL:           proto.String(resp.URL),
-			DirectPath:    proto.String(resp.DirectPath),
-			MediaKey:      resp.MediaKey,
-			Mimetype:      proto.String(mimeType),
-			FileEncSHA256: resp.FileEncSHA256,
-			FileSHA256:    resp.FileSHA256,
-			FileLength:    proto.Uint64(resp.FileLength),
-			PTT:           proto.Bool(isPTT),
-			ContextInfo:   ctxInfo,
-		},
+	audMsg := &waE2E.AudioMessage{
+		URL:               proto.String(resp.URL),
+		DirectPath:        proto.String(resp.DirectPath),
+		MediaKey:          resp.MediaKey,
+		Mimetype:          proto.String(mimeType),
+		FileEncSHA256:     resp.FileEncSHA256,
+		FileSHA256:        resp.FileSHA256,
+		FileLength:        proto.Uint64(resp.FileLength),
+		MediaKeyTimestamp: proto.Int64(now),
+		PTT:               proto.Bool(isPTT),
+		ContextInfo:       ctxInfo,
 	}
+	if sec := probeAudioDurationSeconds(data); sec > 0 {
+		audMsg.Seconds = proto.Uint32(sec)
+	}
+	msg := &waE2E.Message{AudioMessage: audMsg}
 	sendResp, err := c.Client.SendMessage(context.Background(), c.Chat, msg)
 	if err == nil && sendResp.ID != "" {
 		CacheMedia(sendResp.ID, msg.AudioMessage)

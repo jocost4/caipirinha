@@ -313,6 +313,7 @@ func saveCookiesData(ctx *Context, targetPath string, data []byte, forceReplace 
 	}
 
 	hasYT := strings.Contains(strings.ToLower(content), "youtube.com")
+	hasYTSession := hasYT && (strings.Contains(content, "LOGIN_INFO") || strings.Contains(content, "SAPISID") || strings.Contains(content, "\tSID\t"))
 	hasIG := strings.Contains(strings.ToLower(content), "instagram.com")
 	hasIGSession := hasIG && strings.Contains(strings.ToLower(content), "sessionid")
 	hasTW := strings.Contains(strings.ToLower(content), "twitter.com") || strings.Contains(strings.ToLower(content), "x.com")
@@ -320,7 +321,11 @@ func saveCookiesData(ctx *Context, targetPath string, data []byte, forceReplace 
 
 	statYT := "⚪ Não presente"
 	if hasYT {
-		statYT = "🟢 Ativo"
+		if hasYTSession {
+			statYT = "🟢 Autenticado (sessão ativa)"
+		} else {
+			statYT = "🟡 Presente (sem login / falta LOGIN_INFO)"
+		}
 	}
 	statIG := "⚪ Não presente"
 	if hasIG {

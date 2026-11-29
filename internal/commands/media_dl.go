@@ -128,7 +128,8 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 			return nil, "", fmt.Errorf("⚠️ Nenhum áudio ou vídeo foi encontrado para este link/termo.")
 		}
 
-		return nil, "", fmt.Errorf("%v (%s)", err, outStr)
+		fmt.Printf("[YTDLP_AUDIO_ERR] %v | out=%s\n", err, outStr)
+		return nil, "", fmt.Errorf("⚠️ Não foi possível baixar o áudio deste link/termo no momento.")
 	}
 
 	actualPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_audio_%s.mp3", randSuffix))
@@ -231,7 +232,8 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 			return nil, "", fmt.Errorf("⚠️ Nenhum vídeo foi encontrado neste link. Verifique se a publicação realmente possui um vídeo.")
 		}
 
-		return nil, "", fmt.Errorf("%v (%s)", err, outStr)
+		fmt.Printf("[YTDLP_VIDEO_ERR] %v | out=%s\n", err, outStr)
+		return nil, "", fmt.Errorf("⚠️ Não foi possível baixar o vídeo deste link/termo no momento.")
 	}
 
 	actualPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_video_%s.mp4", randSuffix))
@@ -272,6 +274,45 @@ func resolveYouTubeSearch(query string) string {
 		return fmt.Sprintf("https://www.youtube.com/watch?v=%s", id)
 	}
 	return ""
+}
+
+// extractQueryOrURL extracts a clean search query or URL for /play and /video.
+// Unlike extractMediaURL, it does not overwrite an explicit search query with a quoted link,
+// and strips surrounding quotes like /play "nome da musica".
+func extractQueryOrURL(ctx *Context) string {
+	raw := strings.TrimSpace(ctx.Body)
+	if raw == "" && len(ctx.Args) > 0 {
+		raw = strings.TrimSpace(strings.Join(ctx.Args, " "))
+	}
+
+	if raw == "" {
+		if q := ctx.GetQuotedMessage(); q != nil {
+			if q.Conversation != nil {
+				raw = *q.Conversation
+			} else if q.ExtendedTextMessage != nil && q.ExtendedTextMessage.Text != nil {
+				raw = *q.ExtendedTextMessage.Text
+			} else if q.ImageMessage != nil && q.ImageMessage.Caption != nil {
+				raw = *q.ImageMessage.Caption
+			} else if q.VideoMessage != nil && q.VideoMessage.Caption != nil {
+				raw = *q.VideoMessage.Caption
+			}
+			raw = strings.TrimSpace(raw)
+		}
+	}
+
+	if raw == "" {
+		return ""
+	}
+
+	// If it looks like a URL (or contains a URL), normalize with CleanMediaURL
+	cleaned := cobalt.CleanMediaURL(raw)
+	if strings.HasPrefix(cleaned, "http://") || strings.HasPrefix(cleaned, "https://") {
+		return cleaned
+	}
+
+	// Otherwise treat as a search query and strip wrapping quotes (e.g. /play "Alok Hear Me Now")
+	raw = strings.Trim(raw, "\"'“”` ")
+	return strings.TrimSpace(raw)
 }
 
 // extractMediaURL extracts and normalizes a media URL from arguments, body, or quoted message
@@ -525,12 +566,14 @@ func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, err
 	}
 
 	if strings.HasPrefix(targetURL, "http://") || strings.HasPrefix(targetURL, "https://") {
-		cClient := cobalt.NewClient(ctx.Storage)
-		ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-		data, mime, err := cClient.DownloadMedia(ctxTimeout, targetURL, true)
-		cancel()
-		if err == nil && len(data) > 0 {
-			return data, mime, nil
+		if ctx != nil && ctx.Storage != nil {
+			cClient := cobalt.NewClient(ctx.Storage)
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			data, mime, err := cClient.DownloadMedia(ctxTimeout, targetURL, true)
+			cancel()
+			if err == nil && len(data) > 0 {
+				return data, mime, nil
+			}
 		}
 	}
 	return downloadAudioYTDLP(targetURL)
@@ -656,18 +699,12 @@ func RegisterMediaDLCommands(r *Registry) {
 	// Download de Áudio / Música (Play)
 	r.Register(&Command{
 		Name:        "play",
-		Aliases:     []string{"ytmp3", "audio", "downaudio", "musica"},
+		Aliases:     []string{"ytmp3", "audio", "downaudio", "musica", "tocar"},
 		Description: "Baixa e envia áudio do YouTube por busca ou link direto",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {
-			query := extractMediaURL(ctx)
+			query := extractQueryOrURL(ctx)
 			if query == "" {
-				query = ctx.Body
-				if query == "" {
-					query = strings.Join(ctx.Args, " ")
-				}
-			}
-			if strings.TrimSpace(query) == "" {
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe o nome da música ou link do YouTube.\nExemplo: `%splay Alok Hear Me Now`", ctx.Config.Prefix))
 			}
 
@@ -693,22 +730,16 @@ func RegisterMediaDLCommands(r *Registry) {
 		},
 	})
 
-	// Download de Vídeo / YouTube
+	// Download de Vídeo / YouTube / Redes Sociais
 	r.Register(&Command{
 		Name:        "video",
-		Aliases:     []string{"ytmp4", "downvideo", "youtube", "yt"},
+		Aliases:     []string{"ytmp4", "downvideo", "youtube", "yt", "download", "dl", "baixar"},
 		Description: "Baixa e envia vídeo do YouTube / redes sociais por link ou busca",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {
-			query := extractMediaURL(ctx)
+			query := extractQueryOrURL(ctx)
 			if query == "" {
-				query = ctx.Body
-				if query == "" {
-					query = strings.Join(ctx.Args, " ")
-				}
-			}
-			if strings.TrimSpace(query) == "" {
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe o nome do vídeo ou link.\nExemplo: `%svideo trailer gta 6`", ctx.Config.Prefix))
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe o nome do vídeo ou link.\nExemplo: `%svideo trailer gta 6` ou `%sdownload <link>`", ctx.Config.Prefix, ctx.Config.Prefix))
 			}
 
 			_ = ctx.React("⏳")
