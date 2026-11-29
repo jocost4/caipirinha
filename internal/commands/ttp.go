@@ -1,13 +1,31 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
+
+var validFFmpegColorRe = regexp.MustCompile(`^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-zA-Z]{2,20}(@0(\.[0-9]+)?|@1(\.0+)?)?)$`)
+
+func sanitizeFFmpegColor(c, fallback string) string {
+	c = strings.TrimSpace(c)
+	if c == "" {
+		return fallback
+	}
+	if strings.EqualFold(c, "transparent") {
+		return "black@0.0"
+	}
+	if !validFFmpegColorRe.MatchString(c) {
+		return fallback
+	}
+	return c
+}
 
 func getSystemFont() string {
 	candidates := []string{
@@ -70,19 +88,16 @@ func generateTTP(text string, strokeColor, textColor, bgColor string) ([]byte, e
 		fontSize = 28
 	}
 
-	if strokeColor == "" {
-		strokeColor = "black"
-	}
-	if textColor == "" {
-		textColor = "white"
-	}
-	if bgColor == "" || strings.EqualFold(bgColor, "transparent") {
-		bgColor = "black@0.0"
-	}
+	strokeColor = sanitizeFFmpegColor(strokeColor, "black")
+	textColor = sanitizeFFmpegColor(textColor, "white")
+	bgColor = sanitizeFFmpegColor(bgColor, "black@0.0")
+
+	ctxFF, cancelFF := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancelFF()
 
 	vf := fmt.Sprintf("drawtext=fontfile=%s:textfile='%s':bordercolor=%s:borderw=6:fontsize=%d:x=(w-text_w)/2:y=(h-text_h)/2:fontcolor=%s",
 		fontFile, txtPath, strokeColor, fontSize, textColor)
-	cmd := exec.Command(
+	cmd := exec.CommandContext(ctxFF,
 		"ffmpeg", "-y",
 		"-f", "lavfi",
 		"-i", fmt.Sprintf("color=c=%s:s=512x512:d=1,format=rgba", bgColor),
@@ -129,9 +144,12 @@ func generateATTP(text string) ([]byte, error) {
 		fontSize = 28
 	}
 
+	ctxFF, cancelFF := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancelFF()
+
 	vf := fmt.Sprintf("drawtext=fontfile=%s:textfile='%s':bordercolor=black:borderw=6:fontsize=%d:x=(w-text_w)/2:y=(h-text_h)/2:fontcolor=red,hue=h='720*t':s=1",
 		fontFile, txtPath, fontSize)
-	cmd := exec.Command(
+	cmd := exec.CommandContext(ctxFF,
 		"ffmpeg", "-y",
 		"-f", "lavfi",
 		"-i", "color=c=black@0.0:s=512x512:d=1.2:r=10,format=rgba",

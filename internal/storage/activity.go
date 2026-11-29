@@ -2,9 +2,25 @@ package storage
 
 import (
 	"database/sql"
+	"sort"
 	"strings"
 	"time"
 )
+
+func parseSQLiteTime(s string) time.Time {
+	for _, layout := range []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02 15:04:05.999999999-07:00",
+		"2006-01-02 15:04:05-07:00",
+		"2006-01-02 15:04:05",
+	} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
 
 type MemberActivity struct {
 	GroupJID      string
@@ -75,15 +91,21 @@ func (d *DB) GetGroupTopSenders(groupJID string, limit int) ([]MemberActivity, e
 	}
 	defer rows.Close()
 
-	var list []MemberActivity
+	var rawList []MemberActivity
 	for rows.Next() {
 		var a MemberActivity
 		var lastStr string
 		if err := rows.Scan(&a.GroupJID, &a.UserJID, &a.MessageCount, &lastStr); err != nil {
 			return nil, err
 		}
-		a.LastMessageAt, _ = time.Parse("2006-01-02 15:04:05", lastStr)
-		// If user_jid was stored as LID, resolve to canonical phone JID
+		a.LastMessageAt = parseSQLiteTime(lastStr)
+		rawList = append(rawList, a)
+	}
+	rows.Close()
+
+	// Resolve LIDs after closing rows cursor and merge duplicate LID/PN entries
+	merged := make(map[string]*MemberActivity)
+	for _, a := range rawList {
 		if strings.HasSuffix(a.UserJID, "@lid") {
 			lid := strings.TrimSuffix(a.UserJID, "@lid")
 			var pn string
@@ -92,7 +114,26 @@ func (d *DB) GetGroupTopSenders(groupJID string, limit int) ([]MemberActivity, e
 				a.UserJID = pn + "@s.whatsapp.net"
 			}
 		}
-		list = append(list, a)
+		if existing, ok := merged[a.UserJID]; ok {
+			existing.MessageCount += a.MessageCount
+			if a.LastMessageAt.After(existing.LastMessageAt) {
+				existing.LastMessageAt = a.LastMessageAt
+			}
+		} else {
+			cp := a
+			merged[a.UserJID] = &cp
+		}
+	}
+
+	list := make([]MemberActivity, 0, len(merged))
+	for _, m := range merged {
+		list = append(list, *m)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		return list[i].MessageCount > list[j].MessageCount
+	})
+	if len(list) > limit {
+		list = list[:limit]
 	}
 	return list, nil
 }
@@ -132,7 +173,7 @@ func (d *DB) GetUserActivity(groupJID, userJID string) (*MemberActivity, int, er
 	} else if err != nil {
 		return nil, 0, err
 	}
-	a.LastMessageAt, _ = time.Parse("2006-01-02 15:04:05", lastStr)
+	a.LastMessageAt = parseSQLiteTime(lastStr)
 
 	// Calculate rank
 	var rank int
@@ -165,7 +206,7 @@ func (d *DB) GetGroupActivities(groupJID string) (map[string]*MemberActivity, er
 		if err := rows.Scan(&a.GroupJID, &a.UserJID, &a.MessageCount, &lastStr); err != nil {
 			return nil, err
 		}
-		a.LastMessageAt, _ = time.Parse("2006-01-02 15:04:05", lastStr)
+		a.LastMessageAt = parseSQLiteTime(lastStr)
 		res[a.UserJID] = &a
 
 		// Also index by user part (e.g. 556599... or lid number)

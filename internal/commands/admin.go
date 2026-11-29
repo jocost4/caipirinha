@@ -26,9 +26,9 @@ func getTargetJIDs(ctx *Context) []types.JID {
 				jid, err := types.ParseJID(m)
 				if err == nil {
 					jid = jid.ToNonAD()
-					if !seen[jid.String()] {
+					if !seen[jid.User] {
 						targets = append(targets, jid)
-						seen[jid.String()] = true
+						seen[jid.User] = true
 					}
 				}
 			}
@@ -37,9 +37,9 @@ func getTargetJIDs(ctx *Context) []types.JID {
 				jid, err := types.ParseJID(extMsg.GetContextInfo().GetParticipant())
 				if err == nil {
 					jid = jid.ToNonAD()
-					if !seen[jid.String()] {
+					if !seen[jid.User] {
 						targets = append(targets, jid)
-						seen[jid.String()] = true
+						seen[jid.User] = true
 					}
 				}
 			}
@@ -51,9 +51,9 @@ func getTargetJIDs(ctx *Context) []types.JID {
 		match := reDigitsTarget.FindString(arg)
 		if match != "" {
 			jid := types.NewJID(match, types.DefaultUserServer).ToNonAD()
-			if !seen[jid.String()] {
+			if !seen[jid.User] {
 				targets = append(targets, jid)
-				seen[jid.String()] = true
+				seen[jid.User] = true
 			}
 		}
 	}
@@ -89,15 +89,22 @@ func resolveGroupParticipantJIDs(ctx *Context, targets []types.JID) []types.JID 
 		}
 	}
 
-	resolved := make([]types.JID, len(targets))
-	for i, target := range targets {
+	resolved := make([]types.JID, 0, len(targets))
+	seenResolved := make(map[string]bool, len(targets))
+	for _, target := range targets {
 		t := target.ToNonAD()
+		var rJID types.JID
 		if jid, ok := lookup[t.String()]; ok {
-			resolved[i] = jid
+			rJID = jid
 		} else if jid, ok := lookup[t.User]; ok {
-			resolved[i] = jid
+			rJID = jid
 		} else {
-			resolved[i] = t
+			rJID = t
+		}
+		key := rJID.ToNonAD().String()
+		if !seenResolved[key] {
+			seenResolved[key] = true
+			resolved = append(resolved, rJID)
 		}
 	}
 	return resolved
@@ -474,8 +481,13 @@ func RegisterAdminCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao obter dados do grupo: %v", err))
 			}
 
-			// Toggle announcement mode or follow argument
+			// Toggle announcement mode or follow explicit command alias / argument
 			newAnnounce := !info.GroupAnnounce.IsAnnounce
+			if ctx.Command == "fechar" || ctx.Command == "lock" {
+				newAnnounce = true
+			} else if ctx.Command == "abrir" {
+				newAnnounce = false
+			}
 			if len(ctx.Args) > 0 {
 				arg := strings.ToLower(ctx.Args[0])
 				if arg == "on" || arg == "fechar" || arg == "fechado" {

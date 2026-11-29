@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,7 +54,9 @@ func generateTTS(text string, lang string) ([]byte, error) {
 	defer os.Remove(inPath)
 	defer os.Remove(outPath)
 
-	cmd := exec.Command("ffmpeg", "-y", "-i", inPath, "-c:a", "libopus", "-b:a", "64k", "-vn", outPath)
+	ctxFF, cancelFF := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancelFF()
+	cmd := exec.CommandContext(ctxFF, "ffmpeg", "-y", "-i", inPath, "-c:a", "libopus", "-b:a", "64k", "-vn", outPath)
 	_, err = cmd.CombinedOutput()
 	if err != nil {
 		// If ffmpeg conversion fails, fallback to raw MP3
@@ -87,6 +90,10 @@ func queryAI(prompt string, systemPrompt string) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("AI service returned HTTP %d", resp.StatusCode)
+	}
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -181,8 +188,8 @@ func RegisterChatCommands(r *Registry) {
 
 			if asAudio {
 				summary := aiRes
-				if len(summary) > 280 {
-					summary = summary[:280]
+				if runes := []rune(summary); len(runes) > 280 {
+					summary = string(runes[:280])
 				}
 				audioBytes, err := generateTTS(summary, "pt-BR")
 				if err == nil {

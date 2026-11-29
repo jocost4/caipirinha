@@ -3,7 +3,6 @@ package commands
 import (
 	"fmt"
 	"math/rand"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,7 +45,7 @@ func RegisterExtraGameCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ NA CADEIA!* 🔒⛓️\nVocê está preso cumprindo pena de assalto! Restam *%d minuto(s)* para ser solto.", rem))
 			}
 
-			// Cooldown de 20 minutos
+			// Verifica cooldown de 20 minutos antes de consultar DB (só grava após pré-checagens)
 			bankHeistMutex.Lock()
 			lastTime, exists := lastBankHeist[thiefJID]
 			cooldown := 20 * time.Minute
@@ -56,11 +55,10 @@ func RegisterExtraGameCommands(r *Registry) {
 				_ = ctx.React("⏳")
 				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *O Banco Central está em alerta vermelho!* As viaturas ainda estão vigiando o perímetro. Aguarde mais *%dm%02ds* para tentar outro assalto.", remSec/60, remSec%60))
 			}
-			lastBankHeist[thiefJID] = time.Now()
 			bankHeistMutex.Unlock()
 
 			thiefEco, err := ctx.Storage.GetUserEconomy(thiefJID)
-			if err != nil {
+			if err != nil || thiefEco == nil {
 				return ctx.ReplyQuoted("❌ Erro ao consultar seus dados de economia.")
 			}
 
@@ -68,6 +66,16 @@ func RegisterExtraGameCommands(r *Registry) {
 			if thiefEco.Balance < 100 {
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Você precisa de pelo menos *100 moedas* na carteira para comprar explosivos, pés-de-cabra e ferramentas para planejar o assalto ao banco! (Seu saldo: *%d moedas*)", thiefEco.Balance))
 			}
+
+			bankHeistMutex.Lock()
+			if lt, ok := lastBankHeist[thiefJID]; ok && time.Since(lt) < cooldown {
+				remSec := int((cooldown - time.Since(lt)).Seconds())
+				bankHeistMutex.Unlock()
+				_ = ctx.React("⏳")
+				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *O Banco Central está em alerta vermelho!* Aguarde mais *%dm%02ds* para tentar outro assalto.", remSec/60, remSec%60))
+			}
+			lastBankHeist[thiefJID] = time.Now()
+			bankHeistMutex.Unlock()
 
 			// 35% de chance de sucesso, 65% de fracasso
 			roll := rand.Intn(100) + 1
@@ -278,110 +286,6 @@ func RegisterExtraGameCommands(r *Registry) {
 				tierName, cost, userPhone, s1, s2, s3, outcomeMsg, finalBal)
 
 			return ctx.ReplyQuoted(cardText)
-		},
-	})
-
-	// Aposta Direta / Duelo de Moedas
-	r.Register(&Command{
-		Name:         "apostar",
-		Aliases:      []string{"aposta", "duelo", "bet"},
-		Description:  "Aposte moedas contra outro membro do grupo num duelo de sorte",
-		Category:     "Jogos",
-		RequireGroup: true,
-		Handler: func(ctx *Context) error {
-			senderJID := ctx.Sender.ToNonAD().String()
-			senderPhone := ctx.GetUserPhone(ctx.Sender)
-
-			if imprisoned, rem := isUserImprisoned(senderJID); imprisoned {
-				return ctx.ReplyQuoted(fmt.Sprintf("🚨 Você está preso cumprindo pena! Restam *%d minuto(s)* para poder apostar.", rem))
-			}
-
-			targets := getTargetJIDs(ctx)
-			if len(targets) == 0 {
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Mencione quem você quer desafiar e o valor da aposta!\nExemplo: `%sapostar @usuario 200`", ctx.Config.Prefix))
-			}
-
-			targetJID := targets[0].ToNonAD().String()
-			targetPhone := ctx.GetUserPhone(targets[0])
-
-			if targetJID == senderJID {
-				return ctx.ReplyQuoted("⚠️ Você não pode apostar contra você mesmo!")
-			}
-
-			betAmount := 0
-			for _, arg := range ctx.Args {
-				if v, err := strconv.Atoi(arg); err == nil && v > 0 {
-					betAmount = v
-					break
-				}
-			}
-
-			if betAmount <= 0 {
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe um valor válido para a aposta!\nExemplo: `%sapostar @%s 100`", ctx.Config.Prefix, targetPhone))
-			}
-
-			senderEco, err := ctx.Storage.GetUserEconomy(senderJID)
-			if err != nil || senderEco.Balance < betAmount {
-				curr := 0
-				if senderEco != nil {
-					curr = senderEco.Balance
-				}
-				return ctx.ReplyQuoted(fmt.Sprintf("💸 Você não tem moedas suficientes! Você tem *%d moedas*, mas tentou apostar *%d*.", curr, betAmount))
-			}
-
-			targetEco, err := ctx.Storage.GetUserEconomy(targetJID)
-			if err != nil || targetEco.Balance < betAmount {
-				curr := 0
-				if targetEco != nil {
-					curr = targetEco.Balance
-				}
-				return ctx.ReplyQuoted(fmt.Sprintf("💸 O desafiado @%s não tem saldo suficiente para cobrir essa aposta de *%d moedas* (saldo dele: *%d*).", targetPhone, betAmount, curr))
-			}
-
-			_, _ = ctx.Storage.AddBalance(senderJID, -betAmount)
-			_, _ = ctx.Storage.AddBalance(targetJID, -betAmount)
-
-			_ = ctx.React("🎲")
-
-			d1 := rand.Intn(6) + 1
-			d2 := rand.Intn(6) + 1
-
-			for d1 == d2 {
-				d1 = rand.Intn(6) + 1
-				d2 = rand.Intn(6) + 1
-			}
-
-			pot := betAmount * 2
-			var winnerJID, winnerPhone, loserPhone string
-			var winDie, loseDie int
-
-			if d1 > d2 {
-				winnerJID = senderJID
-				winnerPhone = senderPhone
-				loserPhone = targetPhone
-				winDie = d1
-				loseDie = d2
-			} else {
-				winnerJID = targetJID
-				winnerPhone = targetPhone
-				loserPhone = senderPhone
-				winDie = d2
-				loseDie = d1
-			}
-
-			_, _ = ctx.Storage.AddBalance(winnerJID, pot)
-			_, _, _, _ = ctx.Storage.AddXP(winnerJID, 20)
-
-			return ctx.ReplyQuoted(fmt.Sprintf("🎲 ─── *DUELO DE APOSTA VALENDO MOEDAS* ─── 🎲\n\n"+
-				"💰 *Pote em Jogo:* %d moedas (%d de cada)\n"+
-				"⚔️ @%s vs @%s\n\n"+
-				"🎲 @%s tirou: *[%d]*\n"+
-				"🎲 @%s tirou: *[%d]*\n\n"+
-				"🏆👑 *VITÓRIA DE @%s!* 👑🏆\n"+
-				"Parabéns! Você venceu o duelo e faturou a bolada de *+%d moedas* (+20 XP)! 💰🔥",
-				pot, betAmount, senderPhone, targetPhone,
-				winnerPhone, winDie, loserPhone, loseDie,
-				winnerPhone, pot))
 		},
 	})
 }

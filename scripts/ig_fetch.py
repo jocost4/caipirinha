@@ -34,11 +34,23 @@ def extract_media(url):
             if entries:
                 info = entries[0]
 
-        # Check for video
+        # Check for video: prefer combined video+audio (progressive MP4) at highest resolution
         formats = info.get("formats", [])
-        for f in formats:
-            if f.get("vcodec") != "none" and f.get("url"):
-                return {"is_video": True, "url": f["url"]}
+        muxed = [
+            f for f in formats
+            if f.get("url") and f.get("vcodec") not in (None, "none") and f.get("acodec") not in (None, "none")
+        ]
+        if muxed:
+            muxed.sort(key=lambda f: ((f.get("height") or 0) * (f.get("width") or 0), f.get("tbr") or 0), reverse=True)
+            return {"is_video": True, "url": muxed[0]["url"]}
+
+        video_only = [
+            f for f in formats
+            if f.get("url") and f.get("vcodec") not in (None, "none")
+        ]
+        if video_only:
+            video_only.sort(key=lambda f: ((f.get("height") or 0) * (f.get("width") or 0), f.get("tbr") or 0), reverse=True)
+            return {"is_video": True, "url": video_only[0]["url"]}
 
         if info.get("url") and (info.get("ext") in ["mp4", "mkv", "webm"] or "video" in info.get("ext", "")):
             return {"is_video": True, "url": info["url"]}

@@ -27,10 +27,13 @@ func applyImageFilter(inputData []byte, filter string, asSticker bool) ([]byte, 
 	defer os.Remove(inPath)
 	defer os.Remove(outPath)
 
+	ctxFF, cancelFF := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancelFF()
+
 	var cmd *exec.Cmd
 	if asSticker {
 		vf := fmt.Sprintf("%s,scale=512:512:force_original_aspect_ratio=decrease,fps=15,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000", filter)
-		cmd = exec.Command(
+		cmd = exec.CommandContext(ctxFF,
 			"ffmpeg", "-y",
 			"-i", inPath,
 			"-vf", vf,
@@ -44,7 +47,7 @@ func applyImageFilter(inputData []byte, filter string, asSticker bool) ([]byte, 
 			outPath,
 		)
 	} else {
-		cmd = exec.Command(
+		cmd = exec.CommandContext(ctxFF,
 			"ffmpeg", "-y",
 			"-i", inPath,
 			"-vf", filter,

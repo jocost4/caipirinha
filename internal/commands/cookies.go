@@ -48,13 +48,23 @@ func handleCookiesCommand(ctx *Context) error {
 		}
 	}
 
-	rawText := strings.TrimSpace(strings.Join(filteredArgs, " "))
-	if rawText == "status" || rawText == "info" {
+	rawBody := strings.TrimSpace(ctx.Body)
+	for _, flag := range []string{"--replace", "-r", "substituir", "reset"} {
+		if strings.HasPrefix(strings.ToLower(rawBody), flag+" ") || strings.EqualFold(rawBody, flag) {
+			rawBody = strings.TrimSpace(rawBody[len(flag):])
+		}
+	}
+
+	rawText := rawBody
+	if rawText == "" {
+		rawText = strings.TrimSpace(strings.Join(filteredArgs, " "))
+	}
+	if strings.EqualFold(rawText, "status") || strings.EqualFold(rawText, "info") {
 		return sendCookiesStatus(ctx, cookiePath)
 	}
 
 	if isCookieContent(rawText) {
-		if !strings.Contains(rawText, "\t") && (strings.Contains(rawText, "TRUE") || strings.Contains(rawText, "FALSE")) {
+		if !strings.Contains(rawText, "\t") && !strings.Contains(rawText, "\n") && (strings.Contains(rawText, "TRUE") || strings.Contains(rawText, "FALSE")) {
 			fields := strings.Fields(rawText)
 			if len(fields) >= 7 {
 				rawText = strings.Join(fields[:6], "\t") + "\t" + strings.Join(fields[6:], " ")
@@ -91,17 +101,20 @@ func handleCookiesCommand(ctx *Context) error {
 	}
 
 	if ctx.Event != nil && ctx.Event.Message != nil {
-		if docMsg := ctx.Event.Message.GetDocumentMessage(); docMsg != nil {
-			_ = ctx.React("⏳")
-			downCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			defer cancel()
+		unwrapped := UnwrapMessage(ctx.Event.Message)
+		if unwrapped != nil {
+			if docMsg := unwrapped.GetDocumentMessage(); docMsg != nil {
+				_ = ctx.React("⏳")
+				downCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
 
-			data, err := ctx.Client.Download(downCtx, docMsg)
-			if err != nil {
-				_ = ctx.React("❌")
-				return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar o arquivo anexado: %v", err))
+				data, err := ctx.Client.Download(downCtx, docMsg)
+				if err != nil {
+					_ = ctx.React("❌")
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha ao baixar o arquivo anexado: %v", err))
+				}
+				return saveCookiesData(ctx, cookiePath, data, forceReplace)
 			}
-			return saveCookiesData(ctx, cookiePath, data, forceReplace)
 		}
 	}
 

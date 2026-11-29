@@ -146,14 +146,16 @@ func CleanMediaURL(input string) string {
 		}
 	}
 
-	// Extract URL if explicitly present with http:// or https://
+	// Extract URL if explicitly present with http:// or https:// (case-insensitive)
+	lowerS := strings.ToLower(s)
 	for _, scheme := range []string{"https://", "http://"} {
-		if idx := strings.Index(s, scheme); idx != -1 {
+		if idx := strings.Index(lowerS, scheme); idx != -1 {
 			parts := strings.Fields(s[idx:])
 			if len(parts) > 0 {
 				res := strings.TrimFunc(parts[0], func(r rune) bool {
 					return cleanRune(r) || r == 44 || r == 59 || r == 46
 				})
+				res = scheme + res[len(scheme):]
 				return stripTrackingParams(res)
 			}
 		}
@@ -238,20 +240,32 @@ func (c *Client) DownloadMedia(ctx context.Context, mediaURL string, isAudioOnly
 		latency := time.Since(start).Milliseconds()
 
 		if err == nil {
-			_ = c.Storage.RecordCobaltResult(baseURL, true, latency)
+			if c.Storage != nil {
+				_ = c.Storage.RecordCobaltResult(baseURL, true, latency)
+			}
 			return data, mime, nil
 		}
 
 		var clientErr *ClientInputError
 		if errors.As(err, &clientErr) {
-			if strings.Contains(clientErr.Message, "error.api.") {
+			// Only penalize instance on server/auth/rate-limit errors, not user-input errors
+			msgLow := strings.ToLower(clientErr.Message)
+			isUserErr := strings.Contains(msgLow, "link.invalid") ||
+				strings.Contains(msgLow, "link.unsupported") ||
+				strings.Contains(msgLow, "content.video.unavailable") ||
+				strings.Contains(msgLow, "content.post.unavailable") ||
+				strings.Contains(msgLow, "content.post.private") ||
+				strings.Contains(msgLow, "content.too_long")
+			if !isUserErr && strings.Contains(msgLow, "error.api.") && c.Storage != nil {
 				_ = c.Storage.RecordCobaltResult(baseURL, false, latency)
 			}
 			lastErr = err
 			continue
 		}
 
-		_ = c.Storage.RecordCobaltResult(baseURL, false, latency)
+		if c.Storage != nil {
+			_ = c.Storage.RecordCobaltResult(baseURL, false, latency)
+		}
 		lastErr = err
 	}
 

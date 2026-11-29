@@ -124,7 +124,7 @@ func AddExifToWebP(webpData []byte, meta StickerMetadata) ([]byte, error) {
 		vp8xChunk[15] = 0xff
 		vp8xChunk[16] = 0x01
 		vp8xChunk[17] = 0x00
-	} else {
+	} else if len(vp8xChunk) >= 9 {
 		vp8xChunk[8] |= 0x08 // Ativa flag hasEXIF
 	}
 
@@ -183,28 +183,31 @@ func ConvertToWebPWithMeta(inputData []byte, isAnimated bool, isCrop bool, meta 
 	defer os.Remove(inPath)
 	defer os.Remove(outPath)
 
+	ctxFF, cancelFF := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancelFF()
+
 	var cmd *exec.Cmd
 	if isAnimated {
 		var vf string
 		if isCrop {
-			// Crop mode: corta as sobras e preenche 512x512 mantendo transparência
-			vf = "fps=16,hqdn3d=1.2:1.2:4:4,scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,setsar=1"
+			// Crop mode: corta as sobras e preenche 512x512
+			vf = "fps=12,scale=512:512:force_original_aspect_ratio=increase:flags=bilinear,crop=512:512,format=rgba,setsar=1"
 		} else {
-			// Full mode: preserva vídeo com proporção original, padding transparente perfeito sem artefatos
-			vf = "fps=16,hqdn3d=1.2:1.2:4:4,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba,setsar=1"
+			// Full mode: preserva vídeo com proporção original, padding transparente perfeito
+			vf = "fps=12,scale=512:512:force_original_aspect_ratio=decrease:flags=bilinear,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba,setsar=1"
 		}
 
-		cmd = exec.Command(
+		cmd = exec.CommandContext(ctxFF,
 			"ffmpeg", "-y",
 			"-t", "10",
 			"-i", inPath,
-			"-fs", "950K",
+			"-fs", "490K",
 			"-vf", vf,
 			"-c:v", "libwebp",
 			"-lossless", "0",
 			"-preset", "default",
-			"-compression_level", "4",
-			"-qscale", "5",
+			"-compression_level", "1",
+			"-qscale", "35",
 			"-loop", "0",
 			"-an",
 			"-vsync", "0",
@@ -213,18 +216,18 @@ func ConvertToWebPWithMeta(inputData []byte, isAnimated bool, isCrop bool, meta 
 	} else {
 		var vf string
 		if isCrop {
-			vf = "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,setsar=1"
+			vf = "scale=512:512:force_original_aspect_ratio=increase:flags=bilinear,crop=512:512,format=rgba,setsar=1"
 		} else {
-			vf = "scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba,setsar=1"
+			vf = "scale=512:512:force_original_aspect_ratio=decrease:flags=bilinear,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba,setsar=1"
 		}
 
-		cmd = exec.Command(
+		cmd = exec.CommandContext(ctxFF,
 			"ffmpeg", "-y",
 			"-i", inPath,
 			"-vf", vf,
 			"-c:v", "libwebp",
 			"-lossless", "0",
-			"-compression_level", "4",
+			"-compression_level", "2",
 			"-q:v", "75",
 			"-loop", "0",
 			"-an",
@@ -266,11 +269,14 @@ func convertWebPToPNG(inputData []byte) ([]byte, error) {
 	defer os.Remove(inPath)
 	defer os.Remove(outPath)
 
+	ctxConv, cancelConv := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancelConv()
+
 	// ImageMagick convert handles both static and animated WebP (frame 0)
-	cmd := exec.Command("convert", fmt.Sprintf("%s[0]", inPath), outPath)
+	cmd := exec.CommandContext(ctxConv, "convert", fmt.Sprintf("%s[0]", inPath), outPath)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		// Fallback to ffmpeg
-		cmdFf := exec.Command("ffmpeg", "-y", "-i", inPath, "-vframes", "1", outPath)
+		cmdFf := exec.CommandContext(ctxConv, "ffmpeg", "-y", "-i", inPath, "-vframes", "1", outPath)
 		if outFf, errFf := cmdFf.CombinedOutput(); errFf != nil {
 			return nil, fmt.Errorf("convert error: %v (%s) | ffmpeg error: %v (%s)", err, string(out), errFf, string(outFf))
 		}
@@ -296,13 +302,16 @@ func convertWebPToMP4(inputData []byte) ([]byte, error) {
 	defer os.Remove(gifPath)
 	defer os.Remove(outPath)
 
+	ctxConv, cancelConv := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancelConv()
+
 	// FFmpeg native demuxer does not support animated WebP (ANIM/ANMF chunks).
 	// Convert WebP to GIF first using ImageMagick convert (preserves frame durations),
 	// then convert to MP4 with FFmpeg using libx264, yuv420p, even dimensions and faststart.
-	cmdConv := exec.Command("convert", inPath, gifPath)
+	cmdConv := exec.CommandContext(ctxConv, "convert", inPath, gifPath)
 	if outConv, errConv := cmdConv.CombinedOutput(); errConv != nil {
 		// Fallback to direct ffmpeg (works for static or if format differs)
-		cmdDirect := exec.Command("ffmpeg", "-y", "-i", inPath, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-movflags", "+faststart", outPath)
+		cmdDirect := exec.CommandContext(ctxConv, "ffmpeg", "-y", "-i", inPath, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-movflags", "+faststart", outPath)
 		outDirect, errDirect := cmdDirect.CombinedOutput()
 		if errDirect != nil {
 			return nil, fmt.Errorf("convert error: %v (%s) | ffmpeg error: %v (%s)", errConv, string(outConv), errDirect, string(outDirect))
@@ -310,7 +319,7 @@ func convertWebPToMP4(inputData []byte) ([]byte, error) {
 		return os.ReadFile(outPath)
 	}
 
-	cmd := exec.Command("ffmpeg", "-y", "-i", gifPath, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-movflags", "+faststart", outPath)
+	cmd := exec.CommandContext(ctxConv, "ffmpeg", "-y", "-i", gifPath, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-movflags", "+faststart", outPath)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("ffmpeg error: %v (%s)", err, string(out))
@@ -432,9 +441,22 @@ func RegisterStickerCommands(r *Registry) {
 			if mediaMsg == nil || len(mediaMsg.GetDirectPath()) == 0 {
 				if qID := ctx.GetQuotedStanzaID(); qID != "" {
 					if cached, ok := GetCachedMedia(qID); ok {
-						mediaMsg = cached
-						if _, isVid := cached.(*waE2E.VideoMessage); isVid {
+						switch m := cached.(type) {
+						case *waE2E.ImageMessage:
+							mediaMsg = m
+							isAnimated = false
+						case *waE2E.VideoMessage:
+							mediaMsg = m
 							isAnimated = true
+						case *waE2E.DocumentMessage:
+							mime := m.GetMimetype()
+							if strings.HasPrefix(mime, "image/") {
+								mediaMsg = m
+								isAnimated = strings.Contains(mime, "gif")
+							} else if strings.HasPrefix(mime, "video/") {
+								mediaMsg = m
+								isAnimated = true
+							}
 						}
 					}
 				}
@@ -575,10 +597,11 @@ func RegisterStickerCommands(r *Registry) {
 
 			if !forceNoAudio {
 				quoted := ctx.GetQuotedMessage()
+				maxAudioSec := 10
 				// 1. Quoted Audio
 				if quoted != nil && quoted.GetAudioMessage() != nil {
 					if audData, errAud := ctx.downloadAudioFromAudioMessage(quoted.GetAudioMessage()); errAud == nil && len(audData) > 0 {
-						if convertedAud, sec, errConv := extractAudioFromMedia(audData); errConv == nil && len(convertedAud) > 0 {
+						if convertedAud, sec, errConv := extractAudioFromMedia(audData, maxAudioSec); errConv == nil && len(convertedAud) > 0 {
 							audioBytes = convertedAud
 							audioSec = sec
 						}
@@ -590,9 +613,9 @@ func RegisterStickerCommands(r *Registry) {
 						audioBytes = audData
 						audioSec = audMsg.GetSeconds()
 					}
-				} else if len(mediaBytes) > 0 {
-					// 3. Extract audio from video/GIF or media
-					if convertedAud, sec, errConv := extractAudioFromMedia(mediaBytes); errConv == nil && len(convertedAud) > 0 {
+				} else if isAnimated && len(mediaBytes) > 0 {
+					// 3. Extract audio from video/GIF (skip static images to avoid wasted ffmpeg spawns)
+					if convertedAud, sec, errConv := extractAudioFromMedia(mediaBytes, maxAudioSec); errConv == nil && len(convertedAud) > 0 {
 						audioBytes = convertedAud
 						audioSec = sec
 					}
@@ -733,10 +756,28 @@ func RegisterStickerCommands(r *Registry) {
 				isAnimated = rawSticker.GetIsAnimated()
 			}
 
+			// Fallback para cache de mídia caso DirectPath ou Audio estejam ausentes no quoted (WhatsApp remove Audio em QuotedMessage)
+			if rawSticker == nil || len(rawSticker.GetDirectPath()) == 0 || rawSticker.GetAudioMessage() == nil {
+				if qID := ctx.GetQuotedStanzaID(); qID != "" {
+					if cached, ok := GetCachedMedia(qID); ok {
+						if stkMsg, ok := cached.(*waE2E.StickerMessage); ok {
+							if rawSticker == nil || len(rawSticker.GetDirectPath()) == 0 {
+								rawSticker = stkMsg
+								stickerMsg = stkMsg
+								isAnimated = stkMsg.GetIsAnimated()
+							} else if stkMsg.GetAudioMessage() != nil {
+								rawSticker = stkMsg
+							}
+						}
+					}
+				}
+			}
+
 			if stickerMsg == nil {
 				ci := ctx.GetContextInfo()
 				hasMention := ci != nil && len(ci.GetMentionedJID()) > 0
-				if ctx.IsGroup && (hasMention || (quoted != nil && quoted.GetStickerMessage() == nil)) {
+				// Apenas encaminha para assaltar se o comando digitado for explicitamente "roubar"
+				if ctx.Command == "roubar" && ctx.IsGroup && (hasMention || (quoted != nil && quoted.GetStickerMessage() == nil)) {
 					if cmd := ctx.Registry.Get("assaltar"); cmd != nil {
 						return cmd.Handler(ctx)
 					}
@@ -748,7 +789,7 @@ func RegisterStickerCommands(r *Registry) {
 				if prefix == "" {
 					prefix = "!"
 				}
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Responda a uma figurinha usando `%sroubar [pacote] | [autor]` para renomeá-la.", prefix))
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Responda a uma figurinha usando `%s%s [pacote] | [autor]` para renomeá-la.", prefix, ctx.Command))
 			}
 
 			_ = ctx.React("⏳")
@@ -827,6 +868,60 @@ func RegisterStickerCommands(r *Registry) {
 
 			_ = ctx.React("✨")
 			return nil
+		},
+	})
+
+	r.Register(&Command{
+		Name:         "debugsticker",
+		Description:  "Inspeciona metadados protobuf de uma figurinha (owner)",
+		Category:     "Sistema",
+		RequireOwner: true,
+		Handler: func(ctx *Context) error {
+			var rawQuoted *waE2E.Message
+			if ctx.Event != nil && ctx.Event.Message != nil {
+				m := UnwrapMessage(ctx.Event.Message)
+				if ext := m.GetExtendedTextMessage(); ext != nil && ext.GetContextInfo() != nil {
+					rawQuoted = ext.GetContextInfo().GetQuotedMessage()
+				}
+			}
+			if rawQuoted == nil {
+				return ctx.ReplyQuoted("❌ Responda a uma figurinha com /debugsticker")
+			}
+			hasAudioWrapper := rawQuoted.GetAudioStickerMessage() != nil
+			hasTopSticker := rawQuoted.GetStickerMessage() != nil
+			unwrapped := UnwrapMessage(rawQuoted)
+			stk := unwrapped.GetStickerMessage()
+			if stk == nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Não é figurinha (hasAudioWrapper=%v)", hasAudioWrapper))
+			}
+			var sb strings.Builder
+			sb.WriteString("🔍 *Debug Sticker*\n")
+			sb.WriteString(fmt.Sprintf("• TopSticker=%v | AudioStickerWrapper=%v\n", hasTopSticker, hasAudioWrapper))
+			sb.WriteString(fmt.Sprintf("• Sticker: mime=%q len=%d anim=%v %dx%d ts=%d sentTS=%d ffLen=%d\n",
+				stk.GetMimetype(), stk.GetFileLength(), stk.GetIsAnimated(),
+				stk.GetWidth(), stk.GetHeight(), stk.GetMediaKeyTimestamp(), stk.GetStickerSentTS(), stk.GetFirstFrameLength()))
+			if aud := stk.GetAudioMessage(); aud != nil {
+				pttStr := "nil"
+				if aud.PTT != nil {
+					pttStr = fmt.Sprintf("%v", *aud.PTT)
+				}
+				sb.WriteString(fmt.Sprintf("• Audio: mime=%q len=%d sec=%d ptt=%s ts=%d wave=%d\n",
+					aud.GetMimetype(), aud.GetFileLength(), aud.GetSeconds(), pttStr, aud.GetMediaKeyTimestamp(), len(aud.GetWaveform())))
+				if audBytes, err := ctx.downloadAudioFromAudioMessage(aud); err == nil && len(audBytes) > 0 {
+					tmpPath := filepath.Join(os.TempDir(), fmt.Sprintf("dbg_aud_%d.bin", time.Now().UnixNano()))
+					_ = os.WriteFile(tmpPath, audBytes, 0644)
+					defer os.Remove(tmpPath)
+					out, _ := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=codec_name,sample_rate,channels,duration:format=format_name,duration,bit_rate", "-of", "compact=p=0:nk=0", tmpPath).CombinedOutput()
+					sb.WriteString(fmt.Sprintf("• Download: %d bytes\n• ffprobe: %s", len(audBytes), strings.TrimSpace(string(out))))
+				} else {
+					sb.WriteString(fmt.Sprintf("• Download err: %v", err))
+				}
+			} else {
+				sb.WriteString("• Audio: nil")
+			}
+			report := sb.String()
+			fmt.Printf("[DEBUG_STICKER]\n%s\n", report)
+			return ctx.ReplyQuoted(report)
 		},
 	})
 }

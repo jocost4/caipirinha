@@ -19,6 +19,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"math"
 	"os/exec"
 	"strconv"
@@ -476,19 +478,24 @@ func (c *Context) SendSticker(data []byte, isAnimated ...bool) error {
 		animated = true
 	}
 
+	now := time.Now().Unix()
 	msg := &waE2E.Message{
 		StickerMessage: &waE2E.StickerMessage{
-			URL:           proto.String(resp.URL),
-			DirectPath:    proto.String(resp.DirectPath),
-			MediaKey:      resp.MediaKey,
-			Mimetype:      proto.String("image/webp"),
-			FileEncSHA256: resp.FileEncSHA256,
-			FileSHA256:    resp.FileSHA256,
-			FileLength:    proto.Uint64(resp.FileLength),
-			IsAnimated:    proto.Bool(animated),
+			URL:               proto.String(resp.URL),
+			DirectPath:        proto.String(resp.DirectPath),
+			MediaKey:          resp.MediaKey,
+			Mimetype:          proto.String("image/webp"),
+			FileEncSHA256:     resp.FileEncSHA256,
+			FileSHA256:        resp.FileSHA256,
+			FileLength:        proto.Uint64(resp.FileLength),
+			MediaKeyTimestamp: proto.Int64(now),
+			IsAnimated:        proto.Bool(animated),
 		},
 	}
-	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
+	sendResp, err := c.Client.SendMessage(context.Background(), c.Chat, msg)
+	if err == nil && sendResp.ID != "" {
+		CacheMedia(sendResp.ID, msg.StickerMessage)
+	}
 	return err
 }
 
@@ -519,7 +526,7 @@ func (c *Context) downloadAudioFromAudioMessage(aud *waE2E.AudioMessage) ([]byte
 	)
 }
 
-func extractAudioFromMedia(mediaBytes []byte) ([]byte, uint32, error) {
+func extractAudioFromMedia(mediaBytes []byte, maxSeconds ...int) ([]byte, uint32, error) {
 	if len(mediaBytes) == 0 {
 		return nil, 0, fmt.Errorf("empty media bytes")
 	}
@@ -527,20 +534,38 @@ func extractAudioFromMedia(mediaBytes []byte) ([]byte, uint32, error) {
 	ctxAudio, cancelAudio := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancelAudio()
 
-	cmd := exec.CommandContext(ctxAudio, "ffmpeg", "-y", "-i", "pipe:0",
-		"-t", "10", "-vn", "-c:a", "libopus", "-b:a", "32k", "-vbr", "on", "-compression_level", "10",
-		"-frame_duration", "20", "-application", "voip", "-ar", "48000", "-ac", "1", "-f", "ogg", "pipe:1")
-	cmd.Stdin = bytes.NewReader(mediaBytes)
-	audioBytes, err := cmd.Output()
+	randSuffix := time.Now().UnixNano()
+	tmpIn := filepath.Join(os.TempDir(), fmt.Sprintf("caipi_aud_in_%d.tmp", randSuffix))
+	tmpAudio := filepath.Join(os.TempDir(), fmt.Sprintf("caipi_aud_%d.ogg", randSuffix))
+	defer os.Remove(tmpIn)
+	defer os.Remove(tmpAudio)
+	if err := os.WriteFile(tmpIn, mediaBytes, 0644); err != nil {
+		return nil, 0, fmt.Errorf("failed to write temp audio input: %w", err)
+	}
+
+	maxSec := 10
+	if len(maxSeconds) > 0 && maxSeconds[0] > 0 {
+		maxSec = maxSeconds[0]
+	}
+	trimDur := fmt.Sprintf("%d", maxSec)
+
+	cmd := exec.CommandContext(ctxAudio, "ffmpeg", "-y", "-i", tmpIn,
+		"-t", trimDur, "-vn", "-map_metadata", "-1",
+		"-af", "aresample=48000:first_pts=0",
+		"-c:a", "libopus", "-b:a", "48k", "-vbr", "on", "-compression_level", "10",
+		"-ac", "1", "-f", "ogg", tmpAudio)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return nil, 0, fmt.Errorf("ffmpeg audio extraction failed: %w (%d bytes)", err, len(out))
+	}
+	audioBytes, err := os.ReadFile(tmpAudio)
 	if err != nil || len(audioBytes) == 0 {
-		return nil, 0, fmt.Errorf("ffmpeg audio extraction failed: %w", err)
+		return nil, 0, fmt.Errorf("ffmpeg audio read failed: %w", err)
 	}
 
 	ctxProbe, cancelProbe := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancelProbe()
 	cmdProbe := exec.CommandContext(ctxProbe, "ffprobe", "-v", "error", "-select_streams", "a:0",
-		"-show_entries", "stream=duration", "-show_entries", "format=duration", "-of", "json", "pipe:0")
-	cmdProbe.Stdin = bytes.NewReader(audioBytes)
+		"-show_entries", "stream=duration", "-show_entries", "format=duration", "-of", "json", tmpAudio)
 	probeOut, _ := cmdProbe.Output()
 
 	var seconds uint32
@@ -570,6 +595,9 @@ func extractAudioFromMedia(mediaBytes []byte) ([]byte, uint32, error) {
 	}
 	if seconds == 0 {
 		seconds = 3
+	}
+	if seconds > uint32(maxSec) {
+		seconds = uint32(maxSec)
 	}
 
 	return audioBytes, seconds, nil
@@ -608,31 +636,36 @@ func (c *Context) SendAudioSticker(stickerData []byte, audioData []byte, seconds
 		animated = true
 	}
 
+	now := time.Now().Unix()
 	stickerMsg := &waE2E.StickerMessage{
-		URL:           proto.String(respSticker.URL),
-		DirectPath:    proto.String(respSticker.DirectPath),
-		MediaKey:      respSticker.MediaKey,
-		Mimetype:      proto.String("image/webp"),
-		FileEncSHA256: respSticker.FileEncSHA256,
-		FileSHA256:    respSticker.FileSHA256,
-		FileLength:    proto.Uint64(respSticker.FileLength),
-		IsAnimated:    proto.Bool(animated),
+		URL:               proto.String(respSticker.URL),
+		DirectPath:        proto.String(respSticker.DirectPath),
+		MediaKey:          respSticker.MediaKey,
+		Mimetype:          proto.String("image/webp"),
+		FileEncSHA256:     respSticker.FileEncSHA256,
+		FileSHA256:        respSticker.FileSHA256,
+		FileLength:        proto.Uint64(respSticker.FileLength),
+		MediaKeyTimestamp: proto.Int64(now),
+		IsAnimated:        proto.Bool(animated),
 	}
 
 	if len(audioData) > 0 {
 		respAudio, err := c.Client.Upload(context.Background(), audioData, whatsmeow.MediaAudio)
-		if err == nil {
+		if err != nil {
+			fmt.Printf("[SEND_AUDIO_STICKER] Upload MediaAudio failed: %v\n", err)
+		} else {
 			stickerMsg.Audio = &waE2E.StickerMessage_AudioMessage{
 				AudioMessage: &waE2E.AudioMessage{
-					URL:           proto.String(respAudio.URL),
-					DirectPath:    proto.String(respAudio.DirectPath),
-					MediaKey:      respAudio.MediaKey,
-					Mimetype:      proto.String("audio/ogg; codecs=opus"),
-					FileEncSHA256: respAudio.FileEncSHA256,
-					FileSHA256:    respAudio.FileSHA256,
-					FileLength:    proto.Uint64(respAudio.FileLength),
-					Seconds:       proto.Uint32(seconds),
-					PTT:           proto.Bool(true),
+					URL:               proto.String(respAudio.URL),
+					DirectPath:        proto.String(respAudio.DirectPath),
+					MediaKey:          respAudio.MediaKey,
+					Mimetype:          proto.String("audio/ogg; codecs=opus"),
+					FileEncSHA256:     respAudio.FileEncSHA256,
+					FileSHA256:        respAudio.FileSHA256,
+					FileLength:        proto.Uint64(respAudio.FileLength),
+					Seconds:           proto.Uint32(seconds),
+					MediaKeyTimestamp: proto.Int64(now),
+					PTT:               proto.Bool(false),
 				},
 			}
 		}
@@ -641,7 +674,10 @@ func (c *Context) SendAudioSticker(stickerData []byte, audioData []byte, seconds
 	msg := &waE2E.Message{
 		StickerMessage: stickerMsg,
 	}
-	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
+	sendResp, err := c.Client.SendMessage(context.Background(), c.Chat, msg)
+	if err == nil && sendResp.ID != "" {
+		CacheMedia(sendResp.ID, msg.StickerMessage)
+	}
 	return err
 }
 
@@ -650,18 +686,22 @@ func extractVideoThumbnailAndMeta(videoBytes []byte) ([]byte, uint32, uint32, ui
 	if len(videoBytes) == 0 {
 		return nil, 0, 0, 0
 	}
-	ctxThumb, cancelThumb := context.WithTimeout(context.Background(), 3*time.Second)
+	tmpVid := filepath.Join(os.TempDir(), fmt.Sprintf("caipi_vid_meta_%d.mp4", time.Now().UnixNano()))
+	if err := os.WriteFile(tmpVid, videoBytes, 0600); err != nil {
+		return nil, 0, 0, 0
+	}
+	defer os.Remove(tmpVid)
+
+	ctxThumb, cancelThumb := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelThumb()
-	cmdThumb := exec.CommandContext(ctxThumb, "ffmpeg", "-y", "-i", "pipe:0", "-vframes", "1",
+	cmdThumb := exec.CommandContext(ctxThumb, "ffmpeg", "-y", "-i", tmpVid, "-vframes", "1",
 		"-vf", "scale='min(320,iw)':-2", "-q:v", "3", "-f", "image2", "pipe:1")
-	cmdThumb.Stdin = bytes.NewReader(videoBytes)
 	thumbBytes, _ := cmdThumb.Output()
 
-	ctxProbe, cancelProbe := context.WithTimeout(context.Background(), 2*time.Second)
+	ctxProbe, cancelProbe := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancelProbe()
 	cmdProbe := exec.CommandContext(ctxProbe, "ffprobe", "-v", "error", "-select_streams", "v:0",
-		"-show_entries", "stream=width,height,duration", "-show_entries", "format=duration", "-of", "json", "pipe:0")
-	cmdProbe.Stdin = bytes.NewReader(videoBytes)
+		"-show_entries", "stream=width,height,duration", "-show_entries", "format=duration", "-of", "json", tmpVid)
 	probeOut, _ := cmdProbe.Output()
 
 	var seconds, width, height uint32
@@ -939,7 +979,10 @@ func (c *Context) SendAudio(data []byte, mimeType string, isPTT bool) error {
 			PTT:           proto.Bool(isPTT),
 		},
 	}
-	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
+	sendResp, err := c.Client.SendMessage(context.Background(), c.Chat, msg)
+	if err == nil && sendResp.ID != "" {
+		CacheMedia(sendResp.ID, msg.AudioMessage)
+	}
 	return err
 }
 
@@ -969,7 +1012,10 @@ func (c *Context) SendAudioQuoted(data []byte, mimeType string, isPTT bool) erro
 			ContextInfo:   ctxInfo,
 		},
 	}
-	_, err = c.Client.SendMessage(context.Background(), c.Chat, msg)
+	sendResp, err := c.Client.SendMessage(context.Background(), c.Chat, msg)
+	if err == nil && sendResp.ID != "" {
+		CacheMedia(sendResp.ID, msg.AudioMessage)
+	}
 	return err
 }
 
@@ -1179,6 +1225,10 @@ func UnwrapMessage(msg *waE2E.Message) *waE2E.Message {
 		}
 		if msg.DocumentWithCaptionMessage != nil && msg.DocumentWithCaptionMessage.Message != nil {
 			msg = msg.DocumentWithCaptionMessage.Message
+			continue
+		}
+		if msg.AudioStickerMessage != nil && msg.AudioStickerMessage.Message != nil {
+			msg = msg.AudioStickerMessage.Message
 			continue
 		}
 		break

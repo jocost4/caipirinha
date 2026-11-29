@@ -136,32 +136,19 @@ func (d *DB) RecordCobaltResult(url string, success bool, latencyMs int64) error
 		return err
 	}
 
-	// On failure: increment failure counters, and quarantine for 30m if consecutive_fails >= 3
-	var fails int
-	_ = d.sql.QueryRow(`SELECT consecutive_fails FROM cobalt_instances WHERE url = ?`, url).Scan(&fails)
-	fails++
-
-	if fails >= 3 {
-		_, err := d.sql.Exec(`
-			UPDATE cobalt_instances
-			SET failure_count = failure_count + 1,
-			    consecutive_fails = ?,
-			    latency_ms = ?,
-			    last_used_at = CURRENT_TIMESTAMP,
-			    quarantine_until = datetime('now', '+30 minutes')
-			WHERE url = ?
-		`, fails, latencyMs, url)
-		return err
-	}
-
+	// On failure: atomically increment failure counters, and quarantine for 30m if consecutive_fails >= 3
 	_, err := d.sql.Exec(`
 		UPDATE cobalt_instances
 		SET failure_count = failure_count + 1,
-		    consecutive_fails = ?,
+		    consecutive_fails = consecutive_fails + 1,
 		    latency_ms = ?,
-		    last_used_at = CURRENT_TIMESTAMP
+		    last_used_at = CURRENT_TIMESTAMP,
+		    quarantine_until = CASE
+		        WHEN consecutive_fails + 1 >= 3 THEN datetime('now', '+30 minutes')
+		        ELSE quarantine_until
+		    END
 		WHERE url = ?
-	`, fails, latencyMs, url)
+	`, latencyMs, url)
 	return err
 }
 

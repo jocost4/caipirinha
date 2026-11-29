@@ -734,7 +734,7 @@ func (d *DB) StealBankBalance(fromJID, toJID string, amount int) (int, error) {
 	}
 
 	_, err = tx.Exec(`
-		INSERT INTO users (jid, balance, xp, level, last_daily, last_mine) VALUES (?, 100 + ?, 0, 1, , 0)
+		INSERT INTO users (jid, balance, xp, level, last_daily, last_mine) VALUES (?, 100 + ?, 0, 1, '', 0)
 		ON CONFLICT(jid) DO UPDATE SET balance = balance + ?;
 	`, toJID, actualStolen, actualStolen)
 	if err != nil {

@@ -139,6 +139,12 @@ func RegisterTicTacToeCommands(r *Registry) {
 					if !hasGame {
 						return ctx.ReplyQuoted("⚠️ Não há nenhuma partida de Jogo da Velha em andamento neste chat.")
 					}
+					if senderJID != game.Player1 && senderJID != game.Player2 && !ctx.IsOwner {
+						isAdmin, _ := ctx.IsSenderAdmin()
+						if !isAdmin {
+							return ctx.ReplyQuoted("⛔ Apenas os jogadores da partida ou um administrador do grupo podem cancelar o jogo!")
+						}
+					}
 					refundMsg := ""
 					if game.BetAmount > 0 && ctx.Storage != nil {
 						_, _ = ctx.Storage.AddBalance(game.Player1, game.BetAmount)
@@ -270,8 +276,17 @@ func RegisterTicTacToeCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🎮 *Jogo da Velha:*\n\nComo jogar:\n- `%sttt bot [aposta]` (jogar contra o bot)\n- `%sttt @usuario [aposta]` (desafiar amigo)\n- `%sttt [1-9]` (marcar posição)\n- `%sttt reset` (cancelar partida)\n\n*Exemplos de Aposta:*\n`%sttt bot 100`\n`%sttt @amigo 500`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
 			}
 
+			targetsPreview := getTargetJIDs(ctx)
+			targetUserNum := ""
+			if len(targetsPreview) > 0 {
+				targetUserNum = targetsPreview[0].User
+			}
+
 			betAmount := 0
 			for _, arg := range ctx.Args {
+				if strings.HasPrefix(arg, "@") || (targetUserNum != "" && arg == targetUserNum) {
+					continue
+				}
 				if v, err := strconv.Atoi(arg); err == nil && v > 0 {
 					betAmount = v
 					break

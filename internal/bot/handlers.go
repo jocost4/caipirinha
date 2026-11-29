@@ -208,6 +208,8 @@ func (h *Handler) handleMessage(evt *events.Message) {
 				dlMsg = doc
 			} else if stk := unwrapped.GetStickerMessage(); stk != nil && len(stk.GetDirectPath()) > 0 {
 				dlMsg = stk
+			} else if aud := unwrapped.GetAudioMessage(); aud != nil && len(aud.GetDirectPath()) > 0 {
+				dlMsg = aud
 			}
 			if dlMsg != nil {
 				if evt.Info.ID != "" {
@@ -337,14 +339,14 @@ func (h *Handler) handleMessage(evt *events.Message) {
 	}
 
 	if matchedPrefix == "" {
-		hasMedia := evt.Message != nil && (evt.Message.ImageMessage != nil || evt.Message.VideoMessage != nil || evt.Message.StickerMessage != nil || evt.Message.AudioMessage != nil)
+		hasMedia := evt.Message != nil && (evt.Message.ImageMessage != nil || evt.Message.VideoMessage != nil || evt.Message.StickerMessage != nil || evt.Message.AudioMessage != nil || evt.Message.AudioStickerMessage != nil)
 		mediaType := ""
 		if evt.Message != nil {
 			if evt.Message.ImageMessage != nil {
 				mediaType = "imagem"
 			} else if evt.Message.VideoMessage != nil {
 				mediaType = "vídeo"
-			} else if evt.Message.StickerMessage != nil {
+			} else if evt.Message.StickerMessage != nil || evt.Message.AudioStickerMessage != nil {
 				mediaType = "figurinha"
 			} else if evt.Message.AudioMessage != nil {
 				mediaType = "áudio"
@@ -364,7 +366,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		return
 	}
 
-	content := strings.TrimPrefix(trimmed, matchedPrefix)
+	content := strings.TrimSpace(strings.TrimPrefix(trimmed, matchedPrefix))
 	parts := strings.Fields(content)
 	if len(parts) == 0 {
 		return

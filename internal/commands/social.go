@@ -174,7 +174,6 @@ func RegisterSocialCommands(r *Registry) {
 		},
 	})
 
-RegisterSocialActionCommands(r)
 	// !conselho / !conselhob (Provérbios e reflexões)
 	r.Register(&Command{
 		Name:        "conselho",
@@ -408,7 +407,7 @@ RegisterSocialActionCommands(r)
 				return ctx.ReplyQuoted("👀 Narcisismo tem limite! Você não pode casar consigo mesmo.")
 			}
 
-			if ctx.Client.Store.ID != nil && targetJID == ctx.Client.Store.ID.ToNonAD().String() {
+			if ctx.Client != nil && ctx.Client.Store != nil && ctx.Client.Store.ID != nil && targetJID == ctx.Client.Store.ID.ToNonAD().String() {
 				return ctx.ReplyQuoted("🤖 Eu aprecio o carinho, mas sou apenas uma inteligência artificial! Procure um ser humano de verdade.")
 			}
 
@@ -500,15 +499,17 @@ RegisterSocialActionCommands(r)
 		Description: "Exibe a certidão e o tempo de união do casamento",
 		Category:    "Social & Diversão",
 		Handler: func(ctx *Context) error {
+			targetUser := ctx.Sender
 			targetJID := ctx.Sender.ToNonAD().String()
 			targets := getTargetJIDs(ctx)
 			if len(targets) > 0 {
+				targetUser = targets[0]
 				targetJID = targets[0].ToNonAD().String()
 			}
 
 			marriage, err := ctx.Storage.GetMarriage(targetJID)
 			if err != nil || marriage == nil {
-				return ctx.ReplyQuoted(fmt.Sprintf("🍃 @%s está solteiro(a) e na pista!", ctx.GetUserPhone(ctx.Sender)))
+				return ctx.ReplyQuoted(fmt.Sprintf("🍃 @%s está solteiro(a) e na pista!", ctx.GetUserPhone(targetUser)))
 			}
 
 			pPhone := marriage.PartnerJID

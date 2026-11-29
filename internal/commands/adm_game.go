@@ -335,13 +335,17 @@ func RegisterADMCommand(r *Registry) {
 					remSec = 0
 				}
 
+				sess.Lock()
+				voteCount := len(sess.Votes)
+				sess.Unlock()
+
 				return ctx.ReplyQuoted(fmt.Sprintf("💩 *JOGO AMIGOS DE MERDA EM ANDAMENTO!*\n\n"+
 					"📜 Pergunta: *\"%s\"*\n\n"+
 					"🗳️ *Como votar:* Digite `%sadm @alvo`, `%svotar @alvo` ou responda à mensagem da pessoa!\n"+
 					"Votos computados: %d\n"+
 					"⏳ Tempo restante: *%dm%02ds* (encerra automaticamente aos 8 min)\n"+
 					"Para apurar agora: `%sadm resultado`",
-					sess.Card, ctx.Config.Prefix, ctx.Config.Prefix, len(sess.Votes), remSec/60, remSec%60, ctx.Config.Prefix))
+					sess.Card, ctx.Config.Prefix, ctx.Config.Prefix, voteCount, remSec/60, remSec%60, ctx.Config.Prefix))
 			}
 
 			// If no session is active and user used /votar or /amigo

@@ -70,6 +70,11 @@ func RegisterBrazilUtilCommands(r *Registry) {
 			}
 			defer resp.Body.Close()
 
+			if resp.StatusCode != http.StatusOK {
+				_ = ctx.React("❌")
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Serviço externo indisponível no momento (HTTP %d).", resp.StatusCode))
+			}
+
 			body, err := io.ReadAll(resp.Body)
 			if err != nil {
 				return ctx.ReplyQuoted("❌ Falha ao ler resposta da consulta de CEP.")
@@ -138,6 +143,11 @@ func RegisterBrazilUtilCommands(r *Registry) {
 			}
 			defer resp.Body.Close()
 
+			if resp.StatusCode != http.StatusOK {
+				_ = ctx.React("❌")
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Serviço externo indisponível no momento (HTTP %d).", resp.StatusCode))
+			}
+
 			body, err := io.ReadAll(resp.Body)
 			if err != nil || len(body) == 0 || strings.Contains(string(body), "Unknown location") {
 				_ = ctx.React("❌")
@@ -163,6 +173,11 @@ func RegisterBrazilUtilCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao consultar cotações: %v", err))
 			}
 			defer resp.Body.Close()
+
+			if resp.StatusCode != http.StatusOK {
+				_ = ctx.React("❌")
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Serviço externo indisponível no momento (HTTP %d).", resp.StatusCode))
+			}
 
 			body, err := io.ReadAll(resp.Body)
 			if err != nil {

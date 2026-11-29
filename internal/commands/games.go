@@ -108,8 +108,14 @@ func RegisterGameCommands(r *Registry) {
 			sorteado := lados[rand.Intn(2)]
 
 			_ = ctx.React("🪙")
-			if len(ctx.Args) > 0 {
-				escolha := strings.Title(strings.ToLower(ctx.Args[0]))
+			rawChoice := ""
+			if ctx.Command == "cara" || ctx.Command == "coroa" {
+				rawChoice = ctx.Command
+			} else if len(ctx.Args) > 0 {
+				rawChoice = ctx.Args[0]
+			}
+			if rawChoice != "" {
+				escolha := strings.Title(strings.ToLower(rawChoice))
 				if escolha == "Cara" || escolha == "Coroa" {
 					if escolha == sorteado {
 						return ctx.ReplyQuoted(fmt.Sprintf("🪙 A moeda girou e caiu em: *%s*!\n\n🎉 *Você acertou!*", sorteado))
@@ -145,14 +151,19 @@ func RegisterGameCommands(r *Registry) {
 		Description: "Jogue Pedra, Papel ou Tesoura contra o bot",
 		Category:    "Jogos",
 		Handler: func(ctx *Context) error {
-			if len(ctx.Args) == 0 {
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Escolha sua jogada! Use `%sppt pedra`, `%sppt papel` ou `%sppt tesoura`.", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
-			}
-
 			opcoes := []string{"pedra", "papel", "tesoura"}
 			emojis := map[string]string{"pedra": "🪨", "papel": "📄", "tesoura": "✂️"}
 
-			userPlay := strings.ToLower(ctx.Args[0])
+			userPlay := ""
+			if _, ok := emojis[ctx.Command]; ok {
+				userPlay = ctx.Command
+			} else if len(ctx.Args) > 0 {
+				userPlay = strings.ToLower(ctx.Args[0])
+			}
+			if userPlay == "" {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Escolha sua jogada! Use `%sppt pedra`, `%sppt papel` ou `%sppt tesoura`.", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
 			if _, ok := emojis[userPlay]; !ok {
 				return ctx.ReplyQuoted("⚠️ Jogada inválida! Escolha entre *pedra*, *papel* ou *tesoura*.")
 			}

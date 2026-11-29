@@ -40,13 +40,25 @@ func getYTDLPCookiesArg() []string {
 	if _, err := os.Stat("cookies.txt"); err == nil {
 		return []string{"--cookies", "cookies.txt"}
 	}
+	if _, err := os.Stat("caipirinha/cookies.txt"); err == nil {
+		return []string{"--cookies", "caipirinha/cookies.txt"}
+	}
 	return nil
+}
+
+func cleanupTempGlob(pattern string) {
+	if matches, err := filepath.Glob(pattern); err == nil {
+		for _, m := range matches {
+			_ = os.Remove(m)
+		}
+	}
 }
 
 func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	outTemplate := filepath.Join(tmpDir, fmt.Sprintf("caipi_audio_%s.%%(ext)s", randSuffix))
+	defer cleanupTempGlob(filepath.Join(tmpDir, fmt.Sprintf("caipi_audio_%s.*", randSuffix)))
 
 	searchArg := queryOrURL
 	if !strings.HasPrefix(queryOrURL, "http://") && !strings.HasPrefix(queryOrURL, "https://") {
@@ -66,54 +78,56 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 	}
 	args = append(args, "-o", outTemplate, searchArg)
 
-	cmd := exec.Command("yt-dlp", args...)
+	ctxDL, cancelDL := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancelDL()
+	cmd := exec.CommandContext(ctxDL, "yt-dlp", args...)
 
 	out, err := cmd.CombinedOutput()
 	outStr := string(out)
 	lowerOut := strings.ToLower(outStr)
 
-	if strings.Contains(lowerOut, "does not pass filter") ||
-		strings.Contains(lowerOut, "duration <=? 900") ||
-		strings.Contains(lowerOut, "duration <= 900") {
-		return nil, "", fmt.Errorf("⚠️ O áudio ultrapassa o limite de 15 minutos de duração.")
-	}
-
-	if strings.Contains(lowerOut, "larger than max-filesize") || strings.Contains(lowerOut, "max-filesize") {
-		return nil, "", fmt.Errorf("⚠️ O áudio excede o limite máximo de tamanho (25MB).")
-	}
-
-	if strings.Contains(lowerOut, "sign in to confirm your age") ||
-		strings.Contains(lowerOut, "confirm your age") ||
-		strings.Contains(lowerOut, "inappropriate for some users") ||
-		strings.Contains(lowerOut, "login_required") {
-		return nil, "", fmt.Errorf("⚠️ Este vídeo requer login ou verificação de idade (18+) no YouTube e não pode ser baixado publicamente.")
-	}
-
-	if strings.Contains(lowerOut, "empty media response") {
-		return nil, "", fmt.Errorf("⚠️ O %s exige conta conectada para liberar este vídeo/Reel. Os cookies atuais no bot estão sem a sessão ativa (falta o cookie \x27sessionid\x27 do Instagram).", detectPlatformName(queryOrURL))
-	}
-
-	if strings.Contains(lowerOut, "sign in to confirm you") ||
-		strings.Contains(lowerOut, "confirm you’re not a bot") ||
-		strings.Contains(lowerOut, "http error 429") ||
-		strings.Contains(lowerOut, "too many requests") ||
-		strings.Contains(lowerOut, "rate limit") ||
-		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
-		return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot ou limite de requisições na VPS (HTTP 429). É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
-	}
-
-	if strings.Contains(lowerOut, "private video") || strings.Contains(lowerOut, "this video is private") {
-		return nil, "", fmt.Errorf("⚠️ Este vídeo é privado ou requer login e não pode ser acessado.")
-	}
-
-	if strings.Contains(lowerOut, "no video could be found") ||
-		strings.Contains(lowerOut, "there's no video") ||
-		strings.Contains(lowerOut, "no media found") ||
-		strings.Contains(lowerOut, "downloading 0 items") {
-		return nil, "", fmt.Errorf("⚠️ Nenhum áudio ou vídeo foi encontrado para este link/termo.")
-	}
-
 	if err != nil {
+		if strings.Contains(lowerOut, "does not pass filter") ||
+			strings.Contains(lowerOut, "duration <=? 900") ||
+			strings.Contains(lowerOut, "duration <= 900") {
+			return nil, "", fmt.Errorf("⚠️ O áudio ultrapassa o limite de 15 minutos de duração.")
+		}
+
+		if strings.Contains(lowerOut, "larger than max-filesize") || strings.Contains(lowerOut, "max-filesize") {
+			return nil, "", fmt.Errorf("⚠️ O áudio excede o limite máximo de tamanho (25MB).")
+		}
+
+		if strings.Contains(lowerOut, "sign in to confirm your age") ||
+			strings.Contains(lowerOut, "confirm your age") ||
+			strings.Contains(lowerOut, "inappropriate for some users") ||
+			strings.Contains(lowerOut, "login_required") {
+			return nil, "", fmt.Errorf("⚠️ Este vídeo requer login ou verificação de idade (18+) no YouTube e não pode ser baixado publicamente.")
+		}
+
+		if strings.Contains(lowerOut, "empty media response") {
+			return nil, "", fmt.Errorf("⚠️ O %s exige conta conectada para liberar este vídeo/Reel. Os cookies atuais no bot estão sem a sessão ativa (falta o cookie 'sessionid' do Instagram).", detectPlatformName(queryOrURL))
+		}
+
+		if strings.Contains(lowerOut, "sign in to confirm you") ||
+			strings.Contains(lowerOut, "confirm you’re not a bot") ||
+			strings.Contains(lowerOut, "http error 429") ||
+			strings.Contains(lowerOut, "too many requests") ||
+			strings.Contains(lowerOut, "rate limit") ||
+			strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
+			return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot ou limite de requisições na VPS (HTTP 429). É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
+		}
+
+		if strings.Contains(lowerOut, "private video") || strings.Contains(lowerOut, "this video is private") {
+			return nil, "", fmt.Errorf("⚠️ Este vídeo é privado ou requer login e não pode ser acessado.")
+		}
+
+		if strings.Contains(lowerOut, "no video could be found") ||
+			strings.Contains(lowerOut, "there's no video") ||
+			strings.Contains(lowerOut, "no media found") ||
+			strings.Contains(lowerOut, "downloading 0 items") {
+			return nil, "", fmt.Errorf("⚠️ Nenhum áudio ou vídeo foi encontrado para este link/termo.")
+		}
+
 		return nil, "", fmt.Errorf("%v (%s)", err, outStr)
 	}
 
@@ -123,6 +137,12 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 		if len(matches) > 0 {
 			actualPath = matches[0]
 		} else {
+			if strings.Contains(lowerOut, "does not pass filter") || strings.Contains(lowerOut, "duration <=? 900") {
+				return nil, "", fmt.Errorf("⚠️ O áudio ultrapassa o limite de 15 minutos de duração.")
+			}
+			if strings.Contains(lowerOut, "larger than max-filesize") {
+				return nil, "", fmt.Errorf("⚠️ O áudio excede o limite máximo de tamanho (25MB).")
+			}
 			return nil, "", fmt.Errorf("⚠️ Nenhum áudio foi gerado para este link.")
 		}
 	}
@@ -131,7 +151,6 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to read downloaded audio: %w", err)
 	}
-	defer os.Remove(actualPath)
 
 	return data, "audio/mpeg", nil
 }
@@ -140,6 +159,7 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	outTemplate := filepath.Join(tmpDir, fmt.Sprintf("caipi_video_%s.%%(ext)s", randSuffix))
+	defer cleanupTempGlob(filepath.Join(tmpDir, fmt.Sprintf("caipi_video_%s.*", randSuffix)))
 
 	searchArg := queryOrURL
 	if !strings.HasPrefix(queryOrURL, "http://") && !strings.HasPrefix(queryOrURL, "https://") {
@@ -158,57 +178,59 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	}
 	args = append(args, "-o", outTemplate, searchArg)
 
-	cmd := exec.Command("yt-dlp", args...)
+	ctxDL, cancelDL := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancelDL()
+	cmd := exec.CommandContext(ctxDL, "yt-dlp", args...)
 
 	out, err := cmd.CombinedOutput()
 	outStr := string(out)
 	lowerOut := strings.ToLower(outStr)
 
-	if strings.Contains(lowerOut, "does not pass filter") ||
-		strings.Contains(lowerOut, "duration <=? 900") ||
-		strings.Contains(lowerOut, "duration <= 900") {
-		return nil, "", fmt.Errorf("⚠️ O vídeo ultrapassa o limite de 15 minutos de duração.")
-	}
-
-	if strings.Contains(lowerOut, "larger than max-filesize") || strings.Contains(lowerOut, "max-filesize") {
-		return nil, "", fmt.Errorf("⚠️ O vídeo excede o tamanho máximo permitido (25MB).")
-	}
-
-	if strings.Contains(lowerOut, "sign in to confirm your age") ||
-		strings.Contains(lowerOut, "confirm your age") ||
-		strings.Contains(lowerOut, "inappropriate for some users") ||
-		strings.Contains(lowerOut, "login_required") {
-		return nil, "", fmt.Errorf("⚠️ Este vídeo requer login ou verificação de idade (18+) no YouTube e não pode ser baixado publicamente.")
-	}
-
-	if strings.Contains(lowerOut, "empty media response") {
-		return nil, "", fmt.Errorf("⚠️ O %s exige conta conectada para liberar este vídeo/Reel. Os cookies atuais no bot estão sem a sessão ativa (falta o cookie \x27sessionid\x27 do Instagram).", detectPlatformName(queryOrURL))
-	}
-
-	if strings.Contains(lowerOut, "sign in to confirm you") ||
-		strings.Contains(lowerOut, "confirm you’re not a bot") ||
-		strings.Contains(lowerOut, "http error 429") ||
-		strings.Contains(lowerOut, "too many requests") ||
-		strings.Contains(lowerOut, "rate limit") ||
-		strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
-		return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot ou limite de requisições na VPS (HTTP 429). É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
-	}
-
-	if strings.Contains(lowerOut, "private video") || strings.Contains(lowerOut, "this video is private") {
-		return nil, "", fmt.Errorf("⚠️ Este vídeo é privado ou requer login e não pode ser acessado.")
-	}
-
-	if strings.Contains(lowerOut, "no video could be found") ||
-		strings.Contains(lowerOut, "there's no video in this") ||
-		strings.Contains(lowerOut, "no video found") ||
-		strings.Contains(lowerOut, "no video formats") ||
-		strings.Contains(lowerOut, "no suitable formats") ||
-		strings.Contains(lowerOut, "no media found") ||
-		strings.Contains(lowerOut, "downloading 0 items") {
-		return nil, "", fmt.Errorf("⚠️ Nenhum vídeo foi encontrado neste link. Verifique se a publicação realmente possui um vídeo.")
-	}
-
 	if err != nil {
+		if strings.Contains(lowerOut, "does not pass filter") ||
+			strings.Contains(lowerOut, "duration <=? 900") ||
+			strings.Contains(lowerOut, "duration <= 900") {
+			return nil, "", fmt.Errorf("⚠️ O vídeo ultrapassa o limite de 15 minutos de duração.")
+		}
+
+		if strings.Contains(lowerOut, "larger than max-filesize") || strings.Contains(lowerOut, "max-filesize") {
+			return nil, "", fmt.Errorf("⚠️ O vídeo excede o tamanho máximo permitido (25MB).")
+		}
+
+		if strings.Contains(lowerOut, "sign in to confirm your age") ||
+			strings.Contains(lowerOut, "confirm your age") ||
+			strings.Contains(lowerOut, "inappropriate for some users") ||
+			strings.Contains(lowerOut, "login_required") {
+			return nil, "", fmt.Errorf("⚠️ Este vídeo requer login ou verificação de idade (18+) no YouTube e não pode ser baixado publicamente.")
+		}
+
+		if strings.Contains(lowerOut, "empty media response") {
+			return nil, "", fmt.Errorf("⚠️ O %s exige conta conectada para liberar este vídeo/Reel. Os cookies atuais no bot estão sem a sessão ativa (falta o cookie 'sessionid' do Instagram).", detectPlatformName(queryOrURL))
+		}
+
+		if strings.Contains(lowerOut, "sign in to confirm you") ||
+			strings.Contains(lowerOut, "confirm you’re not a bot") ||
+			strings.Contains(lowerOut, "http error 429") ||
+			strings.Contains(lowerOut, "too many requests") ||
+			strings.Contains(lowerOut, "rate limit") ||
+			strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
+			return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot ou limite de requisições na VPS (HTTP 429). É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
+		}
+
+		if strings.Contains(lowerOut, "private video") || strings.Contains(lowerOut, "this video is private") {
+			return nil, "", fmt.Errorf("⚠️ Este vídeo é privado ou requer login e não pode ser acessado.")
+		}
+
+		if strings.Contains(lowerOut, "no video could be found") ||
+			strings.Contains(lowerOut, "there's no video in this") ||
+			strings.Contains(lowerOut, "no video found") ||
+			strings.Contains(lowerOut, "no video formats") ||
+			strings.Contains(lowerOut, "no suitable formats") ||
+			strings.Contains(lowerOut, "no media found") ||
+			strings.Contains(lowerOut, "downloading 0 items") {
+			return nil, "", fmt.Errorf("⚠️ Nenhum vídeo foi encontrado neste link. Verifique se a publicação realmente possui um vídeo.")
+		}
+
 		return nil, "", fmt.Errorf("%v (%s)", err, outStr)
 	}
 
@@ -218,6 +240,12 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 		if len(matches) > 0 {
 			actualPath = matches[0]
 		} else {
+			if strings.Contains(lowerOut, "does not pass filter") || strings.Contains(lowerOut, "duration <=? 900") {
+				return nil, "", fmt.Errorf("⚠️ O vídeo ultrapassa o limite de 15 minutos de duração.")
+			}
+			if strings.Contains(lowerOut, "larger than max-filesize") {
+				return nil, "", fmt.Errorf("⚠️ O vídeo excede o tamanho máximo permitido (25MB).")
+			}
 			return nil, "", fmt.Errorf("⚠️ Nenhum vídeo foi encontrado neste link. Verifique se a publicação realmente possui um vídeo.")
 		}
 	}
@@ -226,7 +254,6 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to read downloaded video: %w", err)
 	}
-	defer os.Remove(actualPath)
 
 	return data, "video/mp4", nil
 }
@@ -291,7 +318,9 @@ func convertGIFToMP4(gifBytes []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	cmd := exec.Command("ffmpeg", "-y", "-i", inPath,
+	ctxFF, cancelFF := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancelFF()
+	cmd := exec.CommandContext(ctxFF, "ffmpeg", "-y", "-i", inPath,
 		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
 		"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-movflags", "+faststart", outPath)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -516,10 +545,12 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 		}
 	}
 
+	triedYTDLP := false
+	triedIG := false
 	if strings.HasPrefix(targetURL, "http://") || strings.HasPrefix(targetURL, "https://") {
 		lower := strings.ToLower(targetURL)
 		isTwitter := strings.Contains(lower, "twitter.com") || strings.Contains(lower, "x.com")
-	isInstagram := strings.Contains(lower, "instagram.com") || strings.Contains(lower, "instagr.am")
+		isInstagram := strings.Contains(lower, "instagram.com") || strings.Contains(lower, "instagr.am")
 
 		// 1. Para Twitter / X: FixTweet tem prioridade absoluta por ser instantâneo (<1s),
 		// não sofrer re-encode/upscale pesado e preservar os metadados de GIF vs Vídeo
@@ -528,6 +559,7 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 				return fxData, fxMime, fxIsGif, nil
 			}
 			// Se FixTweet falhou para Twitter, tenta yt-dlp diretamente antes do Cobalt pool
+			triedYTDLP = true
 			if yData, yMime, yErr := downloadVideoYTDLP(targetURL); yErr == nil && len(yData) > 0 {
 				if yMime == "image/gif" {
 					if mp4, convErr := convertGIFToMP4(yData); convErr == nil && len(mp4) > 0 {
@@ -557,22 +589,20 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 		}
 
 		if isInstagram {
+			triedIG = true
 			if igData, igMime, igIsGif, igErr := downloadInstagramMedia(targetURL); igErr == nil && len(igData) > 0 {
 				return igData, igMime, igIsGif, nil
 			}
 		}
-		// 3. Fallback adicional do Twitter se FixTweet falhou anteriormente
-		if isTwitter {
-			if fxData, fxMime, fxIsGif, fxErr := downloadTwitterFixTweet(targetURL); fxErr == nil && len(fxData) > 0 {
-				return fxData, fxMime, fxIsGif, nil
-			}
-		}
 	}
 
-	// 3. Fallback to yt-dlp
+	// 3. Fallback to yt-dlp (skip if already tried for Twitter)
+	if triedYTDLP {
+		return nil, "", false, fmt.Errorf("⚠️ Não foi possível baixar a mídia deste link do Twitter/X.")
+	}
 	data, mime, err := downloadVideoYTDLP(targetURL)
 	if err != nil {
-		if strings.Contains(strings.ToLower(targetURL), "instagram.com") || strings.Contains(strings.ToLower(targetURL), "instagr.am") {
+		if !triedIG && (strings.Contains(strings.ToLower(targetURL), "instagram.com") || strings.Contains(strings.ToLower(targetURL), "instagr.am")) {
 			if igData, igMime, igIsGif, igErr := downloadInstagramMedia(targetURL); igErr == nil && len(igData) > 0 {
 				return igData, igMime, igIsGif, nil
 			}

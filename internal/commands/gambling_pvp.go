@@ -27,7 +27,7 @@ func RegisterGamblingPvPCommands(r *Registry) {
 	// Desafio PvP de Aposta
 	r.Register(&Command{
 		Name:        "apostar",
-		Aliases:     []string{"aposta", "duelo", "desafio", "betpvp"},
+		Aliases:     []string{"aposta", "duelo", "desafio", "bet", "betpvp"},
 		Description: "Desafia outro membro do grupo para um duelo de moedas (dados)",
 		Category:    "Jogos",
 		Handler: func(ctx *Context) error {
@@ -55,10 +55,10 @@ func RegisterGamblingPvPCommands(r *Registry) {
 				}
 			}
 
-			// Parse do valor
+			// Parse do valor (ignora menções e o número de telefone do alvo)
 			amount := 50
 			for _, arg := range ctx.Args {
-				if strings.HasPrefix(arg, "@") {
+				if strings.HasPrefix(arg, "@") || arg == targets[0].User {
 					continue
 				}
 				if val, err := strconv.Atoi(arg); err == nil && val > 0 {
@@ -76,12 +76,15 @@ func RegisterGamblingPvPCommands(r *Registry) {
 
 			// Verifica saldo de ambos
 			cEco, err := ctx.Storage.GetUserEconomy(challengerJID)
-			if err != nil || cEco.Balance < amount {
+			if err != nil || cEco == nil {
+				return ctx.ReplyQuoted("❌ Erro ao consultar seu saldo de economia.")
+			}
+			if cEco.Balance < amount {
 				return ctx.ReplyQuoted(fmt.Sprintf("💸 Você não possui moedas suficientes na *carteira* para este desafio!\nSeu saldo: *%d moedas* (saque do banco se necessário: `%ssacar %d`).", cEco.Balance, ctx.Config.Prefix, amount))
 			}
 
 			tEco, err := ctx.Storage.GetUserEconomy(targetJID)
-			if err != nil || tEco.Balance < amount {
+			if err != nil || tEco == nil || tEco.Balance < amount {
 				tPhone := ctx.GetUserPhone(targets[0])
 				return ctx.ReplyQuoted(fmt.Sprintf("💸 @%s não possui *%d moedas* na carteira para cobrir essa aposta!\nPeça para ele sacar do banco antes do duelo.", tPhone, amount))
 			}
