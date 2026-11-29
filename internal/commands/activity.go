@@ -31,6 +31,7 @@ var (
 func getParticipantActivity(p types.GroupParticipant, activities map[string]*storage.MemberActivity, db *storage.DB) *storage.MemberActivity {
 	var merged *storage.MemberActivity
 	seen := make(map[string]bool)
+	seenAct := make(map[*storage.MemberActivity]bool)
 
 	checkKey := func(k string) {
 		if k == "" || seen[k] {
@@ -38,6 +39,10 @@ func getParticipantActivity(p types.GroupParticipant, activities map[string]*sto
 		}
 		seen[k] = true
 		if act, ok := activities[k]; ok && act != nil {
+			if seenAct[act] {
+				return
+			}
+			seenAct[act] = true
 			if merged == nil {
 				c := *act
 				merged = &c

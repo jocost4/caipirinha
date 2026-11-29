@@ -52,4 +52,20 @@ func TestGetParticipantActivity(t *testing.T) {
 	if actMerged.MessageCount != 50 {
 		t.Errorf("expected merged count 50 (42+8), got %d", actMerged.MessageCount)
 	}
+
+	// Should NOT double-count when GetGroupActivities indexes the same pointer under full JID and bare user
+	sharedAct := &storage.MemberActivity{
+		GroupJID:      "12345@g.us",
+		UserJID:       "5511999999999@s.whatsapp.net",
+		MessageCount:  100,
+		LastMessageAt: time.Now(),
+	}
+	aliasMap := map[string]*storage.MemberActivity{
+		"5511999999999@s.whatsapp.net": sharedAct,
+		"5511999999999":                sharedAct,
+	}
+	actNoDouble := getParticipantActivity(participant, aliasMap, nil)
+	if actNoDouble == nil || actNoDouble.MessageCount != 100 {
+		t.Fatalf("expected 100 (no double-count), got %+v", actNoDouble)
+	}
 }
