@@ -81,7 +81,7 @@ func queryGemini(prompt string, systemPrompt string, useGoogleSearch bool, tempe
 
 	model := strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
 	if model == "" {
-		model = "gemini-2.5-flash"
+		model = "gemini-3.5-flash-lite"
 	}
 
 	payload := map[string]any{
@@ -207,7 +207,12 @@ func queryAI(prompt string, systemPrompt string) (string, error) {
 
 func queryAIWithOptions(prompt string, systemPrompt string, useGoogleSearch bool, temperature float64) (string, error) {
 	if strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) != "" {
-		res, err := queryGemini(prompt, systemPrompt, useGoogleSearch, temperature)
+		if useGoogleSearch {
+			if res, err := queryGemini(prompt, systemPrompt, true, temperature); err == nil && res != "" {
+				return res, nil
+			}
+		}
+		res, err := queryGemini(prompt, systemPrompt, false, temperature)
 		if err == nil && res != "" {
 			return res, nil
 		}
