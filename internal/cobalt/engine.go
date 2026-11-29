@@ -170,6 +170,7 @@ func CleanMediaURL(input string) string {
 		"twitter.com/", "x.com/",
 		"reddit.com/", "pin.it/", "pinterest.com/",
 		"fb.watch/", "facebook.com/", "threads.net/", "soundcloud.com/",
+		"open.spotify.com/", "spotify.link/", "spotify.com/",
 	}
 
 	lower = strings.ToLower(s)

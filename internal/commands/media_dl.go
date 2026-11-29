@@ -4,18 +4,99 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
 
 	"caipirinha/internal/cobalt"
 )
+
+var (
+	reOGTitle = regexp.MustCompile(`(?i)<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']`)
+	reOGDesc  = regexp.MustCompile(`(?i)<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']`)
+)
+
+func isSpotifyURL(raw string) bool {
+	low := strings.ToLower(raw)
+	return strings.Contains(low, "open.spotify.com/") || strings.Contains(low, "spotify.link/") || strings.Contains(low, "spotify.com/")
+}
+
+func parseSpotifyOGMetadata(htmlBody string) (title, artist string) {
+	if m := reOGTitle.FindStringSubmatch(htmlBody); len(m) >= 2 {
+		title = strings.TrimSpace(html.UnescapeString(m[1]))
+	}
+	if m := reOGDesc.FindStringSubmatch(htmlBody); len(m) >= 2 {
+		desc := strings.TrimSpace(html.UnescapeString(m[1]))
+		// Format is typically "Artist · Album · Song · Year" or "Artist · Song · Year"
+		if parts := strings.Split(desc, "·"); len(parts) > 0 {
+			cand := strings.TrimSpace(parts[0])
+			if cand != "" && !strings.EqualFold(cand, "Listen to") && !strings.HasPrefix(strings.ToLower(cand), "listen to ") {
+				artist = cand
+			}
+		}
+	}
+	return title, artist
+}
+
+// resolveSpotifyTrackQuery resolves a Spotify track/episode URL (including spotify.link short URLs)
+// into a clean "Artist - Title" search query suitable for YouTube lookup.
+func resolveSpotifyTrackQuery(rawURL string) (string, error) {
+	client := &http.Client{Timeout: 10 * time.Second}
+
+	req, err := http.NewRequest("GET", rawURL, nil)
+	if err != nil {
+		return "", fmt.Errorf("⚠️ Link do Spotify inválido.")
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("⚠️ Não foi possível acessar o link do Spotify no momento.")
+	}
+	defer resp.Body.Close()
+
+	finalURL := rawURL
+	if resp.Request != nil && resp.Request.URL != nil {
+		finalURL = resp.Request.URL.String()
+	}
+	lowFinal := strings.ToLower(finalURL)
+	if strings.Contains(lowFinal, "/playlist/") || strings.Contains(lowFinal, "/album/") || strings.Contains(lowFinal, "/artist/") {
+		return "", fmt.Errorf("⚠️ Para Spotify, envie o link de uma *música* específica (track), não de uma playlist, álbum ou artista.")
+	}
+
+	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	title, artist := parseSpotifyOGMetadata(string(bodyBytes))
+	if title != "" {
+		if artist != "" && !strings.Contains(strings.ToLower(title), strings.ToLower(artist)) {
+			return fmt.Sprintf("%s - %s", artist, title), nil
+		}
+		return title, nil
+	}
+
+	// Fallback: official Spotify oEmbed endpoint
+	oembedURL := "https://open.spotify.com/oembed?url=" + url.QueryEscape(finalURL)
+	oeResp, oeErr := client.Get(oembedURL)
+	if oeErr == nil {
+		defer oeResp.Body.Close()
+		var oe struct {
+			Title string `json:"title"`
+		}
+		if json.NewDecoder(oeResp.Body).Decode(&oe) == nil && strings.TrimSpace(oe.Title) != "" {
+			return strings.TrimSpace(oe.Title), nil
+		}
+	}
+
+	return "", fmt.Errorf("⚠️ Não foi possível identificar a música nesse link do Spotify.")
+}
 
 func detectPlatformName(queryOrURL string) string {
 	lower := strings.ToLower(queryOrURL)
@@ -558,6 +639,15 @@ func downloadTwitterFixTweet(targetURL string) ([]byte, string, bool, error) {
 
 func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
 	targetURL := cobalt.CleanMediaURL(queryOrURL)
+	if isSpotifyURL(targetURL) {
+		spQuery, err := resolveSpotifyTrackQuery(targetURL)
+		if err != nil {
+			return nil, "", err
+		}
+		queryOrURL = spQuery
+		targetURL = spQuery
+	}
+
 	if !strings.HasPrefix(targetURL, "http://") && !strings.HasPrefix(targetURL, "https://") {
 		resolved := resolveYouTubeSearch(queryOrURL)
 		if resolved != "" {
@@ -581,6 +671,15 @@ func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, err
 
 func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, bool, error) {
 	targetURL := cobalt.CleanMediaURL(queryOrURL)
+	if isSpotifyURL(targetURL) {
+		spQuery, err := resolveSpotifyTrackQuery(targetURL)
+		if err != nil {
+			return nil, "", false, err
+		}
+		queryOrURL = spQuery
+		targetURL = spQuery
+	}
+
 	if !strings.HasPrefix(targetURL, "http://") && !strings.HasPrefix(targetURL, "https://") {
 		resolved := resolveYouTubeSearch(queryOrURL)
 		if resolved != "" {
@@ -696,16 +795,16 @@ func downloadAndSendSocialMedia(ctx *Context, platformName, exampleURL string) e
 }
 
 func RegisterMediaDLCommands(r *Registry) {
-	// Download de Áudio / Música (Play)
+	// Download de Áudio / Música (Play - YouTube & Spotify)
 	r.Register(&Command{
 		Name:        "play",
-		Aliases:     []string{"ytmp3", "audio", "downaudio", "musica", "tocar"},
-		Description: "Baixa e envia áudio do YouTube por busca ou link direto",
+		Aliases:     []string{"ytmp3", "audio", "downaudio", "musica", "tocar", "spotify", "sp"},
+		Description: "Baixa e envia áudio por busca, link do YouTube ou link do Spotify",
 		Category:    "Mídia",
 		Handler: func(ctx *Context) error {
 			query := extractQueryOrURL(ctx)
 			if query == "" {
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe o nome da música ou link do YouTube.\nExemplo: `%splay Alok Hear Me Now`", ctx.Config.Prefix))
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe o nome da música, link do YouTube ou link do Spotify.\nExemplo: `%splay Alok Hear Me Now` ou `%splay https://open.spotify.com/track/...`", ctx.Config.Prefix, ctx.Config.Prefix))
 			}
 
 			_ = ctx.React("⏳")
