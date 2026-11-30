@@ -229,6 +229,11 @@ func (c *Context) GetUserPhone(jid types.JID) string {
 		if c.Event != nil && !c.Event.Info.SenderAlt.IsEmpty() && c.Event.Info.SenderAlt.Server != "lid" {
 			return c.Event.Info.SenderAlt.User
 		}
+		if c.Storage != nil {
+			if pn, err := c.Storage.GetPNFromLID(jid.User); err == nil && pn != "" {
+				return pn
+			}
+		}
 		return jid.User
 	}
 
@@ -257,6 +262,12 @@ func (c *Context) GetUserPhone(jid types.JID) string {
 	if jid.Server == "lid" && c.Event != nil {
 		if c.Sender.User == jid.User && !c.Event.Info.SenderAlt.IsEmpty() && c.Event.Info.SenderAlt.Server != "lid" {
 			return c.Event.Info.SenderAlt.User
+		}
+	}
+
+	if (jid.Server == "lid" || len(jid.User) >= 14) && c.Storage != nil {
+		if pn, err := c.Storage.GetPNFromLID(jid.User); err == nil && pn != "" {
+			return pn
 		}
 	}
 

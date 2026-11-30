@@ -288,14 +288,18 @@ func RegisterEconomyCommands(r *Registry) {
 		},
 	})
 
-	// Level / Nível
+	// Level / Nível / Elo
 	r.Register(&Command{
 		Name:        "level",
-		Aliases:     []string{"nivel", "xp", "rankcard"},
-		Description: "Exibe seu nível de experiência e progresso",
+		Aliases:     []string{"nivel", "xp", "rankcard", "elo", "patente"},
+		Description: "Exibe o nível de experiência e patente (seu ou de um membro mencionado)",
 		Category:    "Economia & RPG",
 		Handler: func(ctx *Context) error {
-			userJID := ctx.Sender.ToNonAD().String()
+			target := ctx.Sender
+			if targets := getTargetJIDs(ctx); len(targets) > 0 {
+				target = targets[0]
+			}
+			userJID := target.ToNonAD().String()
 			u, err := ctx.Storage.GetUserEconomy(userJID)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao consultar perfil: %v", err))
@@ -310,7 +314,7 @@ func RegisterEconomyCommands(r *Registry) {
 				"✨ Experiência (XP): *%d*\n"+
 				"💰 Carteira: *%d moedas*\n\n"+
 				"_Use `%sminerar` e interaja no grupo para subir de nível e patente!_",
-				ctx.GetUserPhone(ctx.Sender), rank, u.Level, u.XP, u.Balance, ctx.Config.Prefix)
+				ctx.GetUserPhone(target), rank, u.Level, u.XP, u.Balance, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})
@@ -323,8 +327,24 @@ func RegisterEconomyCommands(r *Registry) {
 		Category:    "Economia & RPG",
 		Handler: func(ctx *Context) error {
 			mode := "coins"
-			if len(ctx.Args) > 0 && (ctx.Args[0] == "level" || ctx.Args[0] == "nivel" || ctx.Args[0] == "xp") {
+			if len(ctx.Args) > 0 && (ctx.Args[0] == "level" || ctx.Args[0] == "nivel" || ctx.Args[0] == "xp" || ctx.Args[0] == "elo") {
 				mode = "level"
+			}
+
+			formatRankUser := func(rawJID string) string {
+				parsed, _ := types.ParseJID(rawJID)
+				num := ctx.GetUserPhone(parsed)
+				if num == "" {
+					num = strings.Split(rawJID, "@")[0]
+				}
+				// Avoid WhatsApp rendering unresolved 14-15 digit LIDs as bogus international phone numbers (+1, +246, etc.)
+				if parsed.Server == "lid" && num == parsed.User {
+					if len(num) > 5 {
+						return fmt.Sprintf("Jogador #%s", num[len(num)-5:])
+					}
+					return fmt.Sprintf("Jogador #%s", num)
+				}
+				return "@" + num
 			}
 
 			_ = ctx.React("🏆")
@@ -336,12 +356,7 @@ func RegisterEconomyCommands(r *Registry) {
 				var lines []string
 				lines = append(lines, "🏆 *TOP 10 NÍVEIS DE EXPERIÊNCIA* 🏆\n")
 				for i, r := range top {
-					userJID, _ := types.ParseJID(r.JID)
-					userNum := ctx.GetUserPhone(userJID)
-					if userNum == "" {
-						userNum = strings.Split(r.JID, "@")[0]
-					}
-					lines = append(lines, fmt.Sprintf("%dº. @%s - Nível %d (%d XP)", i+1, userNum, r.Level, r.XP))
+					lines = append(lines, fmt.Sprintf("%dº. %s - Nível %d (%d XP) • %s", i+1, formatRankUser(r.JID), r.Level, r.XP, GetMilitaryRank(r.Level)))
 				}
 				return ctx.ReplyQuoted(strings.Join(lines, "\n"))
 			}
@@ -353,12 +368,7 @@ func RegisterEconomyCommands(r *Registry) {
 			var lines []string
 			lines = append(lines, "🏆 *TOP 10 MAIS RICOS DO BOT* 🏆\n")
 			for i, r := range top {
-				userJID, _ := types.ParseJID(r.JID)
-				userNum := ctx.GetUserPhone(userJID)
-				if userNum == "" {
-					userNum = strings.Split(r.JID, "@")[0]
-				}
-				lines = append(lines, fmt.Sprintf("%dº. @%s - %d moedas (Nível %d)", i+1, userNum, r.Balance, r.Level))
+				lines = append(lines, fmt.Sprintf("%dº. %s - %d moedas (Nível %d)", i+1, formatRankUser(r.JID), r.Balance, r.Level))
 			}
 			return ctx.ReplyQuoted(strings.Join(lines, "\n"))
 		},
