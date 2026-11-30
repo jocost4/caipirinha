@@ -338,7 +338,7 @@ func handleAuraVote(ctx *Context, delta int) error {
 		return ctx.ReplyQuoted("👀 Tá querendo farmar Aura em si mesmo? Só os outros podem julgar sua Aura!")
 	}
 
-	cooldown := 15 * time.Minute
+	cooldown := 30 * time.Minute
 	auraVoteMutex.Lock()
 	if last, ok := lastAuraVote[senderJID]; ok && time.Since(last) < cooldown {
 		remSec := int((cooldown - time.Since(last)).Seconds())

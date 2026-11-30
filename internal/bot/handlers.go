@@ -497,7 +497,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 			}
 		}
 
-		// Anti-Flood & Spam Gatekeeper (KillovSky Íris pattern: max 3 cmds/6s, 60s cooldown)
+		// Anti-Flood & Spam Gatekeeper (max 3 cmds/12s, 2.4s min delay, 120s cooldown)
 		if !isOwner {
 			userKey := sender.ToNonAD().String()
 			now := time.Now()
@@ -520,15 +520,15 @@ func (h *Handler) handleMessage(evt *events.Message) {
 				return // Silently drop command
 			}
 
-			// Reset window if older than 6 seconds
-			if now.Sub(state.windowStart) > 6*time.Second {
+			// Reset window if older than 12 seconds
+			if now.Sub(state.windowStart) > 12*time.Second {
 				state.windowStart = now
 				state.burstCount = 0
 				state.warningSent = false
 			}
 
-			// Enforce minimum 1.2s delay between consecutive commands
-			if state.burstCount > 0 && now.Sub(state.lastCmdTime) < 1200*time.Millisecond {
+			// Enforce minimum 2.4s delay between consecutive commands
+			if state.burstCount > 0 && now.Sub(state.lastCmdTime) < 2400*time.Millisecond {
 				h.floodMutex.Unlock()
 				return
 			}
@@ -537,13 +537,13 @@ func (h *Handler) handleMessage(evt *events.Message) {
 			state.lastCmdTime = now
 
 			if state.burstCount > 3 {
-				state.mutedUntil = now.Add(60 * time.Second)
+				state.mutedUntil = now.Add(120 * time.Second)
 				shouldWarn := !state.warningSent
 				state.warningSent = true
 				h.floodMutex.Unlock()
 
 				if shouldWarn {
-					_ = ctx.ReplyQuoted(fmt.Sprintf("🛑 @%s *Calma aí!* Você está enviando comandos rápido demais. Aguarde 1 minuto para não colocar o bot em risco de banimento.", ctx.GetUserPhone(sender)))
+					_ = ctx.ReplyQuoted(fmt.Sprintf("🛑 @%s *Calma aí!* Você está enviando comandos rápido demais. Aguarde 2 minutos para não colocar o bot em risco de banimento.", ctx.GetUserPhone(sender)))
 				}
 				return
 			}

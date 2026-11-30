@@ -120,8 +120,8 @@ func RegisterGameCommands(r *Registry) {
 
 			cassinoMutex.Lock()
 			lastTime, exists := lastCassino[ctx.Sender.String()]
-			if exists && time.Since(lastTime) < 5*time.Second {
-				remaining := int(5 - time.Since(lastTime).Seconds())
+			if exists && time.Since(lastTime) < 10*time.Second {
+				remaining := int(10 - time.Since(lastTime).Seconds())
 				if remaining <= 0 {
 					remaining = 1
 				}
@@ -216,7 +216,7 @@ func RegisterGameCommands(r *Registry) {
 			userJID := ctx.EcoKey(ctx.Sender)
 			userPhone := ctx.GetUserPhone(ctx.Sender)
 			now := time.Now()
-			cooldown := 10 * time.Minute
+			cooldown := 20 * time.Minute
 
 			d20Mutex.Lock()
 			if p, ok := pendingD20[userJID]; ok && now.Before(p.ExpiresAt) {
@@ -375,8 +375,8 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nVocê foi detido pela polícia e está na solitária!\nAinda restam *%d minuto(s)* de cadeia antes de poder cometer novos crimes.", rem))
 			}
 
-			// 2. Cooldown persistente de 30 minutos no SQLite entre tentativas de roubo
-			const stealCooldownSecs int64 = 30 * 60
+			// 2. Cooldown persistente de 60 minutos no SQLite entre tentativas de roubo
+			const stealCooldownSecs int64 = 60 * 60
 			if active, remSec := ctx.Storage.IsUnderCooldown(thiefJID, "last_steal", stealCooldownSecs); active {
 				_ = ctx.React("⏳")
 				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *Acalme os ânimos!* Aguarde mais *%dm%02ds* para tentar outro roubo (a polícia ainda está rondando a área). 🚓", remSec/60, remSec%60))

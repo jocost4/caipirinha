@@ -48,8 +48,8 @@ func RegisterExtraGameCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ NA CADEIA!* 🔒⛓️\nVocê está preso cumprindo pena de assalto! Restam *%d minuto(s)* para ser solto.", rem))
 			}
 
-			// Cooldown persistente de 60 minutos no SQLite
-			const heistCooldownSecs int64 = 60 * 60
+			// Cooldown persistente de 120 minutos (2 horas) no SQLite
+			const heistCooldownSecs int64 = 120 * 60
 			if active, remSec := ctx.Storage.IsUnderCooldown(thiefJID, "last_bank_heist", heistCooldownSecs); active {
 				_ = ctx.React("⏳")
 				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *O Banco Central está em alerta vermelho!* As viaturas ainda estão vigiando o perímetro. Aguarde mais *%dm%02ds* para tentar outro assalto.", remSec/60, remSec%60))
@@ -231,10 +231,10 @@ func RegisterExtraGameCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nVocê está na solitária cumprindo pena! Restam *%d minuto(s)* de prisão para poder jogar.", rem))
 			}
 
-			// Cooldown de 30s na raspadinha
+			// Cooldown de 60s na raspadinha
 			raspadinhaMutex.Lock()
-			if last, ok := lastRaspadinhaMap[userJID]; ok && time.Since(last) < 30*time.Second {
-				rem := int((30*time.Second - time.Since(last)).Seconds()) + 1
+			if last, ok := lastRaspadinhaMap[userJID]; ok && time.Since(last) < 60*time.Second {
+				rem := int((60*time.Second - time.Since(last)).Seconds()) + 1
 				raspadinhaMutex.Unlock()
 				_ = ctx.React("⏳")
 				return ctx.ReplyQuoted(fmt.Sprintf("⏳ Aguarde *%ds* para raspar outro bilhete!", rem))
