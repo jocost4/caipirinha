@@ -32,10 +32,11 @@ func releaseUserFromPrison(jid string) bool {
 func RegisterExtraGameCommands(r *Registry) {
 	// Assalto ao Banco Central / Cofre Coletivo (Alto risco e perda total se falhar)
 	r.Register(&Command{
-		Name:        "assaltarbanco",
-		Aliases:     []string{"roubarbanco", "heist", "bancocentral"},
-		Description: "Tente invadir o cofre do Banco Central do Caipirinha valendo uma bolada (alto risco de cadeia)",
-		Category:    "Jogos",
+		Name:         "assaltarbanco",
+		Aliases:      []string{"roubarbanco", "heist", "bancocentral"},
+		Description:  "Tente invadir o cofre do Banco Central do Caipirinha valendo uma bolada (alto risco de cadeia)",
+		Category:     "Jogos",
+		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			thiefJID := ctx.Sender.ToNonAD().String()
 			thiefPhone := ctx.GetUserPhone(ctx.Sender)
@@ -117,10 +118,11 @@ func RegisterExtraGameCommands(r *Registry) {
 
 	// Fiança / Liberdade Provisória
 	r.Register(&Command{
-		Name:        "fianca",
-		Aliases:     []string{"soltar", "libertar", "bail", "pagarfianca"},
-		Description: "Pague a fiança de um amigo preso na cadeia para libertá-lo (Custa 500 moedas)",
-		Category:    "Jogos",
+		Name:         "fianca",
+		Aliases:      []string{"soltar", "libertar", "bail", "pagarfianca"},
+		Description:  "Pague a fiança de um amigo preso na cadeia para libertá-lo (Custa 500 moedas)",
+		Category:     "Jogos",
+		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			payerJID := ctx.Sender.ToNonAD().String()
 			payerPhone := ctx.GetUserPhone(ctx.Sender)
@@ -170,10 +172,11 @@ func RegisterExtraGameCommands(r *Registry) {
 
 	// Raspadinha / Bilhete da Sorte (Bronze, Prata, Ouro, Platina)
 	r.Register(&Command{
-		Name:        "raspadinha",
-		Aliases:     []string{"raspar", "bilhete", "scratch"},
-		Description: "Compre e raspe um bilhete da sorte (Bronze, Prata, Ouro, Platina)",
-		Category:    "Jogos",
+		Name:         "raspadinha",
+		Aliases:      []string{"raspar", "bilhete", "scratch"},
+		Description:  "Compre e raspe um bilhete da sorte (Bronze, Prata, Ouro, Platina)",
+		Category:     "Jogos",
+		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			userJID := ctx.Sender.ToNonAD().String()
 			userPhone := ctx.GetUserPhone(ctx.Sender)

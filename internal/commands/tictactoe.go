@@ -103,10 +103,11 @@ func botBestMove(b [9]string) int {
 
 func RegisterTicTacToeCommands(r *Registry) {
 	r.Register(&Command{
-		Name:        "tictactoe",
-		Aliases:     []string{"ttt", "jogodavelha", "velha"},
-		Description: "Jogue Jogo da Velha contra um amigo ou bot (com ou sem aposta de moedas)",
-		Category:    "Jogos",
+		Name:         "tictactoe",
+		Aliases:      []string{"ttt", "jogodavelha", "velha"},
+		Description:  "Jogue Jogo da Velha contra um amigo ou bot (com ou sem aposta de moedas)",
+		Category:     "Jogos",
+		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			chatID := ctx.Chat.String()
 			senderJID := ctx.Sender.ToNonAD().String()

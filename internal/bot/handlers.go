@@ -545,7 +545,14 @@ func (h *Handler) handleMessage(evt *events.Message) {
 
 		h.storage.IncrementCommandCount(cmd.Name)
 		userEco, _ := h.storage.GetUserEconomy(sender.ToNonAD().String())
-		newXP, newLevel, leveledUp, _ := h.storage.AddXP(sender.ToNonAD().String(), 10)
+		var newXP, newLevel int
+		var leveledUp bool
+		if isGroup {
+			newXP, newLevel, leveledUp, _ = h.storage.AddXP(sender.ToNonAD().String(), 10)
+		} else if userEco != nil {
+			newXP = userEco.XP
+			newLevel = userEco.Level
+		}
 
 		startTime := time.Now()
 		err := cmd.Handler(ctx)

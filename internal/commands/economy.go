@@ -108,10 +108,11 @@ func RegisterEconomyCommands(r *Registry) {
 
 	// Minerar (Mineração com gemas raras e XP)
 	r.Register(&Command{
-		Name:        "minerar",
-		Aliases:     []string{"mine", "mineracao", "garimpar"},
-		Description: "Minera recursos, minérios raros, moedas e ganha XP",
-		Category:    "Economia & RPG",
+		Name:         "minerar",
+		Aliases:      []string{"mine", "mineracao", "garimpar"},
+		Description:  "Minera recursos, minérios raros, moedas e ganha XP",
+		Category:     "Economia & RPG",
+		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			userJID := ctx.Sender.ToNonAD().String()
 			cooldownSecs := int64(900) // 15 minutos de recarga
@@ -219,10 +220,11 @@ func RegisterEconomyCommands(r *Registry) {
 
 	// Daily / Diário
 	r.Register(&Command{
-		Name:        "daily",
-		Aliases:     []string{"diario", "recompensa"},
-		Description: "Resgata sua recompensa diária de 500 moedas",
-		Category:    "Economia & RPG",
+		Name:         "daily",
+		Aliases:      []string{"diario", "recompensa"},
+		Description:  "Resgata sua recompensa diária de 500 moedas",
+		Category:     "Economia & RPG",
+		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			userJID := ctx.Sender.ToNonAD().String()
 			bonus := 500
@@ -509,10 +511,11 @@ func RegisterEconomyCommands(r *Registry) {
 	})
 	// Guardar / Depositar no Banco
 	r.Register(&Command{
-		Name:        "guardar",
-		Aliases:     []string{"depositar", "deposito", "save"},
-		Description: "Guarda moedas da carteira no cofre do banco (imunes ao comando /assaltar)",
-		Category:    "Economia & RPG",
+		Name:         "guardar",
+		Aliases:      []string{"depositar", "deposito", "save"},
+		Description:  "Guarda moedas da carteira no cofre do banco (imunes ao comando /assaltar)",
+		Category:     "Economia & RPG",
+		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			if len(ctx.Args) == 0 {
 				return ctx.ReplyQuoted(fmt.Sprintf("🏦 Uso correto: `%sguardar [quantia|tudo]`\nExemplo: `%sguardar 500` ou `%sguardar tudo`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
@@ -556,10 +559,11 @@ func RegisterEconomyCommands(r *Registry) {
 
 	// Sacar do Banco
 	r.Register(&Command{
-		Name:        "sacar",
-		Aliases:     []string{"retirar", "saque"},
-		Description: "Retira moedas do cofre do banco de volta para a carteira",
-		Category:    "Economia & RPG",
+		Name:         "sacar",
+		Aliases:      []string{"retirar", "saque"},
+		Description:  "Retira moedas do cofre do banco de volta para a carteira",
+		Category:     "Economia & RPG",
+		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			if len(ctx.Args) == 0 {
 				return ctx.ReplyQuoted(fmt.Sprintf("💸 Uso correto: `%ssacar [quantia|tudo]`\nExemplo: `%ssacar 300` ou `%ssacar tudo`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
@@ -603,10 +607,11 @@ func RegisterEconomyCommands(r *Registry) {
 
 	// Escudo Tático (Proteção contra /assaltar)
 	r.Register(&Command{
-		Name:        "escudo",
-		Aliases:     []string{"shield", "protecao", "proteger", "defesa", "colete"},
-		Description: "Ativa ou consulta o escudo de proteção da carteira contra assaltos (/assaltar)",
-		Category:    "Economia & RPG",
+		Name:         "escudo",
+		Aliases:      []string{"shield", "protecao", "proteger", "defesa", "colete"},
+		Description:  "Ativa ou consulta o escudo de proteção da carteira contra assaltos (/assaltar)",
+		Category:     "Economia & RPG",
+		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			userJID := ctx.Sender.ToNonAD().String()
 			userEco, err := ctx.Storage.GetUserEconomy(userJID)

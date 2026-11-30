@@ -46,10 +46,11 @@ func RegisterGameCommands(r *Registry) {
 
 	// Cassino / Caça-Níqueis
 	r.Register(&Command{
-		Name:        "cassino",
-		Aliases:     []string{"roleta", "spin", "slot", "slots", "cacaniqueis"},
-		Description: "Jogue no caça-níqueis virtual",
-		Category:    "Jogos",
+		Name:         "cassino",
+		Aliases:      []string{"roleta", "spin", "slot", "slots", "cacaniqueis"},
+		Description:  "Jogue no caça-níqueis virtual",
+		Category:     "Jogos",
+		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			userJID := ctx.Sender.ToNonAD().String()
 			if imprisoned, rem := isUserImprisoned(userJID); imprisoned {
