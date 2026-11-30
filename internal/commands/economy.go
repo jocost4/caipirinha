@@ -325,7 +325,7 @@ func RegisterEconomyCommands(r *Registry) {
 	r.Register(&Command{
 		Name:        "rank",
 		Aliases:     []string{"ranking", "top", "placar"},
-		Description: "Exibe os usuários mais ricos ou com maior nível do grupo (use 'global' para o ranking geral)",
+		Description: "Exibe os usuários mais ricos ou com maior nível do grupo",
 		Category:    "Economia & RPG",
 		Handler: func(ctx *Context) error {
 			mode := "coins"
@@ -334,9 +334,13 @@ func RegisterEconomyCommands(r *Registry) {
 				low := strings.ToLower(arg)
 				if low == "level" || low == "nivel" || low == "xp" || low == "elo" {
 					mode = "level"
-				} else if low == "global" || low == "geral" {
+				} else if (low == "global" || low == "geral") && ctx.IsOwner {
 					isGlobal = true
 				}
+			}
+
+			if !ctx.IsGroup && !ctx.IsOwner && ctx.Client != nil {
+				return ctx.ReplyQuoted("⚠️ Use `/rank` dentro de um grupo para ver o ranking dos membros daquele grupo.")
 			}
 
 			// When invoked inside a group, scope ranking to current group members unless 'global' was explicitly requested
