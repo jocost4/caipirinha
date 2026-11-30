@@ -676,6 +676,47 @@ func (d *DB) GetTopLevel(limit int) ([]UserRank, error) {
 	return ranks, nil
 }
 
+func (d *DB) getTopByJIDs(jids []string, orderCol string, limit int) ([]UserRank, error) {
+	if len(jids) == 0 {
+		return nil, nil
+	}
+	placeholders := make([]string, len(jids))
+	args := make([]any, 0, len(jids)+1)
+	for i, j := range jids {
+		placeholders[i] = "?"
+		args = append(args, j)
+	}
+	args = append(args, limit)
+
+	query := fmt.Sprintf(
+		`SELECT jid, balance, xp, level FROM users WHERE jid IN (%s) ORDER BY %s DESC LIMIT ?`,
+		strings.Join(placeholders, ","),
+		orderCol,
+	)
+	rows, err := d.sql.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ranks []UserRank
+	for rows.Next() {
+		var r UserRank
+		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level); err == nil {
+			ranks = append(ranks, r)
+		}
+	}
+	return ranks, nil
+}
+
+func (d *DB) GetTopBalanceByJIDs(jids []string, limit int) ([]UserRank, error) {
+	return d.getTopByJIDs(jids, "balance", limit)
+}
+
+func (d *DB) GetTopLevelByJIDs(jids []string, limit int) ([]UserRank, error) {
+	return d.getTopByJIDs(jids, "xp", limit)
+}
+
 // Group Prefix helpers
 func (d *DB) GetGroupPrefix(groupJID string) string {
 	if val, ok := d.groupPrefixCache.Load(groupJID); ok {

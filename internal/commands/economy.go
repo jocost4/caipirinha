@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"caipirinha/internal/storage"
+
 	"go.mau.fi/whatsmeow/types"
 )
 
@@ -323,52 +325,129 @@ func RegisterEconomyCommands(r *Registry) {
 	r.Register(&Command{
 		Name:        "rank",
 		Aliases:     []string{"ranking", "top", "placar"},
-		Description: "Exibe os usuários mais ricos ou com maior nível",
+		Description: "Exibe os usuários mais ricos ou com maior nível do grupo (use 'global' para o ranking geral)",
 		Category:    "Economia & RPG",
 		Handler: func(ctx *Context) error {
 			mode := "coins"
-			if len(ctx.Args) > 0 && (ctx.Args[0] == "level" || ctx.Args[0] == "nivel" || ctx.Args[0] == "xp" || ctx.Args[0] == "elo") {
-				mode = "level"
+			isGlobal := false
+			for _, arg := range ctx.Args {
+				low := strings.ToLower(arg)
+				if low == "level" || low == "nivel" || low == "xp" || low == "elo" {
+					mode = "level"
+				} else if low == "global" || low == "geral" {
+					isGlobal = true
+				}
 			}
 
-			formatRankUser := func(rawJID string) string {
+			// When invoked inside a group, scope ranking to current group members unless 'global' was explicitly requested
+			var groupJIDs []string
+			scopedToGroup := false
+			if ctx.IsGroup && !isGlobal {
+				if info, err := ctx.GetGroupInfo(); err == nil && info != nil && len(info.Participants) > 0 {
+					scopedToGroup = true
+					seenJID := make(map[string]bool, len(info.Participants)*3)
+					addJID := func(s string) {
+						if s != "" && !seenJID[s] {
+							seenJID[s] = true
+							groupJIDs = append(groupJIDs, s)
+						}
+					}
+					for _, p := range info.Participants {
+						if !p.JID.IsEmpty() {
+							addJID(p.JID.ToNonAD().String())
+						}
+						if !p.LID.IsEmpty() {
+							addJID(p.LID.ToNonAD().String())
+						}
+						if !p.PhoneNumber.IsEmpty() {
+							addJID(p.PhoneNumber.ToNonAD().String())
+						}
+					}
+				}
+			}
+
+			formatRankUser := func(rawJID string) (display string, canonicalKey string) {
 				parsed, _ := types.ParseJID(rawJID)
 				num := ctx.GetUserPhone(parsed)
 				if num == "" {
 					num = strings.Split(rawJID, "@")[0]
 				}
-				// Avoid WhatsApp rendering unresolved 14-15 digit LIDs as bogus international phone numbers (+1, +246, etc.)
 				if parsed.Server == "lid" && num == parsed.User {
 					if len(num) > 5 {
-						return fmt.Sprintf("Jogador #%s", num[len(num)-5:])
+						return fmt.Sprintf("Jogador #%s", num[len(num)-5:]), num
 					}
-					return fmt.Sprintf("Jogador #%s", num)
+					return fmt.Sprintf("Jogador #%s", num), num
 				}
-				return "@" + num
+				return "@" + num, num
+			}
+
+			scopeLabel := "DO BOT"
+			if scopedToGroup {
+				scopeLabel = "DO GRUPO"
 			}
 
 			_ = ctx.React("🏆")
 			if mode == "level" {
-				top, err := ctx.Storage.GetTopLevel(10)
+				var top []storage.UserRank
+				var err error
+				if scopedToGroup {
+					top, err = ctx.Storage.GetTopLevelByJIDs(groupJIDs, 25)
+				} else {
+					top, err = ctx.Storage.GetTopLevel(20)
+				}
 				if err != nil {
 					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao buscar ranking: %v", err))
 				}
 				var lines []string
-				lines = append(lines, "🏆 *TOP 10 NÍVEIS DE EXPERIÊNCIA* 🏆\n")
-				for i, r := range top {
-					lines = append(lines, fmt.Sprintf("%dº. %s - Nível %d (%d XP) • %s", i+1, formatRankUser(r.JID), r.Level, r.XP, GetMilitaryRank(r.Level)))
+				lines = append(lines, fmt.Sprintf("🏆 *TOP 10 NÍVEIS %s* 🏆\n", scopeLabel))
+				seenUser := make(map[string]bool)
+				pos := 0
+				for _, r := range top {
+					disp, key := formatRankUser(r.JID)
+					if seenUser[key] {
+						continue
+					}
+					seenUser[key] = true
+					pos++
+					lines = append(lines, fmt.Sprintf("%dº. %s - Nível %d (%d XP) • %s", pos, disp, r.Level, r.XP, GetMilitaryRank(r.Level)))
+					if pos >= 10 {
+						break
+					}
+				}
+				if pos == 0 {
+					return ctx.ReplyQuoted("📊 Ainda não há jogadores registrados no ranking deste grupo!")
 				}
 				return ctx.ReplyQuoted(strings.Join(lines, "\n"))
 			}
 
-			top, err := ctx.Storage.GetTopBalance(10)
+			var top []storage.UserRank
+			var err error
+			if scopedToGroup {
+				top, err = ctx.Storage.GetTopBalanceByJIDs(groupJIDs, 25)
+			} else {
+				top, err = ctx.Storage.GetTopBalance(20)
+			}
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao buscar ranking: %v", err))
 			}
 			var lines []string
-			lines = append(lines, "🏆 *TOP 10 MAIS RICOS DO BOT* 🏆\n")
-			for i, r := range top {
-				lines = append(lines, fmt.Sprintf("%dº. %s - %d moedas (Nível %d)", i+1, formatRankUser(r.JID), r.Balance, r.Level))
+			lines = append(lines, fmt.Sprintf("🏆 *TOP 10 MAIS RICOS %s* 🏆\n", scopeLabel))
+			seenUser := make(map[string]bool)
+			pos := 0
+			for _, r := range top {
+				disp, key := formatRankUser(r.JID)
+				if seenUser[key] {
+					continue
+				}
+				seenUser[key] = true
+				pos++
+				lines = append(lines, fmt.Sprintf("%dº. %s - %d moedas (Nível %d)", pos, disp, r.Balance, r.Level))
+				if pos >= 10 {
+					break
+				}
+			}
+			if pos == 0 {
+				return ctx.ReplyQuoted("📊 Ainda não há jogadores registrados no ranking deste grupo!")
 			}
 			return ctx.ReplyQuoted(strings.Join(lines, "\n"))
 		},
