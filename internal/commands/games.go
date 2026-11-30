@@ -436,6 +436,18 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			d20Val, d20PreRolled := consumeOrRollD20(thiefJID)
 			d20Banner := formatD20Banner(d20Val, d20PreRolled)
 
+			// Verifica se o ladrão tem Pé-de-Cabra / Kit Hacker da /loja (+15% chance)
+			usedCrowbar := false
+			if thiefEco.CrowbarUses > 0 {
+				if ok, _ := ctx.Storage.ConsumeShopItem(thiefJID, "crowbar_uses"); ok {
+					usedCrowbar = true
+					d20Banner += "🪝 *Pé-de-Cabra / Kit Hacker equipado:* +15% de chance!\n\n"
+				}
+			}
+
+			// Verifica se a vítima é o Top 1 (Magnata do Grupo) -> Alvo de Cabeça a Prêmio!
+			victimIsTop1 := isGroupTop1Rich(ctx, victimJID)
+
 			// 1 NATURAL = FALHA CRÍTICA IMEDIATA!
 			if d20Val == 1 {
 				critFine := int(float64(thiefEco.Balance) * 0.50)
@@ -452,9 +464,10 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				stealMutex.Lock()
 				prisonUntil[thiefJID] = time.Now().Add(prisonDuration)
 				stealMutex.Unlock()
+				_, _ = ctx.Storage.AddAura(thiefJID, -100)
 
 				_ = ctx.React("💀")
-				return ctx.ReplyQuoted(fmt.Sprintf("%s🤡🚔 *DESASTRE TOTAL NO ASSALTO!* 🚔🤡\n\n@%s tentou assaltar @%s, mas tropeçou no próprio cadarço, derrubou a carteira no pé da vítima e ainda deu de cara com a viatura!\n\n💸 *Multa crítica:* %d moedas pagas para @%s!\n🔒 *PENA DOBRADA:* 30 minutos na solitária!", d20Banner, thiefPhone, victimPhone, critFine, victimPhone))
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🤡🚔 *DESASTRE TOTAL NO ASSALTO!* 🚔🤡\n\n@%s tentou assaltar @%s, mas tropeçou no próprio cadarço, derrubou a carteira no pé da vítima e ainda deu de cara com a viatura!\n\n💸 *Multa crítica:* %d moedas pagas para @%s!\n🔒 *PENA DOBRADA:* 30 minutos na solitária!\n💀 *-100 de Aura*", d20Banner, thiefPhone, victimPhone, critFine, victimPhone))
 			}
 
 			// 4.1 Verifica se a vítima possui Escudo Tático ativo (20 NATURAL fura o escudo!)
@@ -469,6 +482,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 					if shockFine > 0 {
 						_, _ = ctx.Storage.TransferBalance(thiefJID, victimJID, shockFine)
 					}
+					_, _ = ctx.Storage.AddAura(thiefJID, -20)
 
 					remDuration := time.Until(time.Unix(victimEco.ShieldUntil, 0))
 					hours := int(remDuration.Hours())
@@ -479,7 +493,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 						targetType = "conta bancária"
 					}
 
-					return ctx.ReplyQuoted(fmt.Sprintf("%s🛡️⚡ *DEFESA IMPENETRÁVEL! ESCUDO ATIVADO!* ⚡🛡️\n\n@%s tentou invadir a %s de @%s, mas colidiu de frente contra um *Escudo Tático / Firewall Blindado*!\n\n⚡ O escudo repeliu o ataque com uma descarga elétrica de 10.000 Volts!\n💸 @%s tomou um choque violento e deixou cair *%d moedas* para @%s!\n🔒 *Vítima:* Saldo 100%% protegido (escudo ativo por mais %dh %02dm)!\n💡 *Dica:* Digite `%sescudo` para ativar a sua proteção também!", d20Banner, thiefPhone, targetType, victimPhone, thiefPhone, shockFine, victimPhone, hours, mins, ctx.Config.Prefix))
+					return ctx.ReplyQuoted(fmt.Sprintf("%s🛡️⚡ *DEFESA IMPENETRÁVEL! ESCUDO ATIVADO!* ⚡🛡️\n\n@%s tentou invadir a %s de @%s, mas colidiu de frente contra um *Escudo Tático / Firewall Blindado*!\n\n⚡ O escudo repeliu o ataque com uma descarga elétrica de 10.000 Volts!\n💸 @%s tomou um choque violento e deixou cair *%d moedas* para @%s!\n🔒 *Vítima:* Saldo 100%% protegido (escudo ativo por mais %dh %02dm)!\n💀 *-20 de Aura*\n💡 *Dica:* Digite `%sescudo` para ativar a sua proteção também!", d20Banner, thiefPhone, targetType, victimPhone, thiefPhone, shockFine, victimPhone, hours, mins, ctx.Config.Prefix))
 				}
 			}
 
@@ -488,6 +502,9 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				chance := 30 + (thiefEco.Level * 1)
 				if chance > 55 {
 					chance = 55
+				}
+				if usedCrowbar {
+					chance += 15
 				}
 				chance = applyD20ChanceModifier(chance, d20Val)
 				roll := rand.Intn(100) + 1
@@ -514,12 +531,21 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 					}
 
 					xpGain := 35
+					auraGain := 40
 					if d20Val == 20 {
 						xpGain = 70
+						auraGain = 100
+					}
+					bountyNote := ""
+					if victimIsTop1 {
+						xpGain += 50
+						auraGain += 120
+						bountyNote = "\n🎯👑 *CABEÇA A PRÊMIO COLETADA! Você derrubou o Magnata #1 do grupo!* (+50 XP | +120 Aura)"
 					}
 					_, _, _, _ = ctx.Storage.AddXP(thiefJID, xpGain)
+					_, _ = ctx.Storage.AddAura(thiefJID, auraGain)
 					_ = ctx.React("💳")
-					return ctx.ReplyQuoted(fmt.Sprintf("%s💳📱 *GOLPE DO PIX / CONTA BANCÁRIA INVADIDA!* 🕵️‍♂️💸\n\n@%s viu que @%s não tinha nada na carteira e aplicou um *Golpe Hacker / Clone de Chip* direto no cofre do banco!\n\n💸 *Valor drenado do cofre:* *%d moedas*!\n💰 *Seu novo saldo na carteira:* %d moedas\n⭐ *+%d XP de hacker cibernético*", d20Banner, thiefPhone, victimPhone, actualStolen, thiefEco.Balance+actualStolen, xpGain))
+					return ctx.ReplyQuoted(fmt.Sprintf("%s💳📱 *GOLPE DO PIX / CONTA BANCÁRIA INVADIDA!* 🕵️‍♂️💸\n\n@%s viu que @%s não tinha nada na carteira e aplicou um *Golpe Hacker / Clone de Chip* direto no cofre do banco!\n\n💸 *Valor drenado do cofre:* *%d moedas*!\n💰 *Seu novo saldo na carteira:* %d moedas\n⭐ *+%d XP* | ✨ *+%d Aura*%s", d20Banner, thiefPhone, victimPhone, actualStolen, thiefEco.Balance+actualStolen, xpGain, auraGain, bountyNote))
 				}
 
 				fine := 150
@@ -534,15 +560,19 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				stealMutex.Lock()
 				prisonUntil[thiefJID] = time.Now().Add(prisonDuration)
 				stealMutex.Unlock()
+				_, _ = ctx.Storage.AddAura(thiefJID, -25)
 
 				_ = ctx.React("🚨")
-				return ctx.ReplyQuoted(fmt.Sprintf("%s🚨📱 *SISTEMA ANTIFRAUDE DO BANCO ACIONADO!* 🚓⛓️\n\n@%s tentou invadir o cofre bancário de @%s, mas o banco detectou a transação fraudulenta e bloqueou o acesso!\n\n🚓 A polícia cibernética rastreou o IP e mandou @%s direto pra tranca por *15 minutos*!\n💸 Multa por tentativa de fraude bancária: *%d moedas* debitadas e pagas para @%s!", d20Banner, thiefPhone, victimPhone, thiefPhone, fine, victimPhone))
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🚨📱 *SISTEMA ANTIFRAUDE DO BANCO ACIONADO!* 🚓⛓️\n\n@%s tentou invadir o cofre bancário de @%s, mas o banco detectou a transação fraudulenta e bloqueou o acesso!\n\n🚓 A polícia cibernética rastreou o IP e mandou @%s direto pra tranca por *15 minutos*!\n💸 Multa por tentativa de fraude bancária: *%d moedas* debitadas e pagas para @%s!\n💀 *-25 de Aura*", d20Banner, thiefPhone, victimPhone, thiefPhone, fine, victimPhone))
 			}
 
 			// CENÁRIO B: ROUBO COMUM NA CARTEIRA
 			chance := 40 + (thiefEco.Level * 2)
 			if chance > 75 {
 				chance = 75
+			}
+			if usedCrowbar {
+				chance += 15
 			}
 			chance = applyD20ChanceModifier(chance, d20Val)
 
@@ -580,17 +610,26 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				}
 
 				xpGain := 25
+				auraGain := 30
 				if d20Val == 20 {
 					xpGain = 50
+					auraGain = 100
+				}
+				bountyNote := ""
+				if victimIsTop1 {
+					xpGain += 50
+					auraGain += 120
+					bountyNote = "\n🎯👑 *CABEÇA A PRÊMIO COLETADA! Você derrubou o Magnata #1 do grupo!* (+50 XP | +120 Aura)"
 				}
 				_, _, _, _ = ctx.Storage.AddXP(thiefJID, xpGain)
+				_, _ = ctx.Storage.AddAura(thiefJID, auraGain)
 
 				_ = ctx.React("💰")
 				if isJackpot {
-					return ctx.ReplyQuoted(fmt.Sprintf("%s🔥👑 *O GOLPE DO SÉCULO!* 👑🔥\n\n@%s aplicou um golpe de mestre e limpou TUDO de @%s!\n💸 *Saque total:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+%d XP de malandragem*", d20Banner, thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount, xpGain))
+					return ctx.ReplyQuoted(fmt.Sprintf("%s🔥👑 *O GOLPE DO SÉCULO!* 👑🔥\n\n@%s aplicou um golpe de mestre e limpou TUDO de @%s!\n💸 *Saque total:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+%d XP* | ✨ *+%d Aura*%s", d20Banner, thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount, xpGain, auraGain, bountyNote))
 				}
 
-				return ctx.ReplyQuoted(fmt.Sprintf("%s🥷 *ROUBO COM SUCESSO!* 💰\n\n@%s bateu a carteira de @%s sorrateiramente!\n💸 *Valor surrupiado:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+%d XP de malandragem*", d20Banner, thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount, xpGain))
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🥷 *ROUBO COM SUCESSO!* 💰\n\n@%s bateu a carteira de @%s sorrateiramente!\n💸 *Valor surrupiado:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+%d XP* | ✨ *+%d Aura*%s", d20Banner, thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount, xpGain, auraGain, bountyNote))
 			}
 
 			// FRACASSO: POLÍCIA FLAGROU!
@@ -601,6 +640,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			if rand.Float64() <= 0.01 && thiefEco.Balance > 0 {
 				fine = thiefEco.Balance
 			}
+			_, _ = ctx.Storage.AddAura(thiefJID, -20)
 
 			// Se tiver saldo para pagar a fiança/indenização para a vítima
 			if thiefEco.Balance >= fine {
@@ -610,7 +650,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				}
 
 				_ = ctx.React("🚨")
-				return ctx.ReplyQuoted(fmt.Sprintf("%s🚨 *A POLÍCIA TE PEGOU NO FLAGRA!* 🚓\n\n@%s tentou assaltar @%s, mas a sirene tocou e a polícia cercou tudo!\n💸 Você foi obrigado a pagar *%d moedas* de indenização para a vítima!\n💰 *Saldo restante:* %d moedas", d20Banner, thiefPhone, victimPhone, fine, thiefEco.Balance-fine))
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🚨 *A POLÍCIA TE PEGOU NO FLAGRA!* 🚓\n\n@%s tentou assaltar @%s, mas a sirene tocou e a polícia cercou tudo!\n💸 Você foi obrigado a pagar *%d moedas* de indenização para a vítima!\n💰 *Saldo restante:* %d moedas\n💀 *-20 de Aura*", d20Banner, thiefPhone, victimPhone, fine, thiefEco.Balance-fine))
 			}
 
 			// Não tem moedas para pagar a fiança: vai para a CADEIA por 15 minutos!
@@ -620,7 +660,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			stealMutex.Unlock()
 
 			_ = ctx.React("⛓️")
-			return ctx.ReplyQuoted(fmt.Sprintf("%s🚨 *PRESO EM FLAGRANTE!* 🚓⛓️\n\n@%s tentou roubar @%s, a polícia pegou e como você não tinha moedas para pagar a fiança (%d moedas), foi direto pro xilindró!\n\n🔒 *PENA:* 15 minutos na solitária sem poder jogar ou roubar!", d20Banner, thiefPhone, victimPhone, fine))
+			return ctx.ReplyQuoted(fmt.Sprintf("%s🚨 *PRESO EM FLAGRANTE!* 🚓⛓️\n\n@%s tentou roubar @%s, a polícia pegou e como você não tinha moedas para pagar a fiança (%d moedas), foi direto pro xilindró!\n\n🔒 *PENA:* 15 minutos na solitária sem poder jogar ou roubar!\n💀 *-20 de Aura*", d20Banner, thiefPhone, victimPhone, fine))
 		},
 	})
 }

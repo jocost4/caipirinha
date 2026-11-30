@@ -82,6 +82,15 @@ func RegisterExtraGameCommands(r *Registry) {
 			d20Val, d20PreRolled := consumeOrRollD20(thiefJID)
 			d20Banner := formatD20Banner(d20Val, d20PreRolled)
 
+			// Verifica se tem Pé-de-Cabra / Kit Hacker da /loja (+15% chance)
+			baseChance := 35
+			if thiefEco.CrowbarUses > 0 {
+				if ok, _ := ctx.Storage.ConsumeShopItem(thiefJID, "crowbar_uses"); ok {
+					baseChance += 15
+					d20Banner += "🪝 *Pé-de-Cabra / Kit Hacker equipado:* +15% de chance!\n\n"
+				}
+			}
+
 			// 1 NATURAL = FALHA CRÍTICA NO ASSALTO AO BANCO!
 			if d20Val == 1 {
 				lostCoins := thiefEco.Balance
@@ -89,38 +98,43 @@ func RegisterExtraGameCommands(r *Registry) {
 					_, _ = ctx.Storage.AddBalance(thiefJID, -lostCoins)
 				}
 				sendUserToPrison(thiefJID, 60*time.Minute)
+				_, _ = ctx.Storage.AddAura(thiefJID, -250)
 
 				_ = ctx.React("💀")
 				return ctx.ReplyQuoted(fmt.Sprintf("%s🤡🚨 *FALHA CRÍTICA NO BANCO CENTRAL!* 🚨🤡\n\n"+
 					"@%s tentou explodir o cofre, mas colocou o C4 ao contrário, derrubou a parede da delegacia vizinha e caiu direto no colo do delegado!\n\n"+
 					"💸 *PERDA TOTAL:* Todas as suas *%d moedas* da carteira foram APREENDIDAS!\n"+
-					"🔒 *PENA DOBRADA:* 60 minutos na penitenciária de segurança máxima!\n\n"+
-					"💡 *Dica:* Peça para um amigo pagar sua fiança com `%sfianca @%s`!",
-					d20Banner, thiefPhone, lostCoins, ctx.Config.Prefix, thiefPhone))
+					"🔒 *PENA DOBRADA:* 60 minutos na penitenciária de segurança máxima!\n"+
+					"💀 *-250 de Aura*\n\n"+
+					"💡 *Dica:* Use `%shabeas` (se tiver da `/loja`) ou peça `%sfianca @%s`!",
+					d20Banner, thiefPhone, lostCoins, ctx.Config.Prefix, ctx.Config.Prefix, thiefPhone))
 			}
 
-			// Base 35% de chance, modificada pelo D20 (20 Natural = sucesso garantido +50% saque e 2x XP)
-			chance := applyD20ChanceModifier(35, d20Val)
+			// Base 35% (+15% com pé-de-cabra), modificada pelo D20 (20 Natural = sucesso garantido +50% saque e 2x XP)
+			chance := applyD20ChanceModifier(baseChance, d20Val)
 			roll := rand.Intn(100) + 1
 
 			if d20Val == 20 || roll <= chance {
 				// SUCESSO!
 				stolenAmount := 1000 + rand.Intn(2000)
 				xpGain := 100
+				auraGain := 150
 				if d20Val == 20 {
 					stolenAmount = int(float64(stolenAmount) * 1.5)
 					xpGain = 200
+					auraGain = 300
 				}
 				_, _ = ctx.Storage.AddBalance(thiefJID, stolenAmount)
 				_, _, _, _ = ctx.Storage.AddXP(thiefJID, xpGain)
+				_, _ = ctx.Storage.AddAura(thiefJID, auraGain)
 
 				_ = ctx.React("💰")
 				return ctx.ReplyQuoted(fmt.Sprintf("%s🏦💥 *O GRANDE GOLPE! ASSALTO AO BANCO CONCLUÍDO!* 💥🏦\n\n"+
 					"@%s desativou as câmeras, explodiu a porta blindada com C4 e limpou o cofre principal!\n\n"+
 					"💸 *Saque milionário:* +%d moedas!\n"+
 					"💰 *Novo saldo da carteira:* %d moedas\n"+
-					"⭐ *+%d XP de Crime Organizado* 🥷🔥",
-					d20Banner, thiefPhone, stolenAmount, thiefEco.Balance+stolenAmount, xpGain))
+					"⭐ *+%d XP* | ✨ *+%d Aura* 🥷🔥",
+					d20Banner, thiefPhone, stolenAmount, thiefEco.Balance+stolenAmount, xpGain, auraGain))
 			}
 
 			// FRACASSO: O ALARME TOCOU, SWAT NO LOCAL!
@@ -130,6 +144,7 @@ func RegisterExtraGameCommands(r *Registry) {
 				_, _ = ctx.Storage.AddBalance(thiefJID, -lostCoins)
 			}
 			sendUserToPrison(thiefJID, 30*time.Minute)
+			_, _ = ctx.Storage.AddAura(thiefJID, -100)
 
 			_ = ctx.React("🚨")
 			return ctx.ReplyQuoted(fmt.Sprintf("%s🚨🚔 *SIRENE! A POLÍCIA CERCOU O BANCO CENTRAL!* 🚔🚨\n\n"+
@@ -137,9 +152,10 @@ func RegisterExtraGameCommands(r *Registry) {
 				"A tropa de choque invadiu e você foi imobilizado no chão da tesouraria!\n\n"+
 				"💸 *PERDA TOTAL:* Todas as suas *%d moedas* da carteira foram APREENDIDAS pela polícia! (Saldo zerado: 0 moedas)\n"+
 				"🔒 *CHILINDRÓ:* 30 minutos na penitenciária cumprindo pena!\n"+
+				"💀 *-100 de Aura*\n"+
 				"🚫 Você está proibido de usar a economia ou jogar até cumprir a pena.\n\n"+
-				"💡 *Dica:* Peça para um amigo leal pagar a sua fiança com `%sfianca @%s`!",
-				d20Banner, thiefPhone, lostCoins, ctx.Config.Prefix, thiefPhone))
+				"💡 *Dica:* Use `%shabeas` ou peça `%sfianca @%s`!",
+				d20Banner, thiefPhone, lostCoins, ctx.Config.Prefix, ctx.Config.Prefix, thiefPhone))
 		},
 	})
 

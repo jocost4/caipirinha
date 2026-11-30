@@ -69,6 +69,7 @@ func main() {
 	commands.RegisterCookiesCommand(registry)
 	commands.RegisterActivityCommands(registry)
 	commands.RegisterGamblingPvPCommands(registry)
+	commands.RegisterShopAuraCommands(registry)
 	log.Printf("[INFO] %d comandos registrados com sucesso.", len(registry.All()))
 
 	// Initialize WhatsApp client

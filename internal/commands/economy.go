@@ -203,9 +203,18 @@ func RegisterEconomyCommands(r *Registry) {
 			_ = ctx.React("💰")
 			rank := GetMilitaryRank(data.Level)
 			totalWealth := data.Balance + data.BankBalance
+			extraHeader := ""
+			if data.CustomTitle != "" {
+				extraHeader += fmt.Sprintf("🏷️ *Título:* «%s»\n", data.CustomTitle)
+			}
+			for _, b := range getGroupTop1Badges(ctx, targetJID) {
+				extraHeader += fmt.Sprintf("%s\n", b)
+			}
 			msg := fmt.Sprintf("💳 *BANCO CAIPIRINHA*\n"+
 				"👤 *Titular:* @%s\n"+
-				"🎖️ *Patente:* %s (Nível %d)\n\n"+
+				"%s"+
+				"🎖️ *Patente:* %s (Nível %d)\n"+
+				"✨ *Aura:* %d (%s)\n\n"+
 				"💵 *SALDO ATUAL*\n"+
 				"├ 👛 Carteira: *%d moedas*\n"+
 				"├ 🏦 Cofre do Banco: *%d moedas*\n"+
@@ -215,9 +224,10 @@ func RegisterEconomyCommands(r *Registry) {
 				"🎯 *AÇÕES RECOMENDADAS:*\n"+
 				"• Guardar no cofre: `%sguardar <valor|tudo>`\n"+
 				"• Sacar do cofre: `%ssacar <valor|tudo>`\n"+
-				"• Resgatar diário: `%sdaily` | Garimpar: `%sminerar`\n"+
+				"• Resgatar diário: `%sdaily` | Loja VIP: `%sloja`\n"+
 				"• Transferir: `%spix @usuario quantia`",
-				targetName, rank, data.Level, data.Balance, data.BankBalance, totalWealth, data.XP,
+				targetName, extraHeader, rank, data.Level, data.Aura, GetAuraRank(data.Aura),
+				data.Balance, data.BankBalance, totalWealth, data.XP,
 				ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
@@ -233,6 +243,10 @@ func RegisterEconomyCommands(r *Registry) {
 		Handler: func(ctx *Context) error {
 			userJID := ctx.Sender.ToNonAD().String()
 			bonus := 500
+			isTop1 := isGroupTop1Rich(ctx, userJID)
+			if isTop1 {
+				bonus += 250
+			}
 			success, newBal, err := ctx.Storage.ClaimDaily(userJID, bonus)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao resgatar recompensa diária: %v", err))
@@ -244,7 +258,11 @@ func RegisterEconomyCommands(r *Registry) {
 			}
 
 			_ = ctx.React("🎁")
-			return ctx.ReplyQuoted(fmt.Sprintf("🎁 *RECOMPENSA DIÁRIA RESGATADA!*\n\nVocê recebeu *+%d moedas*!\n💰 Novo saldo: *%d moedas*", bonus, newBal))
+			extraNote := ""
+			if isTop1 {
+				extraNote = "\n👑 *Dividendos de Magnata (#1 do Grupo):* +250 moedas inclusas!"
+			}
+			return ctx.ReplyQuoted(fmt.Sprintf("🎁 *RECOMPENSA DIÁRIA RESGATADA!*\n\nVocê recebeu *+%d moedas*!%s\n💰 Novo saldo: *%d moedas*", bonus, extraNote, newBal))
 		},
 	})
 
@@ -316,14 +334,24 @@ func RegisterEconomyCommands(r *Registry) {
 
 			_ = ctx.React("⭐")
 			rank := GetMilitaryRank(u.Level)
+			extraHeader := ""
+			if u.CustomTitle != "" {
+				extraHeader += fmt.Sprintf("🏷️ Título: *«%s»*\n", u.CustomTitle)
+			}
+			for _, b := range getGroupTop1Badges(ctx, userJID) {
+				extraHeader += fmt.Sprintf("%s\n", b)
+			}
 			msg := fmt.Sprintf("🌟 *PERFIL MILITAR RPG* 🌟\n\n"+
 				"👤 Soldado: @%s\n"+
+				"%s"+
 				"🎖️ Patente: *%s*\n"+
 				"⭐ Nível: *%d*\n"+
 				"✨ Experiência (XP): *%d*\n"+
-				"💰 Carteira: *%d moedas*\n\n"+
-				"_Use `%sminerar` e interaja no grupo para subir de nível e patente!_",
-				ctx.GetUserPhone(target), rank, u.Level, u.XP, u.Balance, ctx.Config.Prefix)
+				"⚡ Aura: *%d* (%s)\n"+
+				"💰 Patrimônio: *%d moedas* (Carteira: %d | Cofre: %d)\n\n"+
+				"_Use `%sminerar`, `%sd20` e `%sloja` para subir de patente e aura!_",
+				ctx.GetUserPhone(target), extraHeader, rank, u.Level, u.XP, u.Aura, GetAuraRank(u.Aura),
+				u.Balance+u.BankBalance, u.Balance, u.BankBalance, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})
@@ -341,6 +369,8 @@ func RegisterEconomyCommands(r *Registry) {
 				low := strings.ToLower(arg)
 				if low == "level" || low == "nivel" || low == "xp" || low == "elo" {
 					mode = "level"
+				} else if low == "aura" || low == "auras" {
+					mode = "aura"
 				} else if (low == "global" || low == "geral") && ctx.IsOwner {
 					isGlobal = true
 				}
@@ -398,6 +428,38 @@ func RegisterEconomyCommands(r *Registry) {
 			}
 
 			_ = ctx.React("🏆")
+			if mode == "aura" {
+				var top []storage.UserRank
+				var err error
+				if scopedToGroup {
+					top, err = ctx.Storage.GetTopAuraByJIDs(groupJIDs, 25)
+				} else {
+					top, err = ctx.Storage.GetTopAura(20)
+				}
+				if err != nil {
+					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao buscar ranking de Aura: %v", err))
+				}
+				var lines []string
+				lines = append(lines, fmt.Sprintf("✨ *TOP 10 AURA %s* ✨\n", scopeLabel))
+				seenUser := make(map[string]bool)
+				pos := 0
+				for _, r := range top {
+					disp, key := formatRankUser(r.JID)
+					if seenUser[key] {
+						continue
+					}
+					seenUser[key] = true
+					pos++
+					lines = append(lines, fmt.Sprintf("%dº. %s — *%d Aura* (%s)", pos, disp, r.Aura, GetAuraRank(r.Aura)))
+					if pos >= 10 {
+						break
+					}
+				}
+				if pos == 0 {
+					return ctx.ReplyQuoted("📊 Ainda não há jogadores registrados no ranking de Aura deste grupo!")
+				}
+				return ctx.ReplyQuoted(strings.Join(lines, "\n"))
+			}
 			if mode == "level" {
 				var top []storage.UserRank
 				var err error
@@ -627,6 +689,9 @@ func RegisterEconomyCommands(r *Registry) {
 			now := time.Now().Unix()
 			isActive := userEco.ShieldUntil > now
 			cost := 200
+			if isGroupTop1Rich(ctx, userJID) {
+				cost = 150 // 25% desconto VIP para o Magnata #1 do grupo
+			}
 			duration := 24 * time.Hour
 
 			// Comprar / Ativar

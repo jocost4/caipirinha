@@ -100,6 +100,10 @@ func (d *DB) initSchema() error {
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_mine INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN bank_balance INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN shield_until INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN aura INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN custom_title TEXT DEFAULT '';`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN crowbar_uses INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN habeas_uses INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS marriages (
 		user1_jid TEXT NOT NULL,
 		user2_jid TEXT NOT NULL,
@@ -110,6 +114,7 @@ func (d *DB) initSchema() error {
 	// B-Tree Indexes for O(log N + K) Top-K leaderboards and quick lookups
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_users_balance ON users(balance DESC);`)
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_users_xp ON users(xp DESC);`)
+	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_users_aura ON users(aura DESC);`)
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_group_notes_lookup ON group_notes(group_jid, note_key);`)
 	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS group_member_activity (
 		group_jid TEXT NOT NULL,
@@ -312,6 +317,10 @@ type UserData struct {
 	LastDaily   string
 	LastMine    int64
 	ShieldUntil int64
+	Aura        int
+	CustomTitle string
+	CrowbarUses int
+	HabeasUses  int
 }
 
 type MarriageInfo struct {
@@ -323,17 +332,78 @@ func (d *DB) GetUserEconomy(jid string) (*UserData, error) {
 	var u UserData
 	u.JID = jid
 	err := d.sql.QueryRow(`
-		SELECT balance, COALESCE(bank_balance, 0), xp, level, COALESCE(last_daily, ''), COALESCE(last_mine, 0), COALESCE(shield_until, 0)
+		SELECT balance, COALESCE(bank_balance, 0), xp, level, COALESCE(last_daily, ''), COALESCE(last_mine, 0), COALESCE(shield_until, 0),
+		       COALESCE(aura, 0), COALESCE(custom_title, ''), COALESCE(crowbar_uses, 0), COALESCE(habeas_uses, 0)
 		FROM users WHERE jid = ?
-	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine, &u.ShieldUntil)
+	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine, &u.ShieldUntil, &u.Aura, &u.CustomTitle, &u.CrowbarUses, &u.HabeasUses)
 	if err == sql.ErrNoRows {
-		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine, shield_until) VALUES (?, 100, 0, 0, 1, '', 0, 0)`, jid)
+		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine, shield_until, aura, custom_title, crowbar_uses, habeas_uses) VALUES (?, 100, 0, 0, 1, '', 0, 0, 0, '', 0, 0)`, jid)
 		return &UserData{JID: jid, Balance: 100, BankBalance: 0, XP: 0, Level: 1, LastMine: 0}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &u, nil
+}
+
+// AddAura adds (or subtracts) aura points for a user and returns the new aura total
+func (d *DB) AddAura(jid string, delta int) (int, error) {
+	u, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return 0, err
+	}
+	newAura := u.Aura + delta
+	_, err = d.sql.Exec(`UPDATE users SET aura = ? WHERE jid = ?`, newAura, jid)
+	return newAura, err
+}
+
+// SetCustomTitle charges cost from wallet and sets a custom profile title
+func (d *DB) SetCustomTitle(jid, title string, cost int) (int, error) {
+	u, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return 0, err
+	}
+	if u.Balance < cost {
+		return u.Balance, fmt.Errorf("saldo insuficiente")
+	}
+	newBal := u.Balance - cost
+	_, err = d.sql.Exec(`UPDATE users SET balance = ?, custom_title = ? WHERE jid = ?`, newBal, title, jid)
+	return newBal, err
+}
+
+// BuyShopItem charges cost from wallet and increments an allowed inventory column ("crowbar_uses" or "habeas_uses")
+func (d *DB) BuyShopItem(jid, col string, cost int) (newBalance int, newQty int, err error) {
+	if col != "crowbar_uses" && col != "habeas_uses" {
+		return 0, 0, fmt.Errorf("item inválido")
+	}
+	u, err := d.GetUserEconomy(jid)
+	if err != nil {
+		return 0, 0, err
+	}
+	if u.Balance < cost {
+		return u.Balance, 0, fmt.Errorf("saldo insuficiente")
+	}
+	newBalance = u.Balance - cost
+	if col == "crowbar_uses" {
+		newQty = u.CrowbarUses + 1
+	} else {
+		newQty = u.HabeasUses + 1
+	}
+	_, err = d.sql.Exec(fmt.Sprintf(`UPDATE users SET balance = ?, %s = ? WHERE jid = ?`, col), newBalance, newQty, jid)
+	return newBalance, newQty, err
+}
+
+// ConsumeShopItem decrements an inventory item if the user has at least 1
+func (d *DB) ConsumeShopItem(jid, col string) (bool, error) {
+	if col != "crowbar_uses" && col != "habeas_uses" {
+		return false, fmt.Errorf("item inválido")
+	}
+	res, err := d.sql.Exec(fmt.Sprintf(`UPDATE users SET %s = %s - 1 WHERE jid = ? AND COALESCE(%s, 0) > 0`, col, col, col), jid)
+	if err != nil {
+		return false, err
+	}
+	aff, _ := res.RowsAffected()
+	return aff > 0, nil
 }
 
 // DepositBank transfers money from wallet to bank cofre
@@ -636,11 +706,12 @@ type UserRank struct {
 	Balance int
 	XP      int
 	Level   int
+	Aura    int
 }
 
 func (d *DB) GetTopBalance(limit int) ([]UserRank, error) {
 	rows, err := d.sql.Query(`
-		SELECT jid, (COALESCE(balance, 0) + COALESCE(bank_balance, 0)) AS total_wealth, xp, level
+		SELECT jid, (COALESCE(balance, 0) + COALESCE(bank_balance, 0)) AS total_wealth, xp, level, COALESCE(aura, 0)
 		FROM users
 		ORDER BY total_wealth DESC
 		LIMIT ?
@@ -653,7 +724,7 @@ func (d *DB) GetTopBalance(limit int) ([]UserRank, error) {
 	var ranks []UserRank
 	for rows.Next() {
 		var r UserRank
-		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level); err == nil {
+		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level, &r.Aura); err == nil {
 			ranks = append(ranks, r)
 		}
 	}
@@ -662,7 +733,7 @@ func (d *DB) GetTopBalance(limit int) ([]UserRank, error) {
 
 func (d *DB) GetTopLevel(limit int) ([]UserRank, error) {
 	rows, err := d.sql.Query(`
-		SELECT jid, balance, xp, level FROM users ORDER BY xp DESC LIMIT ?
+		SELECT jid, (COALESCE(balance, 0) + COALESCE(bank_balance, 0)), xp, level, COALESCE(aura, 0) FROM users ORDER BY xp DESC LIMIT ?
 	`, limit)
 	if err != nil {
 		return nil, err
@@ -672,7 +743,27 @@ func (d *DB) GetTopLevel(limit int) ([]UserRank, error) {
 	var ranks []UserRank
 	for rows.Next() {
 		var r UserRank
-		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level); err == nil {
+		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level, &r.Aura); err == nil {
+			ranks = append(ranks, r)
+		}
+	}
+	return ranks, nil
+}
+
+func (d *DB) GetTopAura(limit int) ([]UserRank, error) {
+	rows, err := d.sql.Query(`
+		SELECT jid, (COALESCE(balance, 0) + COALESCE(bank_balance, 0)), xp, level, COALESCE(aura, 0) AS aura_pts
+		FROM users ORDER BY aura_pts DESC LIMIT ?
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ranks []UserRank
+	for rows.Next() {
+		var r UserRank
+		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level, &r.Aura); err == nil {
 			ranks = append(ranks, r)
 		}
 	}
@@ -692,7 +783,7 @@ func (d *DB) getTopByJIDs(jids []string, orderCol string, limit int) ([]UserRank
 	args = append(args, limit)
 
 	query := fmt.Sprintf(
-		`SELECT jid, (COALESCE(balance, 0) + COALESCE(bank_balance, 0)) AS total_wealth, xp, level FROM users WHERE jid IN (%s) ORDER BY %s DESC LIMIT ?`,
+		`SELECT jid, (COALESCE(balance, 0) + COALESCE(bank_balance, 0)) AS total_wealth, xp, level, COALESCE(aura, 0) AS aura_pts FROM users WHERE jid IN (%s) ORDER BY %s DESC LIMIT ?`,
 		strings.Join(placeholders, ","),
 		orderCol,
 	)
@@ -705,7 +796,7 @@ func (d *DB) getTopByJIDs(jids []string, orderCol string, limit int) ([]UserRank
 	var ranks []UserRank
 	for rows.Next() {
 		var r UserRank
-		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level); err == nil {
+		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level, &r.Aura); err == nil {
 			ranks = append(ranks, r)
 		}
 	}
@@ -718,6 +809,10 @@ func (d *DB) GetTopBalanceByJIDs(jids []string, limit int) ([]UserRank, error) {
 
 func (d *DB) GetTopLevelByJIDs(jids []string, limit int) ([]UserRank, error) {
 	return d.getTopByJIDs(jids, "xp", limit)
+}
+
+func (d *DB) GetTopAuraByJIDs(jids []string, limit int) ([]UserRank, error) {
+	return d.getTopByJIDs(jids, "aura_pts", limit)
 }
 
 // Group Prefix helpers

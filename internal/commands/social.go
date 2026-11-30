@@ -366,10 +366,19 @@ func RegisterSocialCommands(r *Registry) {
 			}
 
 			_ = ctx.React("🪪")
+			extraHeader := ""
+			if userEco.CustomTitle != "" {
+				extraHeader += fmt.Sprintf("🏷️ *Título:* «%s»\n", userEco.CustomTitle)
+			}
+			for _, b := range getGroupTop1Badges(ctx, targetJID) {
+				extraHeader += fmt.Sprintf("%s\n", b)
+			}
 			msg := fmt.Sprintf("╔════ 🪪 *PERFIL DO USUÁRIO* ════╗\n"+
 				"👤 *Membro:* @%s\n"+
+				"%s"+
 				"🎖️ *Patente Militar:* %s\n"+
 				"⭐ *Nível:* %d | *XP:* %d\n"+
+				"✨ *Aura:* %d (%s)\n"+
 				"📊 *Progresso:* [%s] %d%%\n"+
 				"─────────────────────────────\n"+
 				"💰 *PATRIMÔNIO*\n"+
@@ -382,7 +391,7 @@ func RegisterSocialCommands(r *Registry) {
 				"─────────────────────────────\n"+
 				"⚠️ *ADVERTÊNCIAS NO GRUPO:* %d/3\n"+
 				"╚═════════════════════════════╝",
-				targetName, rank, userEco.Level, userEco.XP, progressBar, xpInLevel,
+				targetName, extraHeader, rank, userEco.Level, userEco.XP, userEco.Aura, GetAuraRank(userEco.Aura), progressBar, xpInLevel,
 				userEco.Balance, userEco.BankBalance, totalWealth,
 				relStatus, warnCount)
 
