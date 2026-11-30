@@ -78,22 +78,49 @@ func RegisterExtraGameCommands(r *Registry) {
 			lastBankHeist[thiefJID] = time.Now()
 			bankHeistMutex.Unlock()
 
-			// 35% de chance de sucesso, 65% de fracasso
+			// Rola ou consome o D20 de RPG
+			d20Val, d20PreRolled := consumeOrRollD20(thiefJID)
+			d20Banner := formatD20Banner(d20Val, d20PreRolled)
+
+			// 1 NATURAL = FALHA CRÍTICA NO ASSALTO AO BANCO!
+			if d20Val == 1 {
+				lostCoins := thiefEco.Balance
+				if lostCoins > 0 {
+					_, _ = ctx.Storage.AddBalance(thiefJID, -lostCoins)
+				}
+				sendUserToPrison(thiefJID, 60*time.Minute)
+
+				_ = ctx.React("💀")
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🤡🚨 *FALHA CRÍTICA NO BANCO CENTRAL!* 🚨🤡\n\n"+
+					"@%s tentou explodir o cofre, mas colocou o C4 ao contrário, derrubou a parede da delegacia vizinha e caiu direto no colo do delegado!\n\n"+
+					"💸 *PERDA TOTAL:* Todas as suas *%d moedas* da carteira foram APREENDIDAS!\n"+
+					"🔒 *PENA DOBRADA:* 60 minutos na penitenciária de segurança máxima!\n\n"+
+					"💡 *Dica:* Peça para um amigo pagar sua fiança com `%sfianca @%s`!",
+					d20Banner, thiefPhone, lostCoins, ctx.Config.Prefix, thiefPhone))
+			}
+
+			// Base 35% de chance, modificada pelo D20 (20 Natural = sucesso garantido +50% saque e 2x XP)
+			chance := applyD20ChanceModifier(35, d20Val)
 			roll := rand.Intn(100) + 1
 
-			if roll <= 35 {
+			if d20Val == 20 || roll <= chance {
 				// SUCESSO!
 				stolenAmount := 1000 + rand.Intn(2000)
+				xpGain := 100
+				if d20Val == 20 {
+					stolenAmount = int(float64(stolenAmount) * 1.5)
+					xpGain = 200
+				}
 				_, _ = ctx.Storage.AddBalance(thiefJID, stolenAmount)
-				_, _, _, _ = ctx.Storage.AddXP(thiefJID, 100)
+				_, _, _, _ = ctx.Storage.AddXP(thiefJID, xpGain)
 
 				_ = ctx.React("💰")
-				return ctx.ReplyQuoted(fmt.Sprintf("🏦💥 *O GRANDE GOLPE! ASSALTO AO BANCO CONCLUÍDO!* 💥🏦\n\n"+
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🏦💥 *O GRANDE GOLPE! ASSALTO AO BANCO CONCLUÍDO!* 💥🏦\n\n"+
 					"@%s desativou as câmeras, explodiu a porta blindada com C4 e limpou o cofre principal!\n\n"+
 					"💸 *Saque milionário:* +%d moedas!\n"+
 					"💰 *Novo saldo da carteira:* %d moedas\n"+
-					"⭐ *+100 XP de Crime Organizado* 🥷🔥",
-					thiefPhone, stolenAmount, thiefEco.Balance+stolenAmount))
+					"⭐ *+%d XP de Crime Organizado* 🥷🔥",
+					d20Banner, thiefPhone, stolenAmount, thiefEco.Balance+stolenAmount, xpGain))
 			}
 
 			// FRACASSO: O ALARME TOCOU, SWAT NO LOCAL!
@@ -105,14 +132,14 @@ func RegisterExtraGameCommands(r *Registry) {
 			sendUserToPrison(thiefJID, 30*time.Minute)
 
 			_ = ctx.React("🚨")
-			return ctx.ReplyQuoted(fmt.Sprintf("🚨🚔 *SIRENE! A POLÍCIA CERCOU O BANCO CENTRAL!* 🚔🚨\n\n"+
+			return ctx.ReplyQuoted(fmt.Sprintf("%s🚨🚔 *SIRENE! A POLÍCIA CERCOU O BANCO CENTRAL!* 🚔🚨\n\n"+
 				"@%s tentou arrombar o cofre, mas os sensores a laser dispararam o alarme geral!\n"+
 				"A tropa de choque invadiu e você foi imobilizado no chão da tesouraria!\n\n"+
 				"💸 *PERDA TOTAL:* Todas as suas *%d moedas* da carteira foram APREENDIDAS pela polícia! (Saldo zerado: 0 moedas)\n"+
 				"🔒 *CHILINDRÓ:* 30 minutos na penitenciária cumprindo pena!\n"+
 				"🚫 Você está proibido de usar a economia ou jogar até cumprir a pena.\n\n"+
 				"💡 *Dica:* Peça para um amigo leal pagar a sua fiança com `%sfianca @%s`!",
-				thiefPhone, lostCoins, ctx.Config.Prefix, thiefPhone))
+				d20Banner, thiefPhone, lostCoins, ctx.Config.Prefix, thiefPhone))
 		},
 	})
 

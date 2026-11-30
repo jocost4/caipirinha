@@ -24,7 +24,63 @@ var (
 	stealMutex  sync.Mutex
 	lastSteal   = make(map[string]time.Time)
 	prisonUntil = make(map[string]time.Time)
+
+	d20Mutex      sync.Mutex
+	pendingD20    = make(map[string]pendingD20Roll)
+	lastD20RollAt = make(map[string]time.Time)
 )
+
+type pendingD20Roll struct {
+	Value     int
+	ExpiresAt time.Time
+}
+
+// consumeOrRollD20 returns a user's locked /d20 roll if active, or rolls a fresh d20 on the spot
+func consumeOrRollD20(userJID string) (int, bool) {
+	d20Mutex.Lock()
+	defer d20Mutex.Unlock()
+	if p, ok := pendingD20[userJID]; ok {
+		delete(pendingD20, userJID)
+		if time.Now().Before(p.ExpiresAt) {
+			return p.Value, true
+		}
+	}
+	return rand.Intn(20) + 1, false
+}
+
+func formatD20Banner(val int, preRolled bool) string {
+	src := "Rolagem na hora"
+	if preRolled {
+		src = "Do seu /d20"
+	}
+	switch {
+	case val == 20:
+		return fmt.Sprintf("🎲 *D20: 20 NATURAL — ACERTO CRÍTICO!* 🌟 (%s)\n\n", src)
+	case val == 1:
+		return fmt.Sprintf("🎲 *D20: 1 NATURAL — FALHA CRÍTICA!* 💀 (%s)\n\n", src)
+	case val >= 15:
+		return fmt.Sprintf("🎲 *D20: %d* (Sorte +15%% • %s)\n\n", val, src)
+	case val <= 5:
+		return fmt.Sprintf("🎲 *D20: %d* (Azar -15%% • %s)\n\n", val, src)
+	default:
+		return fmt.Sprintf("🎲 *D20: %d* (Neutro • %s)\n\n", val, src)
+	}
+}
+
+func applyD20ChanceModifier(baseChance int, d20Val int) int {
+	if d20Val >= 15 {
+		baseChance += 15
+	} else if d20Val <= 5 {
+		baseChance -= 15
+	}
+	if baseChance < 5 {
+		baseChance = 5
+	}
+	if baseChance > 90 {
+		baseChance = 90
+	}
+	return baseChance
+}
 
 func isUserImprisoned(jid string) (bool, int) {
 	stealMutex.Lock()
@@ -142,6 +198,64 @@ func RegisterGameCommands(r *Registry) {
 			valor := rand.Intn(6) + 1
 			_ = ctx.React("🎲")
 			return ctx.ReplyQuoted(fmt.Sprintf("🎲 O dado rolou e caiu em: *%d* %s", valor, dadosEmojis[valor]))
+		},
+	})
+
+	// D20 de RPG (influencia o próximo /assaltar ou /assaltarbanco)
+	r.Register(&Command{
+		Name:         "d20",
+		Aliases:      []string{"dado20", "rolard20"},
+		Description:  "Rola um dado D20 de RPG que influencia seu próximo /assaltar ou /assaltarbanco (20 = Crítico, 1 = Desastre!)",
+		Category:     "Jogos",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			userJID := ctx.Sender.ToNonAD().String()
+			userPhone := ctx.GetUserPhone(ctx.Sender)
+			now := time.Now()
+			cooldown := 10 * time.Minute
+
+			d20Mutex.Lock()
+			if p, ok := pendingD20[userJID]; ok && now.Before(p.ExpiresAt) {
+				remSec := int(time.Until(p.ExpiresAt).Seconds())
+				d20Mutex.Unlock()
+				return ctx.ReplyQuoted(fmt.Sprintf("🎲 @%s, você já tem um *D20 = %d* travado para o seu próximo crime!\n⏳ Expira em *%dm%02ds* — use `%sassaltar @alvo` ou `%sassaltarbanco` agora!", userPhone, p.Value, remSec/60, remSec%60, ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+			if last, ok := lastD20RollAt[userJID]; ok && now.Sub(last) < cooldown {
+				remSec := int((cooldown - now.Sub(last)).Seconds())
+				d20Mutex.Unlock()
+				_ = ctx.React("⏳")
+				return ctx.ReplyQuoted(fmt.Sprintf("⏳ @%s, seus dados estão recarregando a sorte! Aguarde *%dm%02ds* para rolar outro `/d20`.", userPhone, remSec/60, remSec%60))
+			}
+
+			val := rand.Intn(20) + 1
+			pendingD20[userJID] = pendingD20Roll{
+				Value:     val,
+				ExpiresAt: now.Add(5 * time.Minute),
+			}
+			lastD20RollAt[userJID] = now
+			d20Mutex.Unlock()
+
+			var effectMsg string
+			switch {
+			case val == 20:
+				_ = ctx.React("🌟")
+				effectMsg = "🌟 *20 NATURAL — ACERTO CRÍTICO!* 🌟\nO universo se alinhou! Seu próximo `/assaltar` ou `/assaltarbanco` vai **furar até escudo**, dar **+50% de saque** e **XP em dobro**!"
+			case val == 1:
+				_ = ctx.React("💀")
+				effectMsg = "💀 *1 NATURAL — FALHA CRÍTICA!* 💀\nQue zica monumental! Seu próximo crime nos próximos 5 minutos vai dar **miseravelmente errado** (multa e cadeia dobradas)!"
+			case val >= 15:
+				_ = ctx.React("🔥")
+				effectMsg = "🔥 *Sorte Alta!* Você ganhou **+15% de chance** no seu próximo `/assaltar` ou `/assaltarbanco`!"
+			case val <= 5:
+				_ = ctx.React("😬")
+				effectMsg = "😬 *Azar Puro!* Você pegou **-15% de chance** no seu próximo `/assaltar` ou `/assaltarbanco`!"
+			default:
+				_ = ctx.React("🎲")
+				effectMsg = "⚖️ *Rolagem Neutra!* Chance normal no seu próximo `/assaltar` ou `/assaltarbanco`."
+			}
+
+			return ctx.ReplyQuoted(fmt.Sprintf("🎲 *ROLAGEM DE D20* 🎲\n\n👤 @%s rolou o dado de 20 faces e tirou: *[ %d ]*\n\n%s\n\n⏳ _Válido por 5 minutos para 1 uso em `%sassaltar` ou `%sassaltarbanco`._",
+				userPhone, val, effectMsg, ctx.Config.Prefix, ctx.Config.Prefix))
 		},
 	})
 
@@ -318,8 +432,33 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			lastSteal[thiefJID] = time.Now()
 			stealMutex.Unlock()
 
-			// 4.1 Verifica se a vítima possui Escudo Tático ativo
-			if victimEco.ShieldUntil > time.Now().Unix() {
+			// Rola ou consome o D20 de RPG
+			d20Val, d20PreRolled := consumeOrRollD20(thiefJID)
+			d20Banner := formatD20Banner(d20Val, d20PreRolled)
+
+			// 1 NATURAL = FALHA CRÍTICA IMEDIATA!
+			if d20Val == 1 {
+				critFine := int(float64(thiefEco.Balance) * 0.50)
+				if critFine < 100 {
+					critFine = 100
+				}
+				if critFine > thiefEco.Balance {
+					critFine = thiefEco.Balance
+				}
+				if critFine > 0 {
+					_, _ = ctx.Storage.TransferBalance(thiefJID, victimJID, critFine)
+				}
+				prisonDuration := 30 * time.Minute
+				stealMutex.Lock()
+				prisonUntil[thiefJID] = time.Now().Add(prisonDuration)
+				stealMutex.Unlock()
+
+				_ = ctx.React("💀")
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🤡🚔 *DESASTRE TOTAL NO ASSALTO!* 🚔🤡\n\n@%s tentou assaltar @%s, mas tropeçou no próprio cadarço, derrubou a carteira no pé da vítima e ainda deu de cara com a viatura!\n\n💸 *Multa crítica:* %d moedas pagas para @%s!\n🔒 *PENA DOBRADA:* 30 minutos na solitária!", d20Banner, thiefPhone, victimPhone, critFine, victimPhone))
+			}
+
+			// 4.1 Verifica se a vítima possui Escudo Tático ativo (20 NATURAL fura o escudo!)
+			if d20Val != 20 && victimEco.ShieldUntil > time.Now().Unix() {
 				shieldRoll := rand.Intn(100) + 1 // 1 a 100
 				if shieldRoll <= 80 {
 					_ = ctx.React("🛡️")
@@ -340,7 +479,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 						targetType = "conta bancária"
 					}
 
-					return ctx.ReplyQuoted(fmt.Sprintf("🛡️⚡ *DEFESA IMPENETRÁVEL! ESCUDO ATIVADO!* ⚡🛡️\n\n@%s tentou invadir a %s de @%s, mas colidiu de frente contra um *Escudo Tático / Firewall Blindado*!\n\n⚡ O escudo repeliu o ataque com uma descarga elétrica de 10.000 Volts!\n💸 @%s tomou um choque violento e deixou cair *%d moedas* para @%s!\n🔒 *Vítima:* Saldo 100%% protegido (escudo ativo por mais %dh %02dm)!\n💡 *Dica:* Digite `%sescudo` para ativar a sua proteção também!", thiefPhone, targetType, victimPhone, thiefPhone, shockFine, victimPhone, hours, mins, ctx.Config.Prefix))
+					return ctx.ReplyQuoted(fmt.Sprintf("%s🛡️⚡ *DEFESA IMPENETRÁVEL! ESCUDO ATIVADO!* ⚡🛡️\n\n@%s tentou invadir a %s de @%s, mas colidiu de frente contra um *Escudo Tático / Firewall Blindado*!\n\n⚡ O escudo repeliu o ataque com uma descarga elétrica de 10.000 Volts!\n💸 @%s tomou um choque violento e deixou cair *%d moedas* para @%s!\n🔒 *Vítima:* Saldo 100%% protegido (escudo ativo por mais %dh %02dm)!\n💡 *Dica:* Digite `%sescudo` para ativar a sua proteção também!", d20Banner, thiefPhone, targetType, victimPhone, thiefPhone, shockFine, victimPhone, hours, mins, ctx.Config.Prefix))
 				}
 			}
 
@@ -350,16 +489,20 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				if chance > 55 {
 					chance = 55
 				}
+				chance = applyD20ChanceModifier(chance, d20Val)
 				roll := rand.Intn(100) + 1
 
-				if roll <= chance {
+				if d20Val == 20 || roll <= chance {
 					pct := 0.05 + (rand.Float64() * 0.10)
 					stealAmount := int(float64(victimEco.BankBalance) * pct)
 					if stealAmount < 50 {
 						stealAmount = 50
 					}
-					if stealAmount > 3000 {
-						stealAmount = 3000
+					if d20Val == 20 {
+						stealAmount = int(float64(stealAmount) * 1.5)
+					}
+					if stealAmount > 4500 {
+						stealAmount = 4500
 					}
 					if stealAmount > victimEco.BankBalance {
 						stealAmount = victimEco.BankBalance
@@ -370,9 +513,13 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 						return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao processar invasão bancária: %v", err))
 					}
 
-					_, _, _, _ = ctx.Storage.AddXP(thiefJID, 35)
+					xpGain := 35
+					if d20Val == 20 {
+						xpGain = 70
+					}
+					_, _, _, _ = ctx.Storage.AddXP(thiefJID, xpGain)
 					_ = ctx.React("💳")
-					return ctx.ReplyQuoted(fmt.Sprintf("💳📱 *GOLPE DO PIX / CONTA BANCÁRIA INVADIDA!* 🕵️‍♂️💸\n\n@%s viu que @%s não tinha nada na carteira e aplicou um *Golpe Hacker / Clone de Chip* direto no cofre do banco!\n\n💸 *Valor drenado do cofre:* *%d moedas*!\n💰 *Seu novo saldo na carteira:* %d moedas\n⭐ *+35 XP de hacker cibernético*", thiefPhone, victimPhone, actualStolen, thiefEco.Balance+actualStolen))
+					return ctx.ReplyQuoted(fmt.Sprintf("%s💳📱 *GOLPE DO PIX / CONTA BANCÁRIA INVADIDA!* 🕵️‍♂️💸\n\n@%s viu que @%s não tinha nada na carteira e aplicou um *Golpe Hacker / Clone de Chip* direto no cofre do banco!\n\n💸 *Valor drenado do cofre:* *%d moedas*!\n💰 *Seu novo saldo na carteira:* %d moedas\n⭐ *+%d XP de hacker cibernético*", d20Banner, thiefPhone, victimPhone, actualStolen, thiefEco.Balance+actualStolen, xpGain))
 				}
 
 				fine := 150
@@ -389,7 +536,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				stealMutex.Unlock()
 
 				_ = ctx.React("🚨")
-				return ctx.ReplyQuoted(fmt.Sprintf("🚨📱 *SISTEMA ANTIFRAUDE DO BANCO ACIONADO!* 🚓⛓️\n\n@%s tentou invadir o cofre bancário de @%s, mas o banco detectou a transação fraudulenta e bloqueou o acesso!\n\n🚓 A polícia cibernética rastreou o IP e mandou @%s direto pra tranca por *15 minutos*!\n💸 Multa por tentativa de fraude bancária: *%d moedas* debitadas e pagas para @%s!", thiefPhone, victimPhone, thiefPhone, fine, victimPhone))
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🚨📱 *SISTEMA ANTIFRAUDE DO BANCO ACIONADO!* 🚓⛓️\n\n@%s tentou invadir o cofre bancário de @%s, mas o banco detectou a transação fraudulenta e bloqueou o acesso!\n\n🚓 A polícia cibernética rastreou o IP e mandou @%s direto pra tranca por *15 minutos*!\n💸 Multa por tentativa de fraude bancária: *%d moedas* debitadas e pagas para @%s!", d20Banner, thiefPhone, victimPhone, thiefPhone, fine, victimPhone))
 			}
 
 			// CENÁRIO B: ROUBO COMUM NA CARTEIRA
@@ -397,11 +544,12 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			if chance > 75 {
 				chance = 75
 			}
+			chance = applyD20ChanceModifier(chance, d20Val)
 
 			roll := rand.Intn(100) + 1 // 1 a 100
 
 			// SUCESSO!
-			if roll <= chance {
+			if d20Val == 20 || roll <= chance {
 				var stealAmount int
 				isJackpot := (rand.Float64() <= 0.01) // 1% de chance de levar todo o patrimônio
 				if isJackpot {
@@ -418,6 +566,9 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 					} else {
 						stealAmount = minSteal + rand.Intn(maxSteal-minSteal+1)
 					}
+					if d20Val == 20 {
+						stealAmount = int(float64(stealAmount) * 1.5)
+					}
 				}
 				if stealAmount > victimEco.Balance {
 					stealAmount = victimEco.Balance
@@ -428,14 +579,18 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao transferir moedas do roubo: %v", err))
 				}
 
-				_, _, _, _ = ctx.Storage.AddXP(thiefJID, 25)
+				xpGain := 25
+				if d20Val == 20 {
+					xpGain = 50
+				}
+				_, _, _, _ = ctx.Storage.AddXP(thiefJID, xpGain)
 
 				_ = ctx.React("💰")
 				if isJackpot {
-					return ctx.ReplyQuoted(fmt.Sprintf("🔥👑 *O GOLPE DO SÉCULO!* 👑🔥\n\n@%s aplicou um golpe de mestre e limpou TUDO de @%s!\n💸 *Saque total:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+25 XP de malandragem*", thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount))
+					return ctx.ReplyQuoted(fmt.Sprintf("%s🔥👑 *O GOLPE DO SÉCULO!* 👑🔥\n\n@%s aplicou um golpe de mestre e limpou TUDO de @%s!\n💸 *Saque total:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+%d XP de malandragem*", d20Banner, thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount, xpGain))
 				}
 
-				return ctx.ReplyQuoted(fmt.Sprintf("🥷 *ROUBO COM SUCESSO!* 💰\n\n@%s bateu a carteira de @%s sorrateiramente!\n💸 *Valor surrupiado:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+25 XP de malandragem*", thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount))
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🥷 *ROUBO COM SUCESSO!* 💰\n\n@%s bateu a carteira de @%s sorrateiramente!\n💸 *Valor surrupiado:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+%d XP de malandragem*", d20Banner, thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount, xpGain))
 			}
 
 			// FRACASSO: POLÍCIA FLAGROU!
@@ -455,7 +610,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				}
 
 				_ = ctx.React("🚨")
-				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *A POLÍCIA TE PEGOU NO FLAGRA!* 🚓\n\n@%s tentou assaltar @%s, mas a sirene tocou e a polícia cercou tudo!\n💸 Você foi obrigado a pagar *%d moedas* de indenização para a vítima!\n💰 *Saldo restante:* %d moedas", thiefPhone, victimPhone, fine, thiefEco.Balance-fine))
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🚨 *A POLÍCIA TE PEGOU NO FLAGRA!* 🚓\n\n@%s tentou assaltar @%s, mas a sirene tocou e a polícia cercou tudo!\n💸 Você foi obrigado a pagar *%d moedas* de indenização para a vítima!\n💰 *Saldo restante:* %d moedas", d20Banner, thiefPhone, victimPhone, fine, thiefEco.Balance-fine))
 			}
 
 			// Não tem moedas para pagar a fiança: vai para a CADEIA por 15 minutos!
@@ -465,7 +620,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			stealMutex.Unlock()
 
 			_ = ctx.React("⛓️")
-			return ctx.ReplyQuoted(fmt.Sprintf("🚨 *PRESO EM FLAGRANTE!* 🚓⛓️\n\n@%s tentou roubar @%s, a polícia pegou e como você não tinha moedas para pagar a fiança (%d moedas), foi direto pro xilindró!\n\n🔒 *PENA:* 15 minutos na solitária sem poder jogar ou roubar!", thiefPhone, victimPhone, fine))
+			return ctx.ReplyQuoted(fmt.Sprintf("%s🚨 *PRESO EM FLAGRANTE!* 🚓⛓️\n\n@%s tentou roubar @%s, a polícia pegou e como você não tinha moedas para pagar a fiança (%d moedas), foi direto pro xilindró!\n\n🔒 *PENA:* 15 minutos na solitária sem poder jogar ou roubar!", d20Banner, thiefPhone, victimPhone, fine))
 		},
 	})
 }
