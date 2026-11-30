@@ -9,8 +9,10 @@ import (
 )
 
 var (
-	bankHeistMutex sync.Mutex
-	lastBankHeist  = make(map[string]time.Time)
+	bankHeistMutex    sync.Mutex
+	lastBankHeist     = make(map[string]time.Time)
+	raspadinhaMutex   sync.Mutex
+	lastRaspadinhaMap = make(map[string]time.Time)
 )
 
 func sendUserToPrison(jid string, duration time.Duration) {
@@ -46,44 +48,44 @@ func RegisterExtraGameCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ NA CADEIA!* 🔒⛓️\nVocê está preso cumprindo pena de assalto! Restam *%d minuto(s)* para ser solto.", rem))
 			}
 
-			// Verifica cooldown de 20 minutos antes de consultar DB (só grava após pré-checagens)
-			bankHeistMutex.Lock()
-			lastTime, exists := lastBankHeist[thiefJID]
-			cooldown := 20 * time.Minute
-			if exists && time.Since(lastTime) < cooldown {
-				remSec := int((cooldown - time.Since(lastTime)).Seconds())
-				bankHeistMutex.Unlock()
+			// Cooldown persistente de 60 minutos no SQLite
+			const heistCooldownSecs int64 = 60 * 60
+			if active, remSec := ctx.Storage.IsUnderCooldown(thiefJID, "last_bank_heist", heistCooldownSecs); active {
 				_ = ctx.React("⏳")
 				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *O Banco Central está em alerta vermelho!* As viaturas ainda estão vigiando o perímetro. Aguarde mais *%dm%02ds* para tentar outro assalto.", remSec/60, remSec%60))
 			}
-			bankHeistMutex.Unlock()
 
 			thiefEco, err := ctx.Storage.GetUserEconomy(thiefJID)
 			if err != nil || thiefEco == nil {
 				return ctx.ReplyQuoted("❌ Erro ao consultar seus dados de economia.")
 			}
 
-			// Exige mínimo de 100 moedas
-			if thiefEco.Balance < 100 {
-				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Você precisa de pelo menos *100 moedas* na carteira para comprar explosivos, pés-de-cabra e ferramentas para planejar o assalto ao banco! (Seu saldo: *%d moedas*)", thiefEco.Balance))
+			// Exige e consome 300 moedas de equipamento/explosivos na entrada
+			const heistEntryCost = 300
+			if thiefEco.Balance < heistEntryCost {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Você precisa de pelo menos *%d moedas* na carteira para comprar explosivos C4 e equipamentos para invadir o Banco Central! (Seu saldo: *%d moedas*)", heistEntryCost, thiefEco.Balance))
 			}
 
 			bankHeistMutex.Lock()
-			if lt, ok := lastBankHeist[thiefJID]; ok && time.Since(lt) < cooldown {
-				remSec := int((cooldown - time.Since(lt)).Seconds())
+			if active, remSec := ctx.Storage.IsUnderCooldown(thiefJID, "last_bank_heist", heistCooldownSecs); active {
 				bankHeistMutex.Unlock()
 				_ = ctx.React("⏳")
 				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *O Banco Central está em alerta vermelho!* Aguarde mais *%dm%02ds* para tentar outro assalto.", remSec/60, remSec%60))
 			}
+			_ = ctx.Storage.TouchCooldown(thiefJID, "last_bank_heist")
 			lastBankHeist[thiefJID] = time.Now()
 			bankHeistMutex.Unlock()
+
+			// Debita o custo de equipamento (300 moedas)
+			remainingAfterCost, _ := ctx.Storage.AddBalance(thiefJID, -heistEntryCost)
+			thiefEco.Balance = remainingAfterCost
 
 			// Rola ou consome o D20 de RPG
 			d20Val, d20PreRolled := consumeOrRollD20(thiefJID)
 			d20Banner := formatD20Banner(d20Val, d20PreRolled)
 
 			// Verifica se tem Pé-de-Cabra / Kit Hacker da /loja (+15% chance)
-			baseChance := 35
+			baseChance := 20
 			if thiefEco.CrowbarUses > 0 {
 				if ok, _ := ctx.Storage.ConsumeShopItem(thiefJID, "crowbar_uses"); ok {
 					baseChance += 15
@@ -110,8 +112,8 @@ func RegisterExtraGameCommands(r *Registry) {
 					d20Banner, thiefPhone, lostCoins, ctx.Config.Prefix, ctx.Config.Prefix, thiefPhone))
 			}
 
-			// Base 35% (+15% com pé-de-cabra), modificada pelo D20 (20 Natural = sucesso garantido +50% saque e 2x XP)
-			chance := applyD20ChanceModifier(baseChance, d20Val)
+			// Base 20% (+15% com pé-de-cabra), modificada pelo D20 (teto 50%; 20 Natural = sucesso garantido)
+			chance := applyD20ChanceModifier(baseChance, d20Val, 50)
 			roll := rand.Intn(100) + 1
 
 			if d20Val == 20 || roll <= chance {
@@ -229,6 +231,16 @@ func RegisterExtraGameCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nVocê está na solitária cumprindo pena! Restam *%d minuto(s)* de prisão para poder jogar.", rem))
 			}
 
+			// Cooldown de 30s na raspadinha
+			raspadinhaMutex.Lock()
+			if last, ok := lastRaspadinhaMap[userJID]; ok && time.Since(last) < 30*time.Second {
+				rem := int((30*time.Second - time.Since(last)).Seconds()) + 1
+				raspadinhaMutex.Unlock()
+				_ = ctx.React("⏳")
+				return ctx.ReplyQuoted(fmt.Sprintf("⏳ Aguarde *%ds* para raspar outro bilhete!", rem))
+			}
+			raspadinhaMutex.Unlock()
+
 			if len(ctx.Args) == 0 {
 				return ctx.ReplyQuoted(fmt.Sprintf("🎫 *LOTERIA & RASPARDINHA CAIPIRINHA* 🎫\n\n"+
 					"Escolha o nível da sua raspadinha:\n"+
@@ -247,30 +259,31 @@ func RegisterExtraGameCommands(r *Registry) {
 			var symPool []string
 			var maxJackpot int
 
+			// Pools calibrados (9 símbolos: 2 jackpot, 1 ❌, 6 comuns -> RTP ~78%-83%, sem exploit de lucro infinito)
 			switch tier {
 			case "bronze", "b":
 				tierName = "BRONZE"
 				cost = 50
 				jackpotSym = "🥉"
-				symPool = []string{"🥉", "🥉", "🥔", "🪙", "❌", "🌰", "🥉"}
+				symPool = []string{"🥉", "🥉", "🥔", "🥔", "🪙", "🪙", "🌰", "🍀", "❌"}
 				maxJackpot = 250
 			case "prata", "p", "silver":
 				tierName = "PRATA"
 				cost = 200
 				jackpotSym = "🥈"
-				symPool = []string{"🥈", "🥈", "💍", "🪙", "❌", "💎", "🥈"}
+				symPool = []string{"🥈", "🥈", "💍", "💍", "🪙", "🪙", "💎", "⭐", "❌"}
 				maxJackpot = 1000
 			case "ouro", "o", "gold":
 				tierName = "OURO"
 				cost = 500
 				jackpotSym = "🥇"
-				symPool = []string{"🥇", "🥇", "👑", "💰", "❌", "💎", "🥇"}
+				symPool = []string{"🥇", "🥇", "👑", "👑", "💰", "💰", "💎", "🔥", "❌"}
 				maxJackpot = 3500
 			case "platina", "plat", "platinum", "vip":
 				tierName = "PLATINA VIP"
 				cost = 1000
 				jackpotSym = "💎"
-				symPool = []string{"💎", "💎", "👑", "🎰", "❌", "🔥", "💎"}
+				symPool = []string{"💎", "💎", "👑", "👑", "🎰", "🎰", "🔥", "⚡", "❌"}
 				maxJackpot = 10000
 			default:
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Categoria de raspadinha inválida! Escolha entre: `bronze`, `prata`, `ouro` ou `platina`.\nExemplo: `%sraspadinha ouro`", ctx.Config.Prefix))
@@ -284,6 +297,10 @@ func RegisterExtraGameCommands(r *Registry) {
 				}
 				return ctx.ReplyQuoted(fmt.Sprintf("💸 *Saldo insuficiente!* Você precisa de *%d moedas* para comprar a raspadinha de %s (seu saldo atual: *%d moedas*).", cost, tierName, curr))
 			}
+
+			raspadinhaMutex.Lock()
+			lastRaspadinhaMap[userJID] = time.Now()
+			raspadinhaMutex.Unlock()
 
 			_, _ = ctx.Storage.AddBalance(userJID, -cost)
 
@@ -303,7 +320,7 @@ func RegisterExtraGameCommands(r *Registry) {
 				payout = int(float64(cost) * 3.5)
 				outcomeMsg = fmt.Sprintf("🎉 *TRIPLICOU! TRINCA COMPLETA!* 🎉\nTrês símbolos iguais! Você ganhou *+%d moedas*! 💰", payout)
 			} else if (s1 == s2 || s2 == s3 || s1 == s3) && (s1 != "❌" && s2 != "❌" && s3 != "❌") {
-				payout = int(float64(cost) * 1.5)
+				payout = int(float64(cost) * 1.75)
 				outcomeMsg = fmt.Sprintf("✨ *PAR PREMIADO!* ✨\nVocê acertou dois símbolos e faturou *+%d moedas* de prêmio! 🪙", payout)
 			} else {
 				payout = 0

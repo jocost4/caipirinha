@@ -67,17 +67,21 @@ func formatD20Banner(val int, preRolled bool) string {
 	}
 }
 
-func applyD20ChanceModifier(baseChance int, d20Val int) int {
+func applyD20ChanceModifier(baseChance int, d20Val int, maxCap ...int) int {
 	if d20Val >= 15 {
 		baseChance += 15
 	} else if d20Val <= 5 {
 		baseChance -= 15
 	}
+	capVal := 65
+	if len(maxCap) > 0 && maxCap[0] > 0 {
+		capVal = maxCap[0]
+	}
 	if baseChance < 5 {
 		baseChance = 5
 	}
-	if baseChance > 90 {
-		baseChance = 90
+	if baseChance > capVal {
+		baseChance = capVal
 	}
 	return baseChance
 }
@@ -371,17 +375,12 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nVocê foi detido pela polícia e está na solitária!\nAinda restam *%d minuto(s)* de cadeia antes de poder cometer novos crimes.", rem))
 			}
 
-			// 2. Cooldown de 10 minutos entre tentativas de roubo
-			stealMutex.Lock()
-			lastTime, exists := lastSteal[thiefJID]
-			cooldown := 10 * time.Minute
-			if exists && time.Since(lastTime) < cooldown {
-				remSec := int((cooldown - time.Since(lastTime)).Seconds())
-				stealMutex.Unlock()
+			// 2. Cooldown persistente de 30 minutos no SQLite entre tentativas de roubo
+			const stealCooldownSecs int64 = 30 * 60
+			if active, remSec := ctx.Storage.IsUnderCooldown(thiefJID, "last_steal", stealCooldownSecs); active {
 				_ = ctx.React("⏳")
 				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *Acalme os ânimos!* Aguarde mais *%dm%02ds* para tentar outro roubo (a polícia ainda está rondando a área). 🚓", remSec/60, remSec%60))
 			}
-			stealMutex.Unlock()
 
 			// 3. Identifica a vítima
 			targets := getTargetJIDs(ctx)
@@ -402,6 +401,12 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 					_ = ctx.React("⚡")
 					return ctx.ReplyQuoted("⚡ *ZAAAP!* Você tentou meter a mão no cofre do Caipirinha e tomou um choque de 220V do alarme! Ficou com a mão chamuscada e sem nada.")
 				}
+			}
+
+			// 3.1 Proteção de vítima (30 min de imunidade após ser assaltada)
+			if protected, remSec := ctx.Storage.IsUnderCooldown(victimJID, "last_robbed", stealCooldownSecs); protected {
+				_ = ctx.React("🛡️")
+				return ctx.ReplyQuoted(fmt.Sprintf("🚔 @%s acabou de ser assaltado(a) e está sob escolta policial! Aguarde *%dm%02ds* antes de tentar roubar essa pessoa novamente.", ctx.GetUserPhone(targets[0]), remSec/60, remSec%60))
 			}
 
 			// 4. Consulta economia da vítima e do ladrão
@@ -427,8 +432,14 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				return ctx.ReplyQuoted("❌ Erro ao consultar seus dados de economia.")
 			}
 
-			// Registra o timestamp da tentativa
+			// Registra o timestamp persistente da tentativa no SQLite (e trava contra corrida concorrente)
 			stealMutex.Lock()
+			if active, remSec := ctx.Storage.IsUnderCooldown(thiefJID, "last_steal", stealCooldownSecs); active {
+				stealMutex.Unlock()
+				_ = ctx.React("⏳")
+				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *Acalme os ânimos!* Aguarde mais *%dm%02ds* para tentar outro roubo. 🚓", remSec/60, remSec%60))
+			}
+			_ = ctx.Storage.TouchCooldown(thiefJID, "last_steal")
 			lastSteal[thiefJID] = time.Now()
 			stealMutex.Unlock()
 
@@ -499,14 +510,14 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 
 			// CENÁRIO A: GOLPE DO PIX / INVASÃO DE CONTA BANCÁRIA (Quando a vítima guarda tudo no cofre do banco)
 			if isBankHack {
-				chance := 30 + (thiefEco.Level * 1)
-				if chance > 55 {
-					chance = 55
+				chance := 15 + (thiefEco.Level * 1)
+				if chance > 30 {
+					chance = 30
 				}
 				if usedCrowbar {
 					chance += 15
 				}
-				chance = applyD20ChanceModifier(chance, d20Val)
+				chance = applyD20ChanceModifier(chance, d20Val, 50)
 				roll := rand.Intn(100) + 1
 
 				if d20Val == 20 || roll <= chance {
@@ -529,6 +540,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 					if err != nil {
 						return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao processar invasão bancária: %v", err))
 					}
+					_ = ctx.Storage.TouchCooldown(victimJID, "last_robbed")
 
 					xpGain := 35
 					auraGain := 40
@@ -567,14 +579,14 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			}
 
 			// CENÁRIO B: ROUBO COMUM NA CARTEIRA
-			chance := 40 + (thiefEco.Level * 2)
-			if chance > 75 {
-				chance = 75
+			chance := 25 + (thiefEco.Level * 1)
+			if chance > 45 {
+				chance = 45
 			}
 			if usedCrowbar {
 				chance += 15
 			}
-			chance = applyD20ChanceModifier(chance, d20Val)
+			chance = applyD20ChanceModifier(chance, d20Val, 65)
 
 			roll := rand.Intn(100) + 1 // 1 a 100
 
@@ -608,6 +620,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				if err != nil {
 					return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao transferir moedas do roubo: %v", err))
 				}
+				_ = ctx.Storage.TouchCooldown(victimJID, "last_robbed")
 
 				xpGain := 25
 				auraGain := 30

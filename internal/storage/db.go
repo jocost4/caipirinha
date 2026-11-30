@@ -104,6 +104,9 @@ func (d *DB) initSchema() error {
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN custom_title TEXT DEFAULT '';`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN crowbar_uses INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN habeas_uses INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_steal INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_robbed INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_bank_heist INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS marriages (
 		user1_jid TEXT NOT NULL,
 		user2_jid TEXT NOT NULL,
@@ -404,6 +407,37 @@ func (d *DB) ConsumeShopItem(jid, col string) (bool, error) {
 	}
 	aff, _ := res.RowsAffected()
 	return aff > 0, nil
+}
+
+func isAllowedCooldownCol(col string) bool {
+	return col == "last_steal" || col == "last_robbed" || col == "last_bank_heist"
+}
+
+// IsUnderCooldown checks whether a persistent SQLite timestamp column is still within cooldownSecs
+func (d *DB) IsUnderCooldown(jid, col string, cooldownSecs int64) (bool, int64) {
+	if !isAllowedCooldownCol(col) {
+		return false, 0
+	}
+	var ts int64
+	err := d.sql.QueryRow(fmt.Sprintf(`SELECT COALESCE(%s, 0) FROM users WHERE jid = ?`, col), jid).Scan(&ts)
+	if err != nil || ts <= 0 {
+		return false, 0
+	}
+	elapsed := time.Now().Unix() - ts
+	if elapsed < cooldownSecs {
+		return true, cooldownSecs - elapsed
+	}
+	return false, 0
+}
+
+// TouchCooldown records the current unix timestamp into a persistent SQLite cooldown column
+func (d *DB) TouchCooldown(jid, col string) error {
+	if !isAllowedCooldownCol(col) {
+		return fmt.Errorf("coluna de cooldown inválida")
+	}
+	_, _ = d.GetUserEconomy(jid)
+	_, err := d.sql.Exec(fmt.Sprintf(`UPDATE users SET %s = ? WHERE jid = ?`, col), time.Now().Unix(), jid)
+	return err
 }
 
 // DepositBank transfers money from wallet to bank cofre
