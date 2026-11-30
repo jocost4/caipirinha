@@ -128,6 +128,11 @@ func (d *DB) initSchema() error {
 	);`)
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_activity_group_count ON group_member_activity(group_jid, message_count DESC);`)
 	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_activity_group_last ON group_member_activity(group_jid, last_message_at DESC);`)
+	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS group_disabled_features (
+		group_jid TEXT NOT NULL,
+		feature_key TEXT NOT NULL,
+		PRIMARY KEY(group_jid, feature_key)
+	);`)
 
 	if err := d.InitCobaltSchema(); err != nil {
 		return err
@@ -438,6 +443,42 @@ func (d *DB) TouchCooldown(jid, col string) error {
 	_, _ = d.GetUserEconomy(jid)
 	_, err := d.sql.Exec(fmt.Sprintf(`UPDATE users SET %s = ? WHERE jid = ?`, col), time.Now().Unix(), jid)
 	return err
+}
+
+// Per-group command / module disable toggles
+
+func (d *DB) DisableGroupFeature(groupJID, key string) error {
+	key = strings.ToLower(strings.TrimSpace(key))
+	if groupJID == "" || key == "" {
+		return nil
+	}
+	_, err := d.sql.Exec(`INSERT OR IGNORE INTO group_disabled_features (group_jid, feature_key) VALUES (?, ?)`, groupJID, key)
+	return err
+}
+
+func (d *DB) EnableGroupFeature(groupJID, key string) error {
+	key = strings.ToLower(strings.TrimSpace(key))
+	if groupJID == "" || key == "" {
+		return nil
+	}
+	_, err := d.sql.Exec(`DELETE FROM group_disabled_features WHERE group_jid = ? AND feature_key = ?`, groupJID, key)
+	return err
+}
+
+func (d *DB) ListGroupDisabledFeatures(groupJID string) ([]string, error) {
+	rows, err := d.sql.Query(`SELECT feature_key FROM group_disabled_features WHERE group_jid = ? ORDER BY feature_key ASC`, groupJID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err == nil {
+			list = append(list, k)
+		}
+	}
+	return list, nil
 }
 
 // DepositBank transfers money from wallet to bank cofre

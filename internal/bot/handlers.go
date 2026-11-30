@@ -487,7 +487,15 @@ func (h *Handler) handleMessage(evt *events.Message) {
 			if err != nil || !isBotAdmin {
 				_ = ctx.ReplyQuoted("⚠️ O bot precisa ser promovido a *Administrador* do grupo para realizar esta ação.")
 				return
+			}
 		}
+
+		// Per-group disabled command/module check
+		if isGroup && h.storage != nil {
+			if disabled, reason := commands.IsCommandDisabledInGroup(h.storage, chat.String(), cmd); disabled {
+				_ = ctx.ReplyQuoted(fmt.Sprintf("🔇 Este comando está desativado neste grupo (%s).", reason))
+				return
+			}
 		}
 
 		// Anti-Flood & Spam Gatekeeper (KillovSky Íris pattern: max 3 cmds/6s, 60s cooldown)

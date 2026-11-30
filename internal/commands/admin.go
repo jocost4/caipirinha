@@ -112,6 +112,7 @@ func resolveGroupParticipantJIDs(ctx *Context, targets []types.JID) []types.JID 
 
 func RegisterAdminCommands(r *Registry) {
 	registerPrefixCommand(r)
+	registerToggleCommands(r)
 	r.Register(&Command{
 		Name:            "tagall",
 		Aliases:         []string{"marcar", "todos"},
