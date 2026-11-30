@@ -202,18 +202,23 @@ func RegisterEconomyCommands(r *Registry) {
 
 			_ = ctx.React("💰")
 			rank := GetMilitaryRank(data.Level)
+			totalWealth := data.Balance + data.BankBalance
 			msg := fmt.Sprintf("💳 *BANCO CAIPIRINHA*\n"+
 				"👤 *Titular:* @%s\n"+
 				"🎖️ *Patente:* %s (Nível %d)\n\n"+
 				"💵 *SALDO ATUAL*\n"+
 				"├ 👛 Carteira: *%d moedas*\n"+
+				"├ 🏦 Cofre do Banco: *%d moedas*\n"+
+				"├ 💎 Patrimônio Total: *%d moedas*\n"+
 				"└ ⭐ Experiência: *%d XP*\n"+
 				"\n────────────────────────────\n"+
 				"🎯 *AÇÕES RECOMENDADAS:*\n"+
-				"• Resgatar diário: `%sdaily`\n"+
-				"• Garimpar riquezas: `%sminerar`\n"+
-				"• Fazer transferência: `%spix @usuario quantia`",
-				targetName, rank, data.Level, data.Balance, data.XP, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
+				"• Guardar no cofre: `%sguardar <valor|tudo>`\n"+
+				"• Sacar do cofre: `%ssacar <valor|tudo>`\n"+
+				"• Resgatar diário: `%sdaily` | Garimpar: `%sminerar`\n"+
+				"• Transferir: `%spix @usuario quantia`",
+				targetName, rank, data.Level, data.Balance, data.BankBalance, totalWealth, data.XP,
+				ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})

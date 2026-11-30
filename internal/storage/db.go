@@ -640,7 +640,10 @@ type UserRank struct {
 
 func (d *DB) GetTopBalance(limit int) ([]UserRank, error) {
 	rows, err := d.sql.Query(`
-		SELECT jid, balance, xp, level FROM users ORDER BY balance DESC LIMIT ?
+		SELECT jid, (COALESCE(balance, 0) + COALESCE(bank_balance, 0)) AS total_wealth, xp, level
+		FROM users
+		ORDER BY total_wealth DESC
+		LIMIT ?
 	`, limit)
 	if err != nil {
 		return nil, err
@@ -689,7 +692,7 @@ func (d *DB) getTopByJIDs(jids []string, orderCol string, limit int) ([]UserRank
 	args = append(args, limit)
 
 	query := fmt.Sprintf(
-		`SELECT jid, balance, xp, level FROM users WHERE jid IN (%s) ORDER BY %s DESC LIMIT ?`,
+		`SELECT jid, (COALESCE(balance, 0) + COALESCE(bank_balance, 0)) AS total_wealth, xp, level FROM users WHERE jid IN (%s) ORDER BY %s DESC LIMIT ?`,
 		strings.Join(placeholders, ","),
 		orderCol,
 	)
@@ -710,7 +713,7 @@ func (d *DB) getTopByJIDs(jids []string, orderCol string, limit int) ([]UserRank
 }
 
 func (d *DB) GetTopBalanceByJIDs(jids []string, limit int) ([]UserRank, error) {
-	return d.getTopByJIDs(jids, "balance", limit)
+	return d.getTopByJIDs(jids, "total_wealth", limit)
 }
 
 func (d *DB) GetTopLevelByJIDs(jids []string, limit int) ([]UserRank, error) {
