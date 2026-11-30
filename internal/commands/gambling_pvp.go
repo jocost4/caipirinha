@@ -41,8 +41,8 @@ func RegisterGamblingPvPCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Mencione o membro ou responda à mensagem de quem você quer desafiar!\nExemplo: `%sapostar @usuario 100`", ctx.Config.Prefix))
 			}
 
-			challengerJID := ctx.Sender.ToNonAD().String()
-			targetJID := targets[0].ToNonAD().String()
+			challengerJID := ctx.EcoKey(ctx.Sender)
+			targetJID := ctx.EcoKey(targets[0])
 
 			if challengerJID == targetJID {
 				return ctx.ReplyQuoted("⚠️ Você não pode apostar contra si mesmo! Chame um adversário à altura.")
@@ -50,7 +50,7 @@ func RegisterGamblingPvPCommands(r *Registry) {
 
 			// Não pode desafiar o bot
 			if ctx.Client != nil && ctx.Client.Store != nil && ctx.Client.Store.ID != nil {
-				if targetJID == ctx.Client.Store.ID.ToNonAD().String() {
+				if targets[0].ToNonAD().String() == ctx.Client.Store.ID.ToNonAD().String() {
 					return ctx.ReplyQuoted("🤖 O Caipirinha só opera a banca, não joga contra clientes!")
 				}
 			}
@@ -127,7 +127,7 @@ func RegisterGamblingPvPCommands(r *Registry) {
 				return ctx.ReplyQuoted("⚠️ Este comando só pode ser utilizado em grupos!")
 			}
 
-			senderJID := ctx.Sender.ToNonAD().String()
+			senderJID := ctx.EcoKey(ctx.Sender)
 
 			pvpMutex.Lock()
 			bet, exists := pendingBets[senderJID]
@@ -224,7 +224,7 @@ func RegisterGamblingPvPCommands(r *Registry) {
 				return ctx.ReplyQuoted("⚠️ Este comando só pode ser utilizado em grupos!")
 			}
 
-			senderJID := ctx.Sender.ToNonAD().String()
+			senderJID := ctx.EcoKey(ctx.Sender)
 
 			pvpMutex.Lock()
 			bet, exists := pendingBets[senderJID]

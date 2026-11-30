@@ -110,7 +110,7 @@ func RegisterTicTacToeCommands(r *Registry) {
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			chatID := ctx.Chat.String()
-			senderJID := ctx.Sender.ToNonAD().String()
+			senderJID := ctx.EcoKey(ctx.Sender)
 			senderUser := ctx.GetUserPhone(ctx.Sender)
 
 			if imprisoned, rem := isUserImprisoned(senderJID); imprisoned {
@@ -334,7 +334,7 @@ func RegisterTicTacToeCommands(r *Registry) {
 			if len(targets) == 0 {
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Mencione quem deseja desafiar ou digite `%sttt bot` para jogar contra o bot.", ctx.Config.Prefix))
 			}
-			targetUser := targets[0].ToNonAD().String()
+			targetUser := ctx.EcoKey(targets[0])
 			if targetUser == senderJID {
 				return ctx.ReplyQuoted("⚠️ Você não pode jogar contra você mesmo! Jogue contra um amigo ou contra o bot usando `!ttt bot`.")
 			}

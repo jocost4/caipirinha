@@ -323,12 +323,14 @@ func RegisterSocialCommands(r *Registry) {
 		Description: "Exibe o cartão de perfil unificado do usuário (patente, nível, saldo, casamento e advertências)",
 		Category:    "Social & Diversão",
 		Handler: func(ctx *Context) error {
-			targetJID := ctx.Sender.ToNonAD().String()
+			targetRawJID := ctx.Sender.ToNonAD().String()
+			targetJID := ctx.EcoKey(ctx.Sender)
 			targetName := ctx.GetUserPhone(ctx.Sender)
 
 			targets := getTargetJIDs(ctx)
 			if len(targets) > 0 {
-				targetJID = targets[0].ToNonAD().String()
+				targetRawJID = targets[0].ToNonAD().String()
+				targetJID = ctx.EcoKey(targets[0])
 				targetName = ctx.GetUserPhone(targets[0])
 			}
 
@@ -351,10 +353,11 @@ func RegisterSocialCommands(r *Registry) {
 			relStatus := "🍃 Solteiro(a) e desimpedido(a)"
 			marriage, err := ctx.Storage.GetMarriage(targetJID)
 			if err == nil && marriage != nil {
-				pJID, _ := types.ParseJID(marriage.PartnerJID)
+				rawPartner := ExtractUserJID(marriage.PartnerJID)
+				pJID, _ := types.ParseJID(rawPartner)
 				partnerPhone := ctx.GetUserPhone(pJID)
 				if partnerPhone == "" {
-					partnerPhone = strings.Split(marriage.PartnerJID, "@")[0]
+					partnerPhone = strings.Split(rawPartner, "@")[0]
 				}
 				days := int(time.Since(marriage.MarriedAt).Hours() / 24)
 				relStatus = fmt.Sprintf("💍 Casado(a) com @%s (há %d dias)", partnerPhone, days)
@@ -362,7 +365,7 @@ func RegisterSocialCommands(r *Registry) {
 
 			warnCount := 0
 			if ctx.IsGroup {
-				warnCount, _ = ctx.Storage.GetWarnings(ctx.Chat.ToNonAD().String(), targetJID)
+				warnCount, _ = ctx.Storage.GetWarnings(ctx.Chat.ToNonAD().String(), targetRawJID)
 			}
 
 			_ = ctx.React("🪪")
@@ -412,31 +415,33 @@ func RegisterSocialCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("💍 Mencione a pessoa com quem você deseja casar!\nExemplo: `%scasar @usuario`", ctx.Config.Prefix))
 			}
 
-			senderJID := ctx.Sender.ToNonAD().String()
-			targetJID := targets[0].ToNonAD().String()
+			senderJID := ctx.EcoKey(ctx.Sender)
+			targetJID := ctx.EcoKey(targets[0])
 
 			if senderJID == targetJID {
 				return ctx.ReplyQuoted("👀 Narcisismo tem limite! Você não pode casar consigo mesmo.")
 			}
 
-			if ctx.Client != nil && ctx.Client.Store != nil && ctx.Client.Store.ID != nil && targetJID == ctx.Client.Store.ID.ToNonAD().String() {
+			if ctx.Client != nil && ctx.Client.Store != nil && ctx.Client.Store.ID != nil && targets[0].ToNonAD().String() == ctx.Client.Store.ID.ToNonAD().String() {
 				return ctx.ReplyQuoted("🤖 Eu aprecio o carinho, mas sou apenas uma inteligência artificial! Procure um ser humano de verdade.")
 			}
 
 			if m, _ := ctx.Storage.GetMarriage(senderJID); m != nil {
-				pJID, _ := types.ParseJID(m.PartnerJID)
+				rawP := ExtractUserJID(m.PartnerJID)
+				pJID, _ := types.ParseJID(rawP)
 				pPhone := ctx.GetUserPhone(pJID)
 				if pPhone == "" {
-					pPhone = strings.Split(m.PartnerJID, "@")[0]
+					pPhone = strings.Split(rawP, "@")[0]
 				}
 				return ctx.ReplyQuoted(fmt.Sprintf("💍 Você já é casado(a) com @%s! Para se casar com outra pessoa, use `%sdivorciar` primeiro.", pPhone, ctx.Config.Prefix))
 			}
 
 			if m, _ := ctx.Storage.GetMarriage(targetJID); m != nil {
-				pJID, _ := types.ParseJID(m.PartnerJID)
+				rawP := ExtractUserJID(m.PartnerJID)
+				pJID, _ := types.ParseJID(rawP)
 				pPhone := ctx.GetUserPhone(pJID)
 				if pPhone == "" {
-					pPhone = strings.Split(m.PartnerJID, "@")[0]
+					pPhone = strings.Split(rawP, "@")[0]
 				}
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ @%s já é casado(a) com @%s! Nada de fura-olho por aqui.", ctx.GetUserPhone(targets[0]), pPhone))
 			}
@@ -486,16 +491,17 @@ func RegisterSocialCommands(r *Registry) {
 		Description: "Pede divórcio do parceiro(a) atual",
 		Category:    "Social & Diversão",
 		Handler: func(ctx *Context) error {
-			senderJID := ctx.Sender.ToNonAD().String()
+			senderJID := ctx.EcoKey(ctx.Sender)
 			partnerJID, err := ctx.Storage.DeleteMarriage(senderJID)
 			if err != nil || partnerJID == "" {
 				return ctx.ReplyQuoted("💔 Você não está casado(a) com ninguém para se divorciar! Segue o baile de solteiro(a).")
 			}
 
-			pJID, _ := types.ParseJID(partnerJID)
+			rawPartner := ExtractUserJID(partnerJID)
+			pJID, _ := types.ParseJID(rawPartner)
 			pPhone := ctx.GetUserPhone(pJID)
 			if pPhone == "" {
-				pPhone = strings.Split(partnerJID, "@")[0]
+				pPhone = strings.Split(rawPartner, "@")[0]
 			}
 
 			_ = ctx.React("💔")
@@ -515,11 +521,11 @@ func RegisterSocialCommands(r *Registry) {
 		Category:    "Social & Diversão",
 		Handler: func(ctx *Context) error {
 			targetUser := ctx.Sender
-			targetJID := ctx.Sender.ToNonAD().String()
+			targetJID := ctx.EcoKey(ctx.Sender)
 			targets := getTargetJIDs(ctx)
 			if len(targets) > 0 {
 				targetUser = targets[0]
-				targetJID = targets[0].ToNonAD().String()
+				targetJID = ctx.EcoKey(targets[0])
 			}
 
 			marriage, err := ctx.Storage.GetMarriage(targetJID)
@@ -527,15 +533,16 @@ func RegisterSocialCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🍃 @%s está solteiro(a) e na pista!", ctx.GetUserPhone(targetUser)))
 			}
 
-			pJID, _ := types.ParseJID(marriage.PartnerJID)
+			rawPartner := ExtractUserJID(marriage.PartnerJID)
+			pJID, _ := types.ParseJID(rawPartner)
 			pPhone := ctx.GetUserPhone(pJID)
 			if pPhone == "" {
-				pPhone = strings.Split(marriage.PartnerJID, "@")[0]
+				pPhone = strings.Split(rawPartner, "@")[0]
 			}
 
 			targetPhone := ctx.GetUserPhone(targetUser)
 			if targetPhone == "" {
-				targetPhone = strings.Split(targetJID, "@")[0]
+				targetPhone = strings.Split(ExtractUserJID(targetJID), "@")[0]
 			}
 
 			duration := time.Since(marriage.MarriedAt)

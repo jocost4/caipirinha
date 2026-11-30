@@ -40,7 +40,7 @@ func RegisterExtraGameCommands(r *Registry) {
 		Category:     "Jogos",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			thiefJID := ctx.Sender.ToNonAD().String()
+			thiefJID := ctx.EcoKey(ctx.Sender)
 			thiefPhone := ctx.GetUserPhone(ctx.Sender)
 
 			if imprisoned, rem := isUserImprisoned(thiefJID); imprisoned {
@@ -169,7 +169,7 @@ func RegisterExtraGameCommands(r *Registry) {
 		Category:     "Jogos",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			payerJID := ctx.Sender.ToNonAD().String()
+			payerJID := ctx.EcoKey(ctx.Sender)
 			payerPhone := ctx.GetUserPhone(ctx.Sender)
 
 			if imprisoned, _ := isUserImprisoned(payerJID); imprisoned {
@@ -181,7 +181,7 @@ func RegisterExtraGameCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Mencione ou responda à mensagem do preso para pagar a fiança!\nExemplo: `%sfianca @preso`", ctx.Config.Prefix))
 			}
 
-			targetJID := targets[0].ToNonAD().String()
+			targetJID := ctx.EcoKey(targets[0])
 			targetPhone := ctx.GetUserPhone(targets[0])
 
 			if targetJID == payerJID {
@@ -223,7 +223,7 @@ func RegisterExtraGameCommands(r *Registry) {
 		Category:     "Jogos",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			userPhone := ctx.GetUserPhone(ctx.Sender)
 
 			if imprisoned, rem := isUserImprisoned(userJID); imprisoned {

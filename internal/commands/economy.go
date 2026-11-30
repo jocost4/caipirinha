@@ -61,12 +61,12 @@ func RegisterEconomyCommands(r *Registry) {
 		Description: "Mostra sua patente militar atual e o quadro geral do exército",
 		Category:    "Economia & RPG",
 		Handler: func(ctx *Context) error {
-			targetJID := ctx.Sender.ToNonAD().String()
+			targetJID := ctx.EcoKey(ctx.Sender)
 			targetName := ctx.GetUserPhone(ctx.Sender)
 
 			targets := getTargetJIDs(ctx)
 			if len(targets) > 0 {
-				targetJID = targets[0].ToNonAD().String()
+				targetJID = ctx.EcoKey(targets[0])
 				targetName = ctx.GetUserPhone(targets[0])
 			}
 
@@ -114,7 +114,7 @@ func RegisterEconomyCommands(r *Registry) {
 		Category:     "Economia & RPG",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			cooldownSecs := int64(900) // 15 minutos de recarga
 
 			allowed, rem, err := ctx.Storage.AttemptMine(userJID, cooldownSecs)
@@ -186,12 +186,12 @@ func RegisterEconomyCommands(r *Registry) {
 		Description: "Consulta seu saldo de moedas e nível atual",
 		Category:    "Economia & RPG",
 		Handler: func(ctx *Context) error {
-			targetJID := ctx.Sender.ToNonAD().String()
+			targetJID := ctx.EcoKey(ctx.Sender)
 			targetName := ctx.GetUserPhone(ctx.Sender)
 
 			targets := getTargetJIDs(ctx)
 			if len(targets) > 0 {
-				targetJID = targets[0].ToNonAD().String()
+				targetJID = ctx.EcoKey(targets[0])
 				targetName = ctx.GetUserPhone(targets[0])
 			}
 
@@ -241,7 +241,7 @@ func RegisterEconomyCommands(r *Registry) {
 		Category:     "Economia & RPG",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			bonus := 500
 			isTop1 := isGroupTop1Rich(ctx, userJID)
 			if isTop1 {
@@ -297,8 +297,8 @@ func RegisterEconomyCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Informe uma quantia válida de moedas para transferir! Exemplo: `%spix @usuario 50`", ctx.Config.Prefix))
 			}
 
-			fromJID := ctx.Sender.ToNonAD().String()
-			toJID := targets[0].ToNonAD().String()
+			fromJID := ctx.EcoKey(ctx.Sender)
+			toJID := ctx.EcoKey(targets[0])
 
 			if fromJID == toJID {
 				return ctx.ReplyQuoted("⚠️ Você não pode fazer um Pix para si mesmo!")
@@ -326,7 +326,7 @@ func RegisterEconomyCommands(r *Registry) {
 			if targets := getTargetJIDs(ctx); len(targets) > 0 {
 				target = targets[0]
 			}
-			userJID := target.ToNonAD().String()
+			userJID := ctx.EcoKey(target)
 			u, err := ctx.Storage.GetUserEconomy(userJID)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao consultar perfil: %v", err))
@@ -380,34 +380,12 @@ func RegisterEconomyCommands(r *Registry) {
 				return ctx.ReplyQuoted("⚠️ Use `/rank` dentro de um grupo para ver o ranking dos membros daquele grupo.")
 			}
 
-			// When invoked inside a group, scope ranking to current group members unless 'global' was explicitly requested
-			var groupJIDs []string
-			scopedToGroup := false
-			if ctx.IsGroup && !isGlobal {
-				if info, err := ctx.GetGroupInfo(); err == nil && info != nil && len(info.Participants) > 0 {
-					scopedToGroup = true
-					seenJID := make(map[string]bool, len(info.Participants)*3)
-					addJID := func(s string) {
-						if s != "" && !seenJID[s] {
-							seenJID[s] = true
-							groupJIDs = append(groupJIDs, s)
-						}
-					}
-					for _, p := range info.Participants {
-						if !p.JID.IsEmpty() {
-							addJID(p.JID.ToNonAD().String())
-						}
-						if !p.LID.IsEmpty() {
-							addJID(p.LID.ToNonAD().String())
-						}
-						if !p.PhoneNumber.IsEmpty() {
-							addJID(p.PhoneNumber.ToNonAD().String())
-						}
-					}
-				}
-			}
+			// When invoked inside a group, scope ranking strictly to this group's isolated EcoKey prefix
+			groupKey := ctx.Chat.ToNonAD().String()
+			scopedToGroup := ctx.IsGroup && !isGlobal && groupKey != ""
 
-			formatRankUser := func(rawJID string) (display string, canonicalKey string) {
+			formatRankUser := func(rawEcoKey string) (display string, canonicalKey string) {
+				rawJID := ExtractUserJID(rawEcoKey)
 				parsed, _ := types.ParseJID(rawJID)
 				num := ctx.GetUserPhone(parsed)
 				if num == "" {
@@ -432,7 +410,7 @@ func RegisterEconomyCommands(r *Registry) {
 				var top []storage.UserRank
 				var err error
 				if scopedToGroup {
-					top, err = ctx.Storage.GetTopAuraByJIDs(groupJIDs, 25)
+					top, err = ctx.Storage.GetTopAuraByGroup(groupKey, 25)
 				} else {
 					top, err = ctx.Storage.GetTopAura(20)
 				}
@@ -464,7 +442,7 @@ func RegisterEconomyCommands(r *Registry) {
 				var top []storage.UserRank
 				var err error
 				if scopedToGroup {
-					top, err = ctx.Storage.GetTopLevelByJIDs(groupJIDs, 25)
+					top, err = ctx.Storage.GetTopLevelByGroup(groupKey, 25)
 				} else {
 					top, err = ctx.Storage.GetTopLevel(20)
 				}
@@ -496,7 +474,7 @@ func RegisterEconomyCommands(r *Registry) {
 			var top []storage.UserRank
 			var err error
 			if scopedToGroup {
-				top, err = ctx.Storage.GetTopBalanceByJIDs(groupJIDs, 25)
+				top, err = ctx.Storage.GetTopBalanceByGroup(groupKey, 25)
 			} else {
 				top, err = ctx.Storage.GetTopBalance(20)
 			}
@@ -588,7 +566,7 @@ func RegisterEconomyCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🏦 Uso correto: `%sguardar [quantia|tudo]`\nExemplo: `%sguardar 500` ou `%sguardar tudo`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
 			}
 
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			userEco, err := ctx.Storage.GetUserEconomy(userJID)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao acessar sua conta: %v", err))
@@ -636,7 +614,7 @@ func RegisterEconomyCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("💸 Uso correto: `%ssacar [quantia|tudo]`\nExemplo: `%ssacar 300` ou `%ssacar tudo`", ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix))
 			}
 
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			userEco, err := ctx.Storage.GetUserEconomy(userJID)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao acessar sua conta: %v", err))
@@ -680,7 +658,7 @@ func RegisterEconomyCommands(r *Registry) {
 		Category:     "Economia & RPG",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			userEco, err := ctx.Storage.GetUserEconomy(userJID)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao acessar sua conta: %v", err))

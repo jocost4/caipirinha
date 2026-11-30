@@ -274,6 +274,30 @@ func (c *Context) GetUserPhone(jid types.JID) string {
 	return jid.User
 }
 
+// EcoKey returns a per-group scoped economy/RPG key ("groupJID|userJID") when in a group,
+// isolating profiles, balances, XP, aura, shop items, and marriages per group.
+// Outside groups (DM / unit tests), it returns the normalized userJID.
+func (c *Context) EcoKey(jid types.JID) string {
+	userKey := jid.ToNonAD().String()
+	if c != nil && jid.Server == "lid" {
+		if pn := c.GetUserPhone(jid); pn != "" && pn != jid.User {
+			userKey = pn + "@" + types.DefaultUserServer
+		}
+	}
+	if c != nil && c.IsGroup && !c.Chat.IsEmpty() {
+		return c.Chat.ToNonAD().String() + "|" + userKey
+	}
+	return userKey
+}
+
+// ExtractUserJID strips any "groupJID|" prefix from a scoped EcoKey
+func ExtractUserJID(ecoKey string) string {
+	if idx := strings.Index(ecoKey, "|"); idx != -1 {
+		return ecoKey[idx+1:]
+	}
+	return ecoKey
+}
+
 // ResolveParticipant resolves any LID or JID to the proper Phone JID (@s.whatsapp.net) and checks admin status
 func (c *Context) ResolveParticipant(jid types.JID) (phoneJID types.JID, isAdmin bool, isSuperAdmin bool) {
 	if jid.IsEmpty() {

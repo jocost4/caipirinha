@@ -112,7 +112,7 @@ func RegisterGameCommands(r *Registry) {
 		Category:     "Jogos",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			if imprisoned, rem := isUserImprisoned(userJID); imprisoned {
 				_ = ctx.React("🚨")
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nVocê está na solitária por crime de roubo! Restam *%d minuto(s)* de pena para poder jogar.", rem))
@@ -213,7 +213,7 @@ func RegisterGameCommands(r *Registry) {
 		Category:     "Jogos",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			userPhone := ctx.GetUserPhone(ctx.Sender)
 			now := time.Now()
 			cooldown := 10 * time.Minute
@@ -313,7 +313,7 @@ func RegisterGameCommands(r *Registry) {
 		Category:     "Jogos",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			if imprisoned, rem := isUserImprisoned(userJID); imprisoned {
 				_ = ctx.React("🚨")
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nDetentos não têm permissão para portar armas na cadeia! Restam *%d minuto(s)* de pena.", rem))
@@ -367,7 +367,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 		Category:     "Jogos",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			thiefJID := ctx.Sender.ToNonAD().String()
+			thiefJID := ctx.EcoKey(ctx.Sender)
 
 			// 1. Verifica se o ladrão está preso
 			if imprisoned, rem := isUserImprisoned(thiefJID); imprisoned {
@@ -388,7 +388,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Mencione o usuário ou responda à mensagem de quem você quer roubar!\nExemplo: `%sroubar @usuario`", ctx.Config.Prefix))
 			}
 
-			victimJID := targets[0].ToNonAD().String()
+			victimJID := ctx.EcoKey(targets[0])
 
 			// Não pode roubar a si mesmo
 			if victimJID == thiefJID {
@@ -397,7 +397,7 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 
 			// Não pode roubar o próprio bot
 			if ctx.Client != nil && ctx.Client.Store != nil && ctx.Client.Store.ID != nil {
-				if victimJID == ctx.Client.Store.ID.ToNonAD().String() {
+				if targets[0].ToNonAD().String() == ctx.Client.Store.ID.ToNonAD().String() {
 					_ = ctx.React("⚡")
 					return ctx.ReplyQuoted("⚡ *ZAAAP!* Você tentou meter a mão no cofre do Caipirinha e tomou um choque de 220V do alarme! Ficou com a mão chamuscada e sem nada.")
 				}

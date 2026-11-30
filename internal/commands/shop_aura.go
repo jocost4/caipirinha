@@ -93,36 +93,28 @@ func isSameGroupUser(ctx *Context, storedJID, targetJID string) bool {
 	return false
 }
 
-// isGroupTop1Rich returns true if targetJID is currently #1 in total wealth (wallet+bank) in the current group
-func isGroupTop1Rich(ctx *Context, targetJID string) bool {
+// isGroupTop1Rich returns true if targetEcoKey is currently #1 in total wealth (wallet+bank) in the current group
+func isGroupTop1Rich(ctx *Context, targetEcoKey string) bool {
 	if ctx == nil || !ctx.IsGroup || ctx.Storage == nil {
 		return false
 	}
-	jids := getGroupParticipantJIDStrings(ctx)
-	if len(jids) == 0 {
-		return false
-	}
-	top, err := ctx.Storage.GetTopBalanceByJIDs(jids, 1)
+	top, err := ctx.Storage.GetTopBalanceByGroup(ctx.Chat.ToNonAD().String(), 1)
 	if err != nil || len(top) == 0 || top[0].Balance <= 0 {
 		return false
 	}
-	return isSameGroupUser(ctx, top[0].JID, targetJID)
+	return isSameGroupUser(ctx, ExtractUserJID(top[0].JID), ExtractUserJID(targetEcoKey))
 }
 
-// isGroupTop1Level returns true if targetJID is currently #1 in XP/level in the current group
-func isGroupTop1Level(ctx *Context, targetJID string) bool {
+// isGroupTop1Level returns true if targetEcoKey is currently #1 in XP/level in the current group
+func isGroupTop1Level(ctx *Context, targetEcoKey string) bool {
 	if ctx == nil || !ctx.IsGroup || ctx.Storage == nil {
 		return false
 	}
-	jids := getGroupParticipantJIDStrings(ctx)
-	if len(jids) == 0 {
-		return false
-	}
-	top, err := ctx.Storage.GetTopLevelByJIDs(jids, 1)
+	top, err := ctx.Storage.GetTopLevelByGroup(ctx.Chat.ToNonAD().String(), 1)
 	if err != nil || len(top) == 0 || top[0].XP <= 0 {
 		return false
 	}
-	return isSameGroupUser(ctx, top[0].JID, targetJID)
+	return isSameGroupUser(ctx, ExtractUserJID(top[0].JID), ExtractUserJID(targetEcoKey))
 }
 
 // getGroupTop1Badges returns the active Top 1 crown badges for a user in the current group
@@ -146,7 +138,7 @@ func RegisterShopAuraCommands(r *Registry) {
 		Category:     "Economia & RPG",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			userEco, err := ctx.Storage.GetUserEconomy(userJID)
 			if err != nil || userEco == nil {
 				return ctx.ReplyQuoted("❌ Erro ao acessar sua conta na loja.")
@@ -255,7 +247,7 @@ func RegisterShopAuraCommands(r *Registry) {
 		Category:     "Jogos",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
-			userJID := ctx.Sender.ToNonAD().String()
+			userJID := ctx.EcoKey(ctx.Sender)
 			userPhone := ctx.GetUserPhone(ctx.Sender)
 
 			imprisoned, _ := isUserImprisoned(userJID)
@@ -286,7 +278,7 @@ func RegisterShopAuraCommands(r *Registry) {
 			if targets := getTargetJIDs(ctx); len(targets) > 0 {
 				target = targets[0]
 			}
-			targetJID := target.ToNonAD().String()
+			targetJID := ctx.EcoKey(target)
 			u, err := ctx.Storage.GetUserEconomy(targetJID)
 			if err != nil || u == nil {
 				return ctx.ReplyQuoted("❌ Erro ao consultar Aura.")
@@ -340,8 +332,8 @@ func handleAuraVote(ctx *Context, delta int) error {
 		return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Mencione ou responda à mensagem de alguém!\nExemplo: `%s%s @usuario`", ctx.Config.Prefix, ctx.Command))
 	}
 
-	senderJID := ctx.Sender.ToNonAD().String()
-	targetJID := targets[0].ToNonAD().String()
+	senderJID := ctx.EcoKey(ctx.Sender)
+	targetJID := ctx.EcoKey(targets[0])
 	if senderJID == targetJID {
 		return ctx.ReplyQuoted("👀 Tá querendo farmar Aura em si mesmo? Só os outros podem julgar sua Aura!")
 	}

@@ -156,7 +156,7 @@ func RegisterRPGGameCommands(r *Registry) {
 
 					rewardCoins := 150
 					rewardXP := 50
-					userJID := ctx.Sender.ToNonAD().String()
+					userJID := ctx.EcoKey(ctx.Sender)
 					_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
 					_, newLevel, leveledUp, _ := ctx.Storage.AddXP(userJID, rewardXP)
 
@@ -284,7 +284,7 @@ func RegisterRPGGameCommands(r *Registry) {
 
 					rewardCoins := 200
 					rewardXP := 70
-					userJID := ctx.Sender.ToNonAD().String()
+					userJID := ctx.EcoKey(ctx.Sender)
 					_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
 					_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
 
@@ -326,7 +326,7 @@ func RegisterRPGGameCommands(r *Registry) {
 
 				rewardCoins := 180
 				rewardXP := 60
-				userJID := ctx.Sender.ToNonAD().String()
+				userJID := ctx.EcoKey(ctx.Sender)
 				_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
 				_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
 

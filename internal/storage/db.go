@@ -890,6 +890,43 @@ func (d *DB) GetTopAuraByJIDs(jids []string, limit int) ([]UserRank, error) {
 	return d.getTopByJIDs(jids, "aura_pts", limit)
 }
 
+func (d *DB) getTopByGroupPrefix(groupJID, orderCol string, limit int) ([]UserRank, error) {
+	if groupJID == "" {
+		return nil, nil
+	}
+	prefix := groupJID + "|%"
+	query := fmt.Sprintf(
+		`SELECT jid, (COALESCE(balance, 0) + COALESCE(bank_balance, 0)) AS total_wealth, xp, level, COALESCE(aura, 0) AS aura_pts FROM users WHERE jid LIKE ? ORDER BY %s DESC LIMIT ?`,
+		orderCol,
+	)
+	rows, err := d.sql.Query(query, prefix, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ranks []UserRank
+	for rows.Next() {
+		var r UserRank
+		if err := rows.Scan(&r.JID, &r.Balance, &r.XP, &r.Level, &r.Aura); err == nil {
+			ranks = append(ranks, r)
+		}
+	}
+	return ranks, nil
+}
+
+func (d *DB) GetTopBalanceByGroup(groupJID string, limit int) ([]UserRank, error) {
+	return d.getTopByGroupPrefix(groupJID, "total_wealth", limit)
+}
+
+func (d *DB) GetTopLevelByGroup(groupJID string, limit int) ([]UserRank, error) {
+	return d.getTopByGroupPrefix(groupJID, "xp", limit)
+}
+
+func (d *DB) GetTopAuraByGroup(groupJID string, limit int) ([]UserRank, error) {
+	return d.getTopByGroupPrefix(groupJID, "aura_pts", limit)
+}
+
 // Group Prefix helpers
 func (d *DB) GetGroupPrefix(groupJID string) string {
 	if val, ok := d.groupPrefixCache.Load(groupJID); ok {
