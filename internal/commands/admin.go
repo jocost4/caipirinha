@@ -135,12 +135,18 @@ func RegisterAdminCommands(r *Registry) {
 
 			var mentions []string
 			for _, p := range info.Participants {
-				user := p.JID.User
-				if p.PhoneNumber.User != "" {
-					user = p.PhoneNumber.User
+				user := p.PhoneNumber.User
+				mentionJID := p.JID.ToNonAD().String()
+				if user != "" {
+					mentionJID = p.PhoneNumber.ToNonAD().String()
+				} else {
+					user = ctx.GetUserPhone(p.JID)
+					if user != "" && user != p.JID.User {
+						mentionJID = user + "@" + types.DefaultUserServer
+					}
 				}
 				sb.WriteString(fmt.Sprintf("👉 @%s\n", user))
-				mentions = append(mentions, p.JID.ToNonAD().String())
+				mentions = append(mentions, mentionJID)
 			}
 
 			msg := &waE2E.Message{

@@ -104,14 +104,18 @@ func (h *Handler) handleGroupInfo(evt *events.GroupInfo) {
 					groupName = info.GroupName.Name
 				}
 
-				displayUser := resolveParticipantPhone(info, userNonAD)
+				displayUser := h.resolveParticipantPhone(info, userNonAD)
+				mentionJID := userNonAD.String()
+				if displayUser != "" && displayUser != userNonAD.User {
+					mentionJID = displayUser + "@" + types.DefaultUserServer
+				}
 				text := strings.ReplaceAll(welcomeMsg, "{group}", groupName)
 				text = strings.ReplaceAll(text, "{user}", displayUser)
 				_, _ = h.client.SendMessage(context.Background(), groupJID, &waE2E.Message{
 					ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 						Text: &text,
 						ContextInfo: &waE2E.ContextInfo{
-							MentionedJID: []string{userNonAD.String()},
+							MentionedJID: []string{mentionJID},
 						},
 					},
 				})
@@ -135,14 +139,18 @@ func (h *Handler) handleGroupInfo(evt *events.GroupInfo) {
 
 			for _, user := range evt.Leave {
 				userNonAD := user.ToNonAD()
-				displayUser := resolveParticipantPhone(info, userNonAD)
+				displayUser := h.resolveParticipantPhone(info, userNonAD)
+				mentionJID := userNonAD.String()
+				if displayUser != "" && displayUser != userNonAD.User {
+					mentionJID = displayUser + "@" + types.DefaultUserServer
+				}
 				text := strings.ReplaceAll(goodbyeMsg, "{group}", groupName)
 				text = strings.ReplaceAll(text, "{user}", displayUser)
 				_, _ = h.client.SendMessage(context.Background(), groupJID, &waE2E.Message{
 					ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 						Text: &text,
 						ContextInfo: &waE2E.ContextInfo{
-							MentionedJID: []string{userNonAD.String()},
+							MentionedJID: []string{mentionJID},
 						},
 					},
 				})
@@ -572,7 +580,7 @@ func (h *Handler) handleMessage(evt *events.Message) {
 	}()
 }
 
-func resolveParticipantPhone(info *types.GroupInfo, jid types.JID) string {
+func (h *Handler) resolveParticipantPhone(info *types.GroupInfo, jid types.JID) string {
 	if jid.IsEmpty() {
 		return ""
 	}
@@ -594,6 +602,11 @@ func resolveParticipantPhone(info *types.GroupInfo, jid types.JID) string {
 					return p.JID.User
 				}
 			}
+		}
+	}
+	if (jid.Server == "lid" || len(jid.User) >= 14) && h.storage != nil {
+		if pn, err := h.storage.GetPNFromLID(jid.User); err == nil && pn != "" {
+			return pn
 		}
 	}
 	return jid.User

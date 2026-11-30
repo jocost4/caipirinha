@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go.mau.fi/whatsmeow/types"
 )
 
 type marriageProposal struct {
@@ -349,9 +351,10 @@ func RegisterSocialCommands(r *Registry) {
 			relStatus := "🍃 Solteiro(a) e desimpedido(a)"
 			marriage, err := ctx.Storage.GetMarriage(targetJID)
 			if err == nil && marriage != nil {
-				partnerPhone := marriage.PartnerJID
-				if idx := strings.Index(partnerPhone, "@"); idx != -1 {
-					partnerPhone = partnerPhone[:idx]
+				pJID, _ := types.ParseJID(marriage.PartnerJID)
+				partnerPhone := ctx.GetUserPhone(pJID)
+				if partnerPhone == "" {
+					partnerPhone = strings.Split(marriage.PartnerJID, "@")[0]
 				}
 				days := int(time.Since(marriage.MarriedAt).Hours() / 24)
 				relStatus = fmt.Sprintf("💍 Casado(a) com @%s (há %d dias)", partnerPhone, days)
@@ -412,17 +415,19 @@ func RegisterSocialCommands(r *Registry) {
 			}
 
 			if m, _ := ctx.Storage.GetMarriage(senderJID); m != nil {
-				pPhone := m.PartnerJID
-				if idx := strings.Index(pPhone, "@"); idx != -1 {
-					pPhone = pPhone[:idx]
+				pJID, _ := types.ParseJID(m.PartnerJID)
+				pPhone := ctx.GetUserPhone(pJID)
+				if pPhone == "" {
+					pPhone = strings.Split(m.PartnerJID, "@")[0]
 				}
 				return ctx.ReplyQuoted(fmt.Sprintf("💍 Você já é casado(a) com @%s! Para se casar com outra pessoa, use `%sdivorciar` primeiro.", pPhone, ctx.Config.Prefix))
 			}
 
 			if m, _ := ctx.Storage.GetMarriage(targetJID); m != nil {
-				pPhone := m.PartnerJID
-				if idx := strings.Index(pPhone, "@"); idx != -1 {
-					pPhone = pPhone[:idx]
+				pJID, _ := types.ParseJID(m.PartnerJID)
+				pPhone := ctx.GetUserPhone(pJID)
+				if pPhone == "" {
+					pPhone = strings.Split(m.PartnerJID, "@")[0]
 				}
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ @%s já é casado(a) com @%s! Nada de fura-olho por aqui.", ctx.GetUserPhone(targets[0]), pPhone))
 			}
@@ -478,9 +483,10 @@ func RegisterSocialCommands(r *Registry) {
 				return ctx.ReplyQuoted("💔 Você não está casado(a) com ninguém para se divorciar! Segue o baile de solteiro(a).")
 			}
 
-			pPhone := partnerJID
-			if idx := strings.Index(pPhone, "@"); idx != -1 {
-				pPhone = pPhone[:idx]
+			pJID, _ := types.ParseJID(partnerJID)
+			pPhone := ctx.GetUserPhone(pJID)
+			if pPhone == "" {
+				pPhone = strings.Split(partnerJID, "@")[0]
 			}
 
 			_ = ctx.React("💔")
@@ -512,14 +518,15 @@ func RegisterSocialCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🍃 @%s está solteiro(a) e na pista!", ctx.GetUserPhone(targetUser)))
 			}
 
-			pPhone := marriage.PartnerJID
-			if idx := strings.Index(pPhone, "@"); idx != -1 {
-				pPhone = pPhone[:idx]
+			pJID, _ := types.ParseJID(marriage.PartnerJID)
+			pPhone := ctx.GetUserPhone(pJID)
+			if pPhone == "" {
+				pPhone = strings.Split(marriage.PartnerJID, "@")[0]
 			}
 
-			targetPhone := targetJID
-			if idx := strings.Index(targetPhone, "@"); idx != -1 {
-				targetPhone = targetPhone[:idx]
+			targetPhone := ctx.GetUserPhone(targetUser)
+			if targetPhone == "" {
+				targetPhone = strings.Split(targetJID, "@")[0]
 			}
 
 			duration := time.Since(marriage.MarriedAt)
