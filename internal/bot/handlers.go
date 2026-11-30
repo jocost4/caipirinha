@@ -490,10 +490,9 @@ func (h *Handler) handleMessage(evt *events.Message) {
 			}
 		}
 
-		// Per-group disabled command/module check
+		// Per-group disabled command/module check (ignore silently to avoid group spam)
 		if isGroup && h.storage != nil {
-			if disabled, reason := commands.IsCommandDisabledInGroup(h.storage, chat.String(), cmd); disabled {
-				_ = ctx.ReplyQuoted(fmt.Sprintf("🔇 Este comando está desativado neste grupo (%s).", reason))
+			if disabled, _ := commands.IsCommandDisabledInGroup(h.storage, chat.String(), cmd); disabled {
 				return
 			}
 		}
