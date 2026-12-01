@@ -1,0 +1,4002 @@
+[
+  {
+    "word": "CHURRASCO",
+    "clue": "Comida / Carnes preparadas sobre brasas"
+  },
+  {
+    "word": "FEIJOADA",
+    "clue": "Comida / Prato brasileiro com feijao"
+  },
+  {
+    "word": "LASANHA",
+    "clue": "Comida / Massa em camadas com molho"
+  },
+  {
+    "word": "MACARRAO",
+    "clue": "Comida / Massa popular de trigo"
+  },
+  {
+    "word": "PANQUECA",
+    "clue": "Comida / Massa fina recheada"
+  },
+  {
+    "word": "RISOTO",
+    "clue": "Comida / Arroz cremoso de origem italiana"
+  },
+  {
+    "word": "MOQUECA",
+    "clue": "Comida / Ensopado brasileiro de peixe"
+  },
+  {
+    "word": "FAROFA",
+    "clue": "Comida / Acompanhamento feito com farinha"
+  },
+  {
+    "word": "ESCONDIDINHO",
+    "clue": "Comida / Prato com recheio e pure"
+  },
+  {
+    "word": "EMPADA",
+    "clue": "Comida / Salgado assado com recheio"
+  },
+  {
+    "word": "COXINHA",
+    "clue": "Comida / Salgado frito em formato de gota"
+  },
+  {
+    "word": "PASTEL",
+    "clue": "Comida / Massa frita com recheio"
+  },
+  {
+    "word": "QUIBE",
+    "clue": "Comida / Preparacao com trigo e carne"
+  },
+  {
+    "word": "KIBE",
+    "clue": "Comida / Salgado de origem arabe"
+  },
+  {
+    "word": "TAPIOCA",
+    "clue": "Comida / Disco feito de goma"
+  },
+  {
+    "word": "CUSCUZ",
+    "clue": "Comida / Prato feito com flocos"
+  },
+  {
+    "word": "POLENTA",
+    "clue": "Comida / Preparacao cremosa de milho"
+  },
+  {
+    "word": "OMELETE",
+    "clue": "Comida / Ovos batidos preparados na frigideira"
+  },
+  {
+    "word": "SANDUICHE",
+    "clue": "Comida / Paes unidos por recheio"
+  },
+  {
+    "word": "HAMBURGUER",
+    "clue": "Comida / Disco de carne no pao"
+  },
+  {
+    "word": "PIZZA",
+    "clue": "Comida / Massa redonda com cobertura"
+  },
+  {
+    "word": "ESFIHA",
+    "clue": "Comida / Massa assada com recheio"
+  },
+  {
+    "word": "BAURU",
+    "clue": "Comida / Sanduiche quente brasileiro"
+  },
+  {
+    "word": "SUSHI",
+    "clue": "Comida / Porcoes japonesas com arroz"
+  },
+  {
+    "word": "TEMPURA",
+    "clue": "Comida / Fritura japonesa empanada"
+  },
+  {
+    "word": "YAKISOBA",
+    "clue": "Comida / Macarrao oriental com legumes"
+  },
+  {
+    "word": "PAELLA",
+    "clue": "Comida / Arroz espanhol com frutos do mar"
+  },
+  {
+    "word": "RAVIOLI",
+    "clue": "Comida / Massa recheada em pequenos quadrados"
+  },
+  {
+    "word": "NHOQUE",
+    "clue": "Comida / Massa macia feita com batata"
+  },
+  {
+    "word": "CANELONE",
+    "clue": "Comida / Massa enrolada com recheio"
+  },
+  {
+    "word": "TORTA",
+    "clue": "Comida / Preparacao assada doce ou salgada"
+  },
+  {
+    "word": "QUICHE",
+    "clue": "Comida / Torta salgada de origem francesa"
+  },
+  {
+    "word": "PURE",
+    "clue": "Comida / Acompanhamento amassado e cremoso"
+  },
+  {
+    "word": "VATAPA",
+    "clue": "Comida / Prato baiano com camarao"
+  },
+  {
+    "word": "ACARAJE",
+    "clue": "Comida / Bolinho baiano frito no azeite"
+  },
+  {
+    "word": "PAMONHA",
+    "clue": "Comida / Preparacao de milho envolta em palha"
+  },
+  {
+    "word": "CANJICA",
+    "clue": "Comida / Doce cremoso feito com milho"
+  },
+  {
+    "word": "PIPOCA",
+    "clue": "Comida / Graos estourados pelo calor"
+  },
+  {
+    "word": "MILHO",
+    "clue": "Comida / Grao amarelo muito consumido"
+  },
+  {
+    "word": "ARROZ",
+    "clue": "Comida / Grao presente em refeicoes"
+  },
+  {
+    "word": "FEIJAO",
+    "clue": "Comida / Grao muito comum no Brasil"
+  },
+  {
+    "word": "LENTILHA",
+    "clue": "Comida / Leguminosa pequena e arredondada"
+  },
+  {
+    "word": "GRAO",
+    "clue": "Comida / Semente usada na alimentacao"
+  },
+  {
+    "word": "ERVILHA",
+    "clue": "Comida / Pequena leguminosa verde"
+  },
+  {
+    "word": "GRANOLA",
+    "clue": "Comida / Mistura crocante de cereais"
+  },
+  {
+    "word": "AVEIA",
+    "clue": "Comida / Cereal usado no cafe da manha"
+  },
+  {
+    "word": "CAFE",
+    "clue": "Bebida / Infusao escura muito consumida"
+  },
+  {
+    "word": "SUCO",
+    "clue": "Bebida / Liquido extraido de vegetais"
+  },
+  {
+    "word": "REFRIGERANTE",
+    "clue": "Bebida / Mistura gaseificada e adocicada"
+  },
+  {
+    "word": "LIMONADA",
+    "clue": "Bebida / Mistura de agua e citrico"
+  },
+  {
+    "word": "VITAMINA",
+    "clue": "Bebida / Fruta batida com leite"
+  },
+  {
+    "word": "CHOCOLATE",
+    "clue": "Doce / Produto feito com cacau"
+  },
+  {
+    "word": "SORVETE",
+    "clue": "Doce / Sobremesa gelada e cremosa"
+  },
+  {
+    "word": "GELATINA",
+    "clue": "Doce / Sobremesa tremula e colorida"
+  },
+  {
+    "word": "PUDIM",
+    "clue": "Doce / Sobremesa assada com calda"
+  },
+  {
+    "word": "BRIGADEIRO",
+    "clue": "Doce / Bolinha brasileira com chocolate"
+  },
+  {
+    "word": "BEIJINHO",
+    "clue": "Doce / Docinho feito com coco"
+  },
+  {
+    "word": "PACOCA",
+    "clue": "Doce / Preparacao esfarelada de amendoim"
+  },
+  {
+    "word": "QUINDIM",
+    "clue": "Doce / Doce amarelo feito com gema"
+  },
+  {
+    "word": "COCADA",
+    "clue": "Doce / Preparacao doce com coco"
+  },
+  {
+    "word": "RAPADURA",
+    "clue": "Doce / Bloco endurecido de caldo de cana"
+  },
+  {
+    "word": "BROWNIE",
+    "clue": "Doce / Bolo compacto de chocolate"
+  },
+  {
+    "word": "COOKIE",
+    "clue": "Doce / Biscoito macio com pedacos"
+  },
+  {
+    "word": "BISCOITO",
+    "clue": "Doce / Massa assada crocante para lanche"
+  },
+  {
+    "word": "ROSQUINHA",
+    "clue": "Doce / Massa doce em formato circular"
+  },
+  {
+    "word": "DONUT",
+    "clue": "Doce / Massa frita com furo central"
+  },
+  {
+    "word": "WAFFLE",
+    "clue": "Doce / Massa quadriculada preparada em chapa"
+  },
+  {
+    "word": "PANETONE",
+    "clue": "Doce / Pao festivo com frutas"
+  },
+  {
+    "word": "CHURROS",
+    "clue": "Doce / Massa frita recheada com creme"
+  },
+  {
+    "word": "BANANA",
+    "clue": "Fruta / Polpa macia dentro de casca"
+  },
+  {
+    "word": "LARANJA",
+    "clue": "Fruta / Cit rico redondo rico em suco"
+  },
+  {
+    "word": "ABACAXI",
+    "clue": "Fruta / Fruta tropical com coroa"
+  },
+  {
+    "word": "MORANGO",
+    "clue": "Fruta / Pequena fruta vermelha com sementes"
+  },
+  {
+    "word": "MELANCIA",
+    "clue": "Fruta / Fruto grande com polpa aquosa"
+  },
+  {
+    "word": "MELAO",
+    "clue": "Fruta / Fruto doce de casca resistente"
+  },
+  {
+    "word": "MAMAO",
+    "clue": "Fruta / Polpa alaranjada com sementes"
+  },
+  {
+    "word": "GOIABA",
+    "clue": "Fruta / Fruta tropical de aroma marcante"
+  },
+  {
+    "word": "MANGA",
+    "clue": "Fruta / Polpa amarela de caroço grande"
+  },
+  {
+    "word": "PERA",
+    "clue": "Fruta / Fruto de formato arredondado inferior"
+  },
+  {
+    "word": "MACA",
+    "clue": "Fruta / Fruto crocante de casca fina"
+  },
+  {
+    "word": "PESSEGO",
+    "clue": "Fruta / Fruto aveludado de caroço duro"
+  },
+  {
+    "word": "AMEIXA",
+    "clue": "Fruta / Fruto pequeno de polpa doce"
+  },
+  {
+    "word": "CEREJA",
+    "clue": "Fruta / Pequeno fruto vermelho com cabinho"
+  },
+  {
+    "word": "KIWI",
+    "clue": "Fruta / Polpa verde com sementes escuras"
+  },
+  {
+    "word": "ACAI",
+    "clue": "Fruta / Polpa roxa muito usada em tigelas"
+  },
+  {
+    "word": "CAJU",
+    "clue": "Fruta / Parte carnosa de uma castanha"
+  },
+  {
+    "word": "ACEROLA",
+    "clue": "Fruta / Pequeno fruto rico em vitamina C"
+  },
+  {
+    "word": "JABUTICABA",
+    "clue": "Fruta / Fruto escuro que nasce no tronco"
+  },
+  {
+    "word": "PITANGA",
+    "clue": "Fruta / Pequeno fruto sulcado e avermelhado"
+  },
+  {
+    "word": "GRAVIOLA",
+    "clue": "Fruta / Fruto tropical de polpa branca"
+  },
+  {
+    "word": "CARAMBOLA",
+    "clue": "Fruta / Fruto amarelo em formato estrelado"
+  },
+  {
+    "word": "MARACUJA",
+    "clue": "Fruta / Fruto azedo usado em sucos"
+  },
+  {
+    "word": "TANGERINA",
+    "clue": "Fruta / Cit rico facil de descascar"
+  },
+  {
+    "word": "LIMAO",
+    "clue": "Fruta / Cit rico verde de sabor acido"
+  },
+  {
+    "word": "COCO",
+    "clue": "Fruta / Fruto com agua e polpa branca"
+  },
+  {
+    "word": "FIGO",
+    "clue": "Fruta / Fruto macio de pequenas sementes"
+  },
+  {
+    "word": "ROMA",
+    "clue": "Fruta / Fruto cheio de sementes vermelhas"
+  },
+  {
+    "word": "DAMASCO",
+    "clue": "Fruta / Fruto alaranjado de origem asiatica"
+  },
+  {
+    "word": "CACHORRO",
+    "clue": "Animal / Mamifero domestico companheiro"
+  },
+  {
+    "word": "GATO",
+    "clue": "Animal / Felino domestico independente"
+  },
+  {
+    "word": "CAVALO",
+    "clue": "Animal / Mamifero usado em montaria"
+  },
+  {
+    "word": "VACA",
+    "clue": "Animal / Femea bovina que produz leite"
+  },
+  {
+    "word": "PORCO",
+    "clue": "Animal / Mamifero criado em granjas"
+  },
+  {
+    "word": "OVELHA",
+    "clue": "Animal / Mamifero que fornece la"
+  },
+  {
+    "word": "CABRA",
+    "clue": "Animal / Mamifero conhecido por escalar rochas"
+  },
+  {
+    "word": "COELHO",
+    "clue": "Animal / Mamifero de orelhas compridas"
+  },
+  {
+    "word": "HAMSTER",
+    "clue": "Animal / Pequeno roedor criado como pet"
+  },
+  {
+    "word": "ESQUILO",
+    "clue": "Animal / Roedor que guarda sementes"
+  },
+  {
+    "word": "RAPOSA",
+    "clue": "Animal / Canideo de cauda volumosa"
+  },
+  {
+    "word": "LOBO",
+    "clue": "Animal / Canideo que vive em alcateias"
+  },
+  {
+    "word": "LEAO",
+    "clue": "Animal / Felino conhecido pela juba"
+  },
+  {
+    "word": "TIGRE",
+    "clue": "Animal / Felino com listras escuras"
+  },
+  {
+    "word": "ONCA",
+    "clue": "Animal / Grande felino das Americas"
+  },
+  {
+    "word": "PANTERA",
+    "clue": "Animal / Felino de pelagem geralmente escura"
+  },
+  {
+    "word": "GUEPARDO",
+    "clue": "Animal / Felino terrestre muito veloz"
+  },
+  {
+    "word": "ELEFANTE",
+    "clue": "Animal / Mamifero de tromba longa"
+  },
+  {
+    "word": "GIRAFA",
+    "clue": "Animal / Mamifero de pescoco muito comprido"
+  },
+  {
+    "word": "ZEBRA",
+    "clue": "Animal / Equino africano de listras"
+  },
+  {
+    "word": "RINOCERONTE",
+    "clue": "Animal / Mamifero de chifre nasal"
+  },
+  {
+    "word": "HIPOPOTAMO",
+    "clue": "Animal / Mamifero semiaquatico de grande porte"
+  },
+  {
+    "word": "MACACO",
+    "clue": "Animal / Primata que vive em arvores"
+  },
+  {
+    "word": "GORILA",
+    "clue": "Animal / Grande primata de pelos escuros"
+  },
+  {
+    "word": "CHIMPANZE",
+    "clue": "Animal / Primata conhecido por ferramentas"
+  },
+  {
+    "word": "URSO",
+    "clue": "Animal / Mamifero robusto que hiberna"
+  },
+  {
+    "word": "PANDA",
+    "clue": "Animal / Urso que se alimenta de bambu"
+  },
+  {
+    "word": "CANGURU",
+    "clue": "Animal / Marsupial que salta e tem bolsa"
+  },
+  {
+    "word": "COALA",
+    "clue": "Animal / Marsupial australiano que come eucalipto"
+  },
+  {
+    "word": "AGUIA",
+    "clue": "Ave / Ave de rapina com visao aguçada"
+  },
+  {
+    "word": "FALCAO",
+    "clue": "Ave / Predador alado de voo veloz"
+  },
+  {
+    "word": "CORUJA",
+    "clue": "Ave / Cacadora noturna de cabeca giratoria"
+  },
+  {
+    "word": "PAPAGAIO",
+    "clue": "Ave / Ave tropical capaz de imitar sons"
+  },
+  {
+    "word": "ARARA",
+    "clue": "Ave / Ave colorida de bico forte"
+  },
+  {
+    "word": "TUCANO",
+    "clue": "Ave / Ave de bico grande e colorido"
+  },
+  {
+    "word": "PAVAO",
+    "clue": "Ave / Macho com cauda ornamental"
+  },
+  {
+    "word": "GALINHA",
+    "clue": "Ave / Ave domestica que poe ovos"
+  },
+  {
+    "word": "GALO",
+    "clue": "Ave / Macho da ave do galinheiro"
+  },
+  {
+    "word": "PATO",
+    "clue": "Ave / Ave aquatica de bico achatado"
+  },
+  {
+    "word": "GANSO",
+    "clue": "Ave / Ave aquatica de pescoço longo"
+  },
+  {
+    "word": "CISNE",
+    "clue": "Ave / Ave aquatica de pescoço curvo"
+  },
+  {
+    "word": "FLAMINGO",
+    "clue": "Ave / Ave de pernas longas e plumagem rosada"
+  },
+  {
+    "word": "PINGUIM",
+    "clue": "Ave / Ave marinha que nao voa"
+  },
+  {
+    "word": "AVESTRUZ",
+    "clue": "Ave / Maior ave existente atualmente"
+  },
+  {
+    "word": "BEIJAFLOR",
+    "clue": "Ave / Pequena ave que visita flores"
+  },
+  {
+    "word": "ANDORINHA",
+    "clue": "Ave / Ave migratoria de voo agil"
+  },
+  {
+    "word": "SABIA",
+    "clue": "Ave / Ave brasileira de canto melodioso"
+  },
+  {
+    "word": "CANARIO",
+    "clue": "Ave / Pequena ave de canto melodioso"
+  },
+  {
+    "word": "PARDAL",
+    "clue": "Ave / Ave urbana muito comum"
+  },
+  {
+    "word": "POMBO",
+    "clue": "Ave / Ave frequente em pracas"
+  },
+  {
+    "word": "GRALHA",
+    "clue": "Ave / Ave inteligente de plumagem escura"
+  },
+  {
+    "word": "URUBU",
+    "clue": "Ave / Ave que se alimenta de carcaças"
+  },
+  {
+    "word": "CONDOR",
+    "clue": "Ave / Grande ave planadora dos Andes"
+  },
+  {
+    "word": "PELICANO",
+    "clue": "Ave / Ave aquatica com bolsa no bico"
+  },
+  {
+    "word": "TUBARAO",
+    "clue": "Animal marinho / Peixe predador de varias fileiras dentarias"
+  },
+  {
+    "word": "BALEIA",
+    "clue": "Animal marinho / Mamifero gigante dos oceanos"
+  },
+  {
+    "word": "GOLFINHO",
+    "clue": "Animal marinho / Mamifero aquatico muito sociavel"
+  },
+  {
+    "word": "ORCA",
+    "clue": "Animal marinho / Cetaceo predador de grande porte"
+  },
+  {
+    "word": "POLVO",
+    "clue": "Animal marinho / Molusco com oito bracos"
+  },
+  {
+    "word": "LULA",
+    "clue": "Animal marinho / Molusco com tentaculos compridos"
+  },
+  {
+    "word": "CAMARAO",
+    "clue": "Animal marinho / Crustaceo pequeno muito consumido"
+  },
+  {
+    "word": "LAGOSTA",
+    "clue": "Animal marinho / Crustaceo de grandes antenas"
+  },
+  {
+    "word": "CARANGUEJO",
+    "clue": "Animal marinho / Crustaceo que anda de lado"
+  },
+  {
+    "word": "SIRI",
+    "clue": "Animal marinho / Crustaceo de carapaca achatada"
+  },
+  {
+    "word": "ESTRELA",
+    "clue": "Animal marinho / Invertebrado com bracos radiais"
+  },
+  {
+    "word": "AGUAVIVA",
+    "clue": "Animal marinho / Organismo gelatinoso que pode queimar"
+  },
+  {
+    "word": "TARTARUGA",
+    "clue": "Animal marinho / Reptil com casco protetor"
+  },
+  {
+    "word": "FOCA",
+    "clue": "Animal marinho / Mamifero costeiro de nadadeiras"
+  },
+  {
+    "word": "MORSA",
+    "clue": "Animal marinho / Mamifero com presas longas"
+  },
+  {
+    "word": "ATUM",
+    "clue": "Animal marinho / Peixe veloz de carne rosada"
+  },
+  {
+    "word": "SALMAO",
+    "clue": "Animal marinho / Peixe que migra para desovar"
+  },
+  {
+    "word": "SARDINHA",
+    "clue": "Animal marinho / Peixe pequeno vendido em conserva"
+  },
+  {
+    "word": "BORBOLETA",
+    "clue": "Inseto / Inseto alado de asas coloridas"
+  },
+  {
+    "word": "ABELHA",
+    "clue": "Inseto / Inseto que produz mel"
+  },
+  {
+    "word": "FORMIGA",
+    "clue": "Inseto / Inseto social que vive em colonias"
+  },
+  {
+    "word": "MOSQUITO",
+    "clue": "Inseto / Inseto voador que suga sangue"
+  },
+  {
+    "word": "MOSCA",
+    "clue": "Inseto / Inseto comum de voo rapido"
+  },
+  {
+    "word": "BARATA",
+    "clue": "Inseto / Inseto resistente de habitos noturnos"
+  },
+  {
+    "word": "BESOURO",
+    "clue": "Inseto / Inseto com carapaca rigida"
+  },
+  {
+    "word": "JOANINHA",
+    "clue": "Inseto / Pequeno inseto com pintas"
+  },
+  {
+    "word": "GRILO",
+    "clue": "Inseto / Inseto conhecido pelo canto noturno"
+  },
+  {
+    "word": "GAFANHOTO",
+    "clue": "Inseto / Inseto saltador que come plantas"
+  },
+  {
+    "word": "CIGARRA",
+    "clue": "Inseto / Inseto que produz som estridente"
+  },
+  {
+    "word": "LIBELULA",
+    "clue": "Inseto / Inseto de voo agil perto da agua"
+  },
+  {
+    "word": "VAGALUME",
+    "clue": "Inseto / Inseto que emite luz no escuro"
+  },
+  {
+    "word": "LOUVADEUS",
+    "clue": "Inseto / Cacador com patas dianteiras dobradas"
+  },
+  {
+    "word": "CUPIM",
+    "clue": "Inseto / Inseto que consome madeira"
+  },
+  {
+    "word": "PULGA",
+    "clue": "Inseto / Parasita pequeno que salta"
+  },
+  {
+    "word": "PIOLHO",
+    "clue": "Inseto / Parasita que vive entre cabelos"
+  },
+  {
+    "word": "LAGARTA",
+    "clue": "Inseto / Fase jovem de uma borboleta"
+  },
+  {
+    "word": "VESPA",
+    "clue": "Inseto / Inseto com ferrão e cintura fina"
+  },
+  {
+    "word": "MARIMBONDO",
+    "clue": "Inseto / Vespa social que constroi ninhos"
+  },
+  {
+    "word": "COMPUTADOR",
+    "clue": "Tecnologia / Maquina para processar dados"
+  },
+  {
+    "word": "NOTEBOOK",
+    "clue": "Tecnologia / Computador portatil com tela integrada"
+  },
+  {
+    "word": "TECLADO",
+    "clue": "Tecnologia / Periferico usado para digitar"
+  },
+  {
+    "word": "MONITOR",
+    "clue": "Tecnologia / Tela que exibe imagens"
+  },
+  {
+    "word": "MOUSE",
+    "clue": "Tecnologia / Dispositivo apontador de mesa"
+  },
+  {
+    "word": "IMPRESSORA",
+    "clue": "Tecnologia / Equipamento que coloca arquivos no papel"
+  },
+  {
+    "word": "SCANNER",
+    "clue": "Tecnologia / Aparelho que digitaliza documentos"
+  },
+  {
+    "word": "ROTEADOR",
+    "clue": "Tecnologia / Equipamento que distribui conexao de rede"
+  },
+  {
+    "word": "MODEM",
+    "clue": "Tecnologia / Dispositivo de acesso a internet"
+  },
+  {
+    "word": "SERVIDOR",
+    "clue": "Tecnologia / Computador que oferece servicos"
+  },
+  {
+    "word": "PROCESSADOR",
+    "clue": "Tecnologia / Chip central de calculos"
+  },
+  {
+    "word": "MEMORIA",
+    "clue": "Tecnologia / Componente que guarda dados temporarios"
+  },
+  {
+    "word": "BATERIA",
+    "clue": "Tecnologia / Fonte recarregavel de energia"
+  },
+  {
+    "word": "CAMERA",
+    "clue": "Tecnologia / Dispositivo que registra imagens"
+  },
+  {
+    "word": "MICROFONE",
+    "clue": "Tecnologia / Equipamento que capta sons"
+  },
+  {
+    "word": "FONE",
+    "clue": "Tecnologia / Acessorio para ouvir audio"
+  },
+  {
+    "word": "ALTOFALANTE",
+    "clue": "Tecnologia / Dispositivo que reproduz som"
+  },
+  {
+    "word": "TABLET",
+    "clue": "Tecnologia / Dispositivo movel com tela sensivel"
+  },
+  {
+    "word": "CELULAR",
+    "clue": "Tecnologia / Telefone inteligente de bolso"
+  },
+  {
+    "word": "SMARTWATCH",
+    "clue": "Tecnologia / Relogio com funcoes digitais"
+  },
+  {
+    "word": "PENDRIVE",
+    "clue": "Tecnologia / Armazenamento portatil USB"
+  },
+  {
+    "word": "HDEXTERNO",
+    "clue": "Tecnologia / Unidade portatil para arquivos"
+  },
+  {
+    "word": "NAVEGADOR",
+    "clue": "Tecnologia / Programa para acessar paginas"
+  },
+  {
+    "word": "APLICATIVO",
+    "clue": "Tecnologia / Programa instalado em dispositivo"
+  },
+  {
+    "word": "SENHA",
+    "clue": "Tecnologia / Codigo secreto de acesso"
+  },
+  {
+    "word": "ALGORITMO",
+    "clue": "Tecnologia / Sequencia de instrucoes para resolver tarefas"
+  },
+  {
+    "word": "ROBOTICA",
+    "clue": "Tecnologia / Area que desenvolve maquinas autonomas"
+  },
+  {
+    "word": "SATELITE",
+    "clue": "Tecnologia / Equipamento artificial em orbita"
+  },
+  {
+    "word": "DRONE",
+    "clue": "Tecnologia / Aeronave pequena controlada remotamente"
+  },
+  {
+    "word": "LASER",
+    "clue": "Tecnologia / Feixe luminoso concentrado"
+  },
+  {
+    "word": "MINECRAFT",
+    "clue": "Games / Jogo de blocos e construcao"
+  },
+  {
+    "word": "FORTNITE",
+    "clue": "Games / Batalha online com construcao"
+  },
+  {
+    "word": "ROBLOX",
+    "clue": "Games / Plataforma de jogos criados por usuarios"
+  },
+  {
+    "word": "VALORANT",
+    "clue": "Games / Tiro tatico competitivo em equipes"
+  },
+  {
+    "word": "OVERWATCH",
+    "clue": "Games / Combate em equipe com herois"
+  },
+  {
+    "word": "FREEFIRE",
+    "clue": "Games / Batalha mobile de sobrevivencia"
+  },
+  {
+    "word": "POKEMON",
+    "clue": "Games / Franquia de criaturas colecionaveis"
+  },
+  {
+    "word": "ZELDA",
+    "clue": "Games / Aventura fantastica em reino ficticio"
+  },
+  {
+    "word": "MARIO",
+    "clue": "Games / Encanador famoso dos videogames"
+  },
+  {
+    "word": "SONIC",
+    "clue": "Games / Ouriço azul conhecido pela velocidade"
+  },
+  {
+    "word": "TETRIS",
+    "clue": "Games / Quebra cabeca com pecas geometricas"
+  },
+  {
+    "word": "PACMAN",
+    "clue": "Games / Classico de labirinto e perseguicao"
+  },
+  {
+    "word": "FIFA",
+    "clue": "Games / Simulacao de futebol nos consoles"
+  },
+  {
+    "word": "MORTALKOMBAT",
+    "clue": "Games / Luta com golpes e finalizacoes"
+  },
+  {
+    "word": "RESIDENTEVIL",
+    "clue": "Games / Terror e sobrevivencia com zumbis"
+  },
+  {
+    "word": "GODOFWAR",
+    "clue": "Games / Aventura mitologica de um guerreiro"
+  },
+  {
+    "word": "HALO",
+    "clue": "Games / Ficcao cientifica com supersoldado"
+  },
+  {
+    "word": "DOOM",
+    "clue": "Games / Tiro em primeira pessoa contra demonios"
+  },
+  {
+    "word": "TITANIC",
+    "clue": "Filme / Romance tragico em navio historico"
+  },
+  {
+    "word": "AVATAR",
+    "clue": "Filme / Ficcao cientifica em lua distante"
+  },
+  {
+    "word": "GLADIADOR",
+    "clue": "Filme / Drama historico sobre arena romana"
+  },
+  {
+    "word": "MATRIX",
+    "clue": "Filme / Realidade simulada e inteligencia artificial"
+  },
+  {
+    "word": "BATMAN",
+    "clue": "Filme / Heroi mascarado de cidade sombria"
+  },
+  {
+    "word": "SUPERMAN",
+    "clue": "Filme / Heroi alienigena com capa"
+  },
+  {
+    "word": "HOMEMARANHA",
+    "clue": "Filme / Heroi que escala paredes"
+  },
+  {
+    "word": "JURASSICPARK",
+    "clue": "Filme / Parque com animais pre historicos"
+  },
+  {
+    "word": "INTERESTELAR",
+    "clue": "Filme / Viagem espacial em busca de mundos"
+  },
+  {
+    "word": "INCEPTION",
+    "clue": "Filme / Thriller sobre sonhos compartilhados"
+  },
+  {
+    "word": "FROZEN",
+    "clue": "Filme / Animacao de duas irmas e gelo"
+  },
+  {
+    "word": "SHREK",
+    "clue": "Filme / Ogro verde em conto de fadas"
+  },
+  {
+    "word": "TOYSTORY",
+    "clue": "Filme / Brinquedos que ganham vida"
+  },
+  {
+    "word": "CARS",
+    "clue": "Filme / Animacao sobre carros de corrida"
+  },
+  {
+    "word": "RATATOUILLE",
+    "clue": "Filme / Rato cozinheiro em restaurante frances"
+  },
+  {
+    "word": "JOKER",
+    "clue": "Filme / Drama sobre origem de vilao"
+  },
+  {
+    "word": "DUNA",
+    "clue": "Filme / Ficcao em planeta desértico"
+  },
+  {
+    "word": "OPPENHEIMER",
+    "clue": "Filme / Drama sobre criacao da bomba atomica"
+  },
+  {
+    "word": "BARBIE",
+    "clue": "Filme / Aventura inspirada em boneca famosa"
+  },
+  {
+    "word": "FRIENDS",
+    "clue": "Serie / Comedia sobre amigos em Nova York"
+  },
+  {
+    "word": "LOST",
+    "clue": "Serie / Sobreviventes de acidente em ilha"
+  },
+  {
+    "word": "DARK",
+    "clue": "Serie / Misterio temporal em cidade alema"
+  },
+  {
+    "word": "WEDNESDAY",
+    "clue": "Serie / Jovem sombria em escola peculiar"
+  },
+  {
+    "word": "BREAKINGBAD",
+    "clue": "Serie / Professor se envolve com crime"
+  },
+  {
+    "word": "THEOFFICE",
+    "clue": "Serie / Comedia em ambiente corporativo"
+  },
+  {
+    "word": "SHERLOCK",
+    "clue": "Serie / Detetive brilhante resolve enigmas"
+  },
+  {
+    "word": "VIKINGS",
+    "clue": "Serie / Guerreiros nordicos em expedicoes"
+  },
+  {
+    "word": "HOUSE",
+    "clue": "Serie / Medico diagnostica casos complexos"
+  },
+  {
+    "word": "GUITARRA",
+    "clue": "Instrumento / Cordas dedilhadas muito populares"
+  },
+  {
+    "word": "VIOLAO",
+    "clue": "Instrumento / Cordas acusticas de seis fios"
+  },
+  {
+    "word": "PIANO",
+    "clue": "Instrumento / Teclas que acionam martelos"
+  },
+  {
+    "word": "VIOLINO",
+    "clue": "Instrumento / Cordas friccionadas com arco"
+  },
+  {
+    "word": "VIOLA",
+    "clue": "Instrumento / Cordas semelhante ao violino"
+  },
+  {
+    "word": "VIOLONCELO",
+    "clue": "Instrumento / Cordas graves tocadas com arco"
+  },
+  {
+    "word": "CONTRABAIXO",
+    "clue": "Instrumento / Cordas graves de grandes dimensoes"
+  },
+  {
+    "word": "FLAUTA",
+    "clue": "Instrumento / Tubo de sopro com orificios"
+  },
+  {
+    "word": "CLARINETE",
+    "clue": "Instrumento / Sopro com palheta simples"
+  },
+  {
+    "word": "SAXOFONE",
+    "clue": "Instrumento / Sopro metalico de palheta"
+  },
+  {
+    "word": "TROMPETE",
+    "clue": "Instrumento / Metal agudo de bocal"
+  },
+  {
+    "word": "TROMBONE",
+    "clue": "Instrumento / Metal com vara deslizante"
+  },
+  {
+    "word": "TUBA",
+    "clue": "Instrumento / Metal de registro grave"
+  },
+  {
+    "word": "TAMBOR",
+    "clue": "Instrumento / Percussao tocada com baquetas"
+  },
+  {
+    "word": "PANDEIRO",
+    "clue": "Instrumento / Percussao com platinelas"
+  },
+  {
+    "word": "TAMBORIM",
+    "clue": "Instrumento / Pequena percussao do samba"
+  },
+  {
+    "word": "BERIMBAU",
+    "clue": "Instrumento / Arco musical da capoeira"
+  },
+  {
+    "word": "HARPA",
+    "clue": "Instrumento / Cordas dedilhadas em estrutura triangular"
+  },
+  {
+    "word": "FUTEBOL",
+    "clue": "Esporte / Modalidade coletiva com bola e gols"
+  },
+  {
+    "word": "BASQUETE",
+    "clue": "Esporte / Jogo de cesta e arremessos"
+  },
+  {
+    "word": "VOLEI",
+    "clue": "Esporte / Modalidade com rede e manchetes"
+  },
+  {
+    "word": "HANDEBOL",
+    "clue": "Esporte / Jogo coletivo com passes e gols"
+  },
+  {
+    "word": "TENIS",
+    "clue": "Esporte / Disputa com raquetes e rede"
+  },
+  {
+    "word": "NATACAO",
+    "clue": "Esporte / Provas realizadas dentro da agua"
+  },
+  {
+    "word": "CICLISMO",
+    "clue": "Esporte / Corridas e percursos sobre bicicleta"
+  },
+  {
+    "word": "ATLETISMO",
+    "clue": "Esporte / Corridas saltos e lancamentos"
+  },
+  {
+    "word": "GINASTICA",
+    "clue": "Esporte / Serie de movimentos corporais tecnicos"
+  },
+  {
+    "word": "JUDO",
+    "clue": "Esporte / Arte marcial de origem japonesa"
+  },
+  {
+    "word": "KARATE",
+    "clue": "Esporte / Luta japonesa com golpes"
+  },
+  {
+    "word": "BOXE",
+    "clue": "Esporte / Combate com luvas em ringue"
+  },
+  {
+    "word": "SURFE",
+    "clue": "Esporte / Deslizar sobre ondas do mar"
+  },
+  {
+    "word": "SKATE",
+    "clue": "Esporte / Manobras sobre prancha com rodas"
+  },
+  {
+    "word": "ESCALADA",
+    "clue": "Esporte / Subida por paredes ou rochas"
+  },
+  {
+    "word": "REMO",
+    "clue": "Esporte / Modalidade nautica em barco impulsionado a bracadas"
+  },
+  {
+    "word": "ESGRIMA",
+    "clue": "Esporte / Combate esportivo com laminas"
+  },
+  {
+    "word": "GOLFE",
+    "clue": "Esporte / Tacadas em direcao a pequenos buracos"
+  },
+  {
+    "word": "RUGBY",
+    "clue": "Esporte / Jogo coletivo com bola oval"
+  },
+  {
+    "word": "BEISEBOL",
+    "clue": "Esporte / Rebatidas e corridas entre bases"
+  },
+  {
+    "word": "SINFONIA",
+    "clue": "Musica / Composicao extensa para orquestra"
+  },
+  {
+    "word": "SAMBA",
+    "clue": "Musica / Ritmo brasileiro de forte percussao"
+  },
+  {
+    "word": "BOSSA",
+    "clue": "Musica / Estilo brasileiro de violao suave"
+  },
+  {
+    "word": "FORRO",
+    "clue": "Musica / Ritmo nordestino para dancar"
+  },
+  {
+    "word": "FREVO",
+    "clue": "Musica / Ritmo pernambucano acelerado"
+  },
+  {
+    "word": "PAGODE",
+    "clue": "Musica / Estilo popular derivado do samba"
+  },
+  {
+    "word": "SERTANEJO",
+    "clue": "Musica / Genero popular ligado ao interior"
+  },
+  {
+    "word": "ROCK",
+    "clue": "Musica / Genero marcado por guitarras"
+  },
+  {
+    "word": "JAZZ",
+    "clue": "Musica / Genero de improvisacao instrumental"
+  },
+  {
+    "word": "BLUES",
+    "clue": "Musica / Estilo ligado a tradicao afro-americana"
+  },
+  {
+    "word": "REGGAE",
+    "clue": "Musica / Ritmo jamaicano de contratempo"
+  },
+  {
+    "word": "FUNK",
+    "clue": "Musica / Genero urbano de batida marcada"
+  },
+  {
+    "word": "METAL",
+    "clue": "Musica / Vertente pesada do rock"
+  },
+  {
+    "word": "GOSPEL",
+    "clue": "Musica / Cancoes de tematica religiosa"
+  },
+  {
+    "word": "OPERA",
+    "clue": "Musica / Drama cantado com acompanhamento orquestral"
+  },
+  {
+    "word": "TANGO",
+    "clue": "Musica / Ritmo argentino de salao"
+  },
+  {
+    "word": "VALSA",
+    "clue": "Musica / Danca de compasso ternario"
+  },
+  {
+    "word": "MARACATU",
+    "clue": "Musica / Manifestacao percussiva pernambucana"
+  },
+  {
+    "word": "BRASIL",
+    "clue": "Pais / Nacao sul americana de lingua portuguesa"
+  },
+  {
+    "word": "ARGENTINA",
+    "clue": "Pais / Vizinho famoso pelo tango"
+  },
+  {
+    "word": "URUGUAI",
+    "clue": "Pais / Pequena nacao entre dois gigantes"
+  },
+  {
+    "word": "PARAGUAI",
+    "clue": "Pais / Vizinho sem litoral da America do Sul"
+  },
+  {
+    "word": "CHILE",
+    "clue": "Pais / Territorio longo junto ao Pacifico"
+  },
+  {
+    "word": "BOLIVIA",
+    "clue": "Pais / Nacao andina com duas capitais"
+  },
+  {
+    "word": "PERU",
+    "clue": "Pais / Terra de Machu Picchu"
+  },
+  {
+    "word": "EQUADOR",
+    "clue": "Pais / Nacao atravessada pela linha imaginaria"
+  },
+  {
+    "word": "COLOMBIA",
+    "clue": "Pais / Nacao sul americana do cafe"
+  },
+  {
+    "word": "VENEZUELA",
+    "clue": "Pais / Nacao caribenha rica em petroleo"
+  },
+  {
+    "word": "MEXICO",
+    "clue": "Pais / Nacao norte americana de cultura maia"
+  },
+  {
+    "word": "CANADA",
+    "clue": "Pais / Nacao extensa da America do Norte"
+  },
+  {
+    "word": "CUBA",
+    "clue": "Pais / Ilha caribenha de Havana"
+  },
+  {
+    "word": "JAMAICA",
+    "clue": "Pais / Ilha associada ao reggae"
+  },
+  {
+    "word": "PORTUGAL",
+    "clue": "Pais / Nacao europeia de lingua portuguesa"
+  },
+  {
+    "word": "ESPANHA",
+    "clue": "Pais / Nacao iberica de Madri"
+  },
+  {
+    "word": "FRANCA",
+    "clue": "Pais / Nacao europeia da Torre Eiffel"
+  },
+  {
+    "word": "ALEMANHA",
+    "clue": "Pais / Nacao europeia de Berlim"
+  },
+  {
+    "word": "ITALIA",
+    "clue": "Pais / Nacao europeia em forma de bota"
+  },
+  {
+    "word": "GRECIA",
+    "clue": "Pais / Berco de antigas cidades estado"
+  },
+  {
+    "word": "NORUEGA",
+    "clue": "Pais / Nacao nordica de fiordes"
+  },
+  {
+    "word": "SUECIA",
+    "clue": "Pais / Nacao escandinava de Estocolmo"
+  },
+  {
+    "word": "FINLANDIA",
+    "clue": "Pais / Nacao nordica de muitos lagos"
+  },
+  {
+    "word": "ISLANDIA",
+    "clue": "Pais / Ilha nordica de vulcoes e geleiras"
+  },
+  {
+    "word": "LISBOA",
+    "clue": "Cidade / Capital portuguesa junto ao Tejo"
+  },
+  {
+    "word": "MADRI",
+    "clue": "Cidade / Capital espanhola de grandes avenidas"
+  },
+  {
+    "word": "PARIS",
+    "clue": "Cidade / Capital francesa conhecida pela torre"
+  },
+  {
+    "word": "BERLIM",
+    "clue": "Cidade / Capital alema reunificada"
+  },
+  {
+    "word": "LONDRES",
+    "clue": "Cidade / Capital britanica junto ao Tâmisa"
+  },
+  {
+    "word": "DUBLIN",
+    "clue": "Cidade / Capital irlandesa de pubs tradicionais"
+  },
+  {
+    "word": "OSLO",
+    "clue": "Cidade / Capital norueguesa cercada por fiordes"
+  },
+  {
+    "word": "ESTOCOLMO",
+    "clue": "Cidade / Capital sueca sobre varias ilhas"
+  },
+  {
+    "word": "HELSINQUE",
+    "clue": "Cidade / Capital finlandesa no golfo"
+  },
+  {
+    "word": "ATENAS",
+    "clue": "Cidade / Capital grega da Acr opole"
+  },
+  {
+    "word": "CAIRO",
+    "clue": "Cidade / Capital egipcia junto ao Nilo"
+  },
+  {
+    "word": "NAIROBI",
+    "clue": "Cidade / Capital queniana na Africa oriental"
+  },
+  {
+    "word": "TOQUIO",
+    "clue": "Cidade / Capital japonesa muito populosa"
+  },
+  {
+    "word": "PEQUIM",
+    "clue": "Cidade / Capital chinesa de longa historia"
+  },
+  {
+    "word": "SEUL",
+    "clue": "Cidade / Capital sul coreana tecnologica"
+  },
+  {
+    "word": "BANGKOK",
+    "clue": "Cidade / Capital tailandesa de templos"
+  },
+  {
+    "word": "DELHI",
+    "clue": "Cidade / Metr opole indiana de grande porte"
+  },
+  {
+    "word": "CANBERRA",
+    "clue": "Cidade / Capital australiana planejada"
+  },
+  {
+    "word": "OTTAWA",
+    "clue": "Cidade / Capital canadense junto ao rio"
+  },
+  {
+    "word": "WASHINGTON",
+    "clue": "Cidade / Capital dos Estados Unidos"
+  },
+  {
+    "word": "BRASILIA",
+    "clue": "Cidade / Capital brasileira planejada"
+  },
+  {
+    "word": "SALVADOR",
+    "clue": "Cidade / Capital baiana de heranca colonial"
+  },
+  {
+    "word": "MANAUS",
+    "clue": "Cidade / Capital amazonense cercada por floresta"
+  },
+  {
+    "word": "MONTANHA",
+    "clue": "Natureza / Elevacao natural de grande altitude"
+  },
+  {
+    "word": "PLANICIE",
+    "clue": "Natureza / Area extensa de relevo pouco acidentado"
+  },
+  {
+    "word": "PLANALTO",
+    "clue": "Natureza / Superficie elevada com topos planos"
+  },
+  {
+    "word": "VALE",
+    "clue": "Natureza / Depressao entre elevacoes"
+  },
+  {
+    "word": "CAVERNA",
+    "clue": "Natureza / Cavidade natural em rocha"
+  },
+  {
+    "word": "CACHOEIRA",
+    "clue": "Natureza / Queda natural de agua"
+  },
+  {
+    "word": "CASCATA",
+    "clue": "Natureza / Queda de agua em degraus"
+  },
+  {
+    "word": "FLORESTA",
+    "clue": "Natureza / Grande conjunto de arvores"
+  },
+  {
+    "word": "SELVA",
+    "clue": "Natureza / Vegetacao densa de clima quente"
+  },
+  {
+    "word": "DESERTO",
+    "clue": "Natureza / Regiao muito seca e pouco povoada"
+  },
+  {
+    "word": "PANTANAL",
+    "clue": "Natureza / Planicie alagavel de grande biodiversidade"
+  },
+  {
+    "word": "CERRADO",
+    "clue": "Natureza / Bioma brasileiro de arvores retorcidas"
+  },
+  {
+    "word": "CAATINGA",
+    "clue": "Natureza / Bioma brasileiro de clima semi arido"
+  },
+  {
+    "word": "MANGUE",
+    "clue": "Natureza / Ecossistema costeiro de agua salobra"
+  },
+  {
+    "word": "PRAIA",
+    "clue": "Natureza / Faixa de areia junto ao mar"
+  },
+  {
+    "word": "ILHA",
+    "clue": "Natureza / Terra cercada por agua"
+  },
+  {
+    "word": "PENINSULA",
+    "clue": "Natureza / Terra cercada por agua em tres lados"
+  },
+  {
+    "word": "ARQUIPELAGO",
+    "clue": "Natureza / Conjunto de ilhas proximas"
+  },
+  {
+    "word": "VULCAO",
+    "clue": "Natureza / Abertura terrestre que expele magma"
+  },
+  {
+    "word": "GELEIRA",
+    "clue": "Natureza / Grande massa de gelo permanente"
+  },
+  {
+    "word": "CHUVA",
+    "clue": "Clima / Precipitacao de gotas de agua"
+  },
+  {
+    "word": "NEVE",
+    "clue": "Clima / Cristais de gelo que caem"
+  },
+  {
+    "word": "GRANIZO",
+    "clue": "Clima / Pedras de gelo precipitadas"
+  },
+  {
+    "word": "VENTANIA",
+    "clue": "Clima / Movimento muito forte do ar"
+  },
+  {
+    "word": "TEMPESTADE",
+    "clue": "Clima / Fenomeno com chuva e ventos intensos"
+  },
+  {
+    "word": "TROVAO",
+    "clue": "Clima / Som produzido por descarga eletrica"
+  },
+  {
+    "word": "RAIO",
+    "clue": "Clima / Descarga eletrica na atmosfera"
+  },
+  {
+    "word": "RELAMPAGO",
+    "clue": "Clima / Clar ao luminoso durante tempestades"
+  },
+  {
+    "word": "NEBLINA",
+    "clue": "Clima / Suspensao de goticulas perto do solo"
+  },
+  {
+    "word": "GEADA",
+    "clue": "Clima / Camada de gelo sobre superficies"
+  },
+  {
+    "word": "ORVALHO",
+    "clue": "Clima / Goticulas formadas durante a noite"
+  },
+  {
+    "word": "SECA",
+    "clue": "Clima / Periodo prolongado com pouca chuva"
+  },
+  {
+    "word": "CALOR",
+    "clue": "Clima / Temperatura elevada do ambiente"
+  },
+  {
+    "word": "FRIO",
+    "clue": "Clima / Temperatura baixa do ambiente"
+  },
+  {
+    "word": "UMIDADE",
+    "clue": "Clima / Quantidade de vapor presente no ar"
+  },
+  {
+    "word": "CICLONE",
+    "clue": "Clima / Sistema atmosferico de ventos giratorios"
+  },
+  {
+    "word": "FURACAO",
+    "clue": "Clima / Ciclone tropical muito intenso"
+  },
+  {
+    "word": "TORNADO",
+    "clue": "Clima / Coluna de ar em rotacao"
+  },
+  {
+    "word": "MONCAO",
+    "clue": "Clima / Estacao chuvosa sazonal em certas regioes"
+  },
+  {
+    "word": "BRISA",
+    "clue": "Clima / Vento leve e agradavel"
+  },
+  {
+    "word": "PLANETA",
+    "clue": "Astronomia / Corpo que orbita uma estrela"
+  },
+  {
+    "word": "GALAXIA",
+    "clue": "Astronomia / Conjunto imenso de estrelas"
+  },
+  {
+    "word": "NEBULOSA",
+    "clue": "Astronomia / Nuvem cosmica de gas e poeira"
+  },
+  {
+    "word": "COMETA",
+    "clue": "Astronomia / Corpo gelado com cauda luminosa"
+  },
+  {
+    "word": "ASTEROIDE",
+    "clue": "Astronomia / Pequeno corpo rochoso em orbita"
+  },
+  {
+    "word": "METEORO",
+    "clue": "Astronomia / Fenomeno luminoso ao entrar na atmosfera"
+  },
+  {
+    "word": "METEORITO",
+    "clue": "Astronomia / Fragmento espacial que atinge o solo"
+  },
+  {
+    "word": "SATURNO",
+    "clue": "Astronomia / Planeta famoso por seus aneis"
+  },
+  {
+    "word": "JUPITER",
+    "clue": "Astronomia / Maior planeta do sistema solar"
+  },
+  {
+    "word": "MARTE",
+    "clue": "Astronomia / Planeta conhecido como vermelho"
+  },
+  {
+    "word": "VENUS",
+    "clue": "Astronomia / Planeta muito brilhante no ceu"
+  },
+  {
+    "word": "MERCURIO",
+    "clue": "Astronomia / Planeta mais proximo do Sol"
+  },
+  {
+    "word": "URANO",
+    "clue": "Astronomia / Gigante gelado de eixo inclinado"
+  },
+  {
+    "word": "NETUNO",
+    "clue": "Astronomia / Planeta distante de cor azulada"
+  },
+  {
+    "word": "PLUTAO",
+    "clue": "Astronomia / Planeta anao do cintur ao distante"
+  },
+  {
+    "word": "ECLIPSE",
+    "clue": "Astronomia / Alinhamento que oculta um astro"
+  },
+  {
+    "word": "ORBITA",
+    "clue": "Astronomia / Trajetoria de um corpo celeste"
+  },
+  {
+    "word": "CORACAO",
+    "clue": "Corpo humano / Orgao que bombeia o sangue"
+  },
+  {
+    "word": "PULMAO",
+    "clue": "Corpo humano / Orgao responsavel pelas trocas gasosas"
+  },
+  {
+    "word": "FIGADO",
+    "clue": "Corpo humano / Orgao que metaboliza substancias"
+  },
+  {
+    "word": "CEREBRO",
+    "clue": "Corpo humano / Centro de controle do organismo"
+  },
+  {
+    "word": "ESTOMAGO",
+    "clue": "Corpo humano / Orgao que inicia digestao"
+  },
+  {
+    "word": "INTESTINO",
+    "clue": "Corpo humano / Tubo responsavel por absorcao"
+  },
+  {
+    "word": "PANCREAS",
+    "clue": "Corpo humano / Orgao que produz insulina"
+  },
+  {
+    "word": "BACO",
+    "clue": "Corpo humano / Orgao ligado a defesa sanguinea"
+  },
+  {
+    "word": "ESOFAGO",
+    "clue": "Corpo humano / Tubo que conduz alimento"
+  },
+  {
+    "word": "TRAQUEIA",
+    "clue": "Corpo humano / Canal que leva ar aos pulmoes"
+  },
+  {
+    "word": "LARINGE",
+    "clue": "Corpo humano / Estrutura que abriga as cordas vocais"
+  },
+  {
+    "word": "FARINGE",
+    "clue": "Corpo humano / Regiao comum aos sistemas respiratorio e digestivo"
+  },
+  {
+    "word": "COSTELA",
+    "clue": "Corpo humano / Osso que protege o torax"
+  },
+  {
+    "word": "COLUNA",
+    "clue": "Corpo humano / Estrutura ossea das costas"
+  },
+  {
+    "word": "CRANIO",
+    "clue": "Corpo humano / Caixa ossea que protege o encefalo"
+  },
+  {
+    "word": "FEMUR",
+    "clue": "Corpo humano / Osso mais longo do corpo"
+  },
+  {
+    "word": "TIBIA",
+    "clue": "Corpo humano / Osso anterior da perna"
+  },
+  {
+    "word": "PATELA",
+    "clue": "Corpo humano / Osso localizado no joelho"
+  },
+  {
+    "word": "MANDIBULA",
+    "clue": "Corpo humano / Osso movel da parte inferior da face"
+  },
+  {
+    "word": "PROFESSOR",
+    "clue": "Profissao / Profissional que ensina estudantes"
+  },
+  {
+    "word": "MEDICO",
+    "clue": "Profissao / Profissional que diagnostica e trata"
+  },
+  {
+    "word": "ENFERMEIRO",
+    "clue": "Profissao / Profissional que presta cuidados clinicos"
+  },
+  {
+    "word": "DENTISTA",
+    "clue": "Profissao / Profissional que cuida da saude bucal"
+  },
+  {
+    "word": "ADVOGADO",
+    "clue": "Profissao / Profissional que atua na defesa juridica"
+  },
+  {
+    "word": "JUIZ",
+    "clue": "Profissao / Autoridade que decide processos"
+  },
+  {
+    "word": "POLICIAL",
+    "clue": "Profissao / Agente responsavel pela seguranca publica"
+  },
+  {
+    "word": "BOMBEIRO",
+    "clue": "Profissao / Profissional que combate incendios"
+  },
+  {
+    "word": "MOTORISTA",
+    "clue": "Profissao / Pessoa que conduz veiculos profissionalmente"
+  },
+  {
+    "word": "PILOTO",
+    "clue": "Profissao / Profissional que conduz aeronaves"
+  },
+  {
+    "word": "COZINHEIRO",
+    "clue": "Profissao / Profissional que prepara refeicoes"
+  },
+  {
+    "word": "GARCOM",
+    "clue": "Profissao / Atendente que serve mesas"
+  },
+  {
+    "word": "PEDREIRO",
+    "clue": "Profissao / Profissional que ergue construcoes"
+  },
+  {
+    "word": "ELETRICISTA",
+    "clue": "Profissao / Profissional que instala circuitos"
+  },
+  {
+    "word": "ENCANADOR",
+    "clue": "Profissao / Profissional que conserta tubulacoes"
+  },
+  {
+    "word": "PINTOR",
+    "clue": "Profissao / Profissional que aplica tinta em superficies"
+  },
+  {
+    "word": "MECANICO",
+    "clue": "Profissao / Profissional que conserta maquinas e veiculos"
+  },
+  {
+    "word": "PROGRAMADOR",
+    "clue": "Profissao / Profissional que escreve codigo computacional"
+  },
+  {
+    "word": "DESIGNER",
+    "clue": "Profissao / Profissional que cria solucoes visuais"
+  },
+  {
+    "word": "ARQUITETO",
+    "clue": "Profissao / Profissional que projeta edificacoes"
+  },
+  {
+    "word": "ENGENHEIRO",
+    "clue": "Profissao / Profissional que desenvolve solucoes tecnicas"
+  },
+  {
+    "word": "JORNALISTA",
+    "clue": "Profissao / Profissional que apura e noticia fatos"
+  },
+  {
+    "word": "FOTOGRAFO",
+    "clue": "Profissao / Profissional que registra imagens"
+  },
+  {
+    "word": "ATOR",
+    "clue": "Profissao / Artista que interpreta personagens"
+  },
+  {
+    "word": "CANTOR",
+    "clue": "Profissao / Artista que interpreta cancoes"
+  },
+  {
+    "word": "CADEIRA",
+    "clue": "Objeto / Assento individual com encosto"
+  },
+  {
+    "word": "MESA",
+    "clue": "Objeto / Movel com tampo de apoio"
+  },
+  {
+    "word": "SOFA",
+    "clue": "Objeto / Assento estofado para varias pessoas"
+  },
+  {
+    "word": "CAMA",
+    "clue": "Objeto / Movel usado para dormir"
+  },
+  {
+    "word": "ARMARIO",
+    "clue": "Objeto / Movel fechado para guardar itens"
+  },
+  {
+    "word": "GAVETA",
+    "clue": "Objeto / Compartimento deslizante de movel"
+  },
+  {
+    "word": "ESPELHO",
+    "clue": "Objeto / Superficie que reflete imagens"
+  },
+  {
+    "word": "RELOGIO",
+    "clue": "Objeto / Instrumento que indica as horas"
+  },
+  {
+    "word": "LAMPADA",
+    "clue": "Objeto / Fonte artificial de iluminacao"
+  },
+  {
+    "word": "ABAJUR",
+    "clue": "Objeto / Luminaria usada sobre mesas"
+  },
+  {
+    "word": "CORTINA",
+    "clue": "Objeto / Peca de tecido que cobre janelas"
+  },
+  {
+    "word": "TAPETE",
+    "clue": "Objeto / Revestimento textil para o piso"
+  },
+  {
+    "word": "ALMOFADA",
+    "clue": "Objeto / Acessorio macio para apoio"
+  },
+  {
+    "word": "TRAVESSEIRO",
+    "clue": "Objeto / Apoio macio para a cabeca"
+  },
+  {
+    "word": "COBERTOR",
+    "clue": "Objeto / Tecido usado para aquecer"
+  },
+  {
+    "word": "TOALHA",
+    "clue": "Objeto / Tecido absorvente para secagem"
+  },
+  {
+    "word": "BALDE",
+    "clue": "Objeto / Recipiente com alca para liquidos"
+  },
+  {
+    "word": "VASSOURA",
+    "clue": "Objeto / Utensilio para varrer o chao"
+  },
+  {
+    "word": "RODO",
+    "clue": "Objeto / Utensilio que remove agua do piso"
+  },
+  {
+    "word": "PENEIRA",
+    "clue": "Objeto / Utensilio que separa particulas"
+  },
+  {
+    "word": "TESOURA",
+    "clue": "Objeto / Ferramenta manual de duas laminas"
+  },
+  {
+    "word": "ALICATE",
+    "clue": "Objeto / Ferramenta usada para apertar ou cortar"
+  },
+  {
+    "word": "MARTELO",
+    "clue": "Objeto / Ferramenta de impacto com cabo"
+  },
+  {
+    "word": "CHAVE",
+    "clue": "Objeto / Ferramenta para apertar parafusos"
+  },
+  {
+    "word": "FURADEIRA",
+    "clue": "Objeto / Ferramenta eletrica para fazer furos"
+  },
+  {
+    "word": "CARRO",
+    "clue": "Transporte / Veiculo terrestre de passeio"
+  },
+  {
+    "word": "MOTO",
+    "clue": "Transporte / Veiculo de duas rodas com motor"
+  },
+  {
+    "word": "BICICLETA",
+    "clue": "Transporte / Veiculo movido por pedais"
+  },
+  {
+    "word": "ONIBUS",
+    "clue": "Transporte / Veiculo coletivo de passageiros"
+  },
+  {
+    "word": "CAMINHAO",
+    "clue": "Transporte / Veiculo pesado para cargas"
+  },
+  {
+    "word": "TRATOR",
+    "clue": "Transporte / Maquina agricola de tracao"
+  },
+  {
+    "word": "AMBULANCIA",
+    "clue": "Transporte / Veiculo de atendimento medico"
+  },
+  {
+    "word": "TAXI",
+    "clue": "Transporte / Carro de transporte individual pago"
+  },
+  {
+    "word": "METRO",
+    "clue": "Transporte / Trem urbano de alta capacidade"
+  },
+  {
+    "word": "TREM",
+    "clue": "Transporte / Veiculo ferroviario de passageiros ou carga"
+  },
+  {
+    "word": "BONDE",
+    "clue": "Transporte / Veiculo urbano sobre trilhos"
+  },
+  {
+    "word": "NAVIO",
+    "clue": "Transporte / Embarcacao de grande porte"
+  },
+  {
+    "word": "BARCO",
+    "clue": "Transporte / Embarcacao de pequeno porte"
+  },
+  {
+    "word": "LANCHA",
+    "clue": "Transporte / Embarcacao motorizada de recreio"
+  },
+  {
+    "word": "BALSA",
+    "clue": "Transporte / Embarcacao para travessias curtas"
+  },
+  {
+    "word": "AVIAO",
+    "clue": "Transporte / Aeronave de asas fixas"
+  },
+  {
+    "word": "HELICOPTERO",
+    "clue": "Transporte / Aeronave com rotor superior"
+  },
+  {
+    "word": "FOGUETE",
+    "clue": "Transporte / Veiculo impulsionado para o espaco"
+  },
+  {
+    "word": "PLANADOR",
+    "clue": "Transporte / Aeronave sem motor em voo"
+  },
+  {
+    "word": "SUBMARINO",
+    "clue": "Transporte / Embarcacao que navega submersa"
+  },
+  {
+    "word": "CAMISETA",
+    "clue": "Roupa / Peca leve de manga curta"
+  },
+  {
+    "word": "CAMISA",
+    "clue": "Roupa / Peca com gola e botoes"
+  },
+  {
+    "word": "CALCA",
+    "clue": "Roupa / Peca que cobre as pernas"
+  },
+  {
+    "word": "BERMUDA",
+    "clue": "Roupa / Peca curta para as pernas"
+  },
+  {
+    "word": "VESTIDO",
+    "clue": "Roupa / Peca unica usada no corpo"
+  },
+  {
+    "word": "SAIA",
+    "clue": "Roupa / Peca que cobre a cintura e pernas"
+  },
+  {
+    "word": "JAQUETA",
+    "clue": "Roupa / Agasalho curto com abertura frontal"
+  },
+  {
+    "word": "CASACO",
+    "clue": "Roupa / Agasalho usado em dias frios"
+  },
+  {
+    "word": "BLUSA",
+    "clue": "Roupa / Peca de tecido para o tronco"
+  },
+  {
+    "word": "SUETER",
+    "clue": "Roupa / Agasalho de malha"
+  },
+  {
+    "word": "MOLETOM",
+    "clue": "Roupa / Agasalho macio geralmente com capuz"
+  },
+  {
+    "word": "PALETO",
+    "clue": "Roupa / Parte superior de traje formal"
+  },
+  {
+    "word": "TERNO",
+    "clue": "Roupa / Conjunto formal de duas ou tres pecas"
+  },
+  {
+    "word": "GRAVATA",
+    "clue": "Roupa / Acessorio usado junto ao colarinho"
+  },
+  {
+    "word": "CINTO",
+    "clue": "Roupa / Faixa que ajusta a cintura"
+  },
+  {
+    "word": "MEIA",
+    "clue": "Roupa / Peca que cobre os pes"
+  },
+  {
+    "word": "SAPATO",
+    "clue": "Roupa / Calcado fechado de uso cotidiano"
+  },
+  {
+    "word": "SANDALIA",
+    "clue": "Roupa / Calcado aberto preso por tiras"
+  },
+  {
+    "word": "CHINELO",
+    "clue": "Roupa / Calcado simples de sola leve"
+  },
+  {
+    "word": "ALEGRIA",
+    "clue": "Sentimento / Estado de contentamento e prazer"
+  },
+  {
+    "word": "TRISTEZA",
+    "clue": "Sentimento / Estado emocional de desanimo"
+  },
+  {
+    "word": "MEDO",
+    "clue": "Sentimento / Reacao diante de perigo percebido"
+  },
+  {
+    "word": "RAIVA",
+    "clue": "Sentimento / Emocao ligada a frustracao intensa"
+  },
+  {
+    "word": "AMOR",
+    "clue": "Sentimento / Afeto profundo por alguem"
+  },
+  {
+    "word": "ODIO",
+    "clue": "Sentimento / Aversao intensa por algo ou alguem"
+  },
+  {
+    "word": "SAUDADE",
+    "clue": "Sentimento / Falta sentida de pessoa ou momento"
+  },
+  {
+    "word": "ESPERANCA",
+    "clue": "Sentimento / Confianca em resultado positivo"
+  },
+  {
+    "word": "ANSIEDADE",
+    "clue": "Sentimento / Preocupacao intensa com o futuro"
+  },
+  {
+    "word": "CALMA",
+    "clue": "Sentimento / Estado de tranquilidade interior"
+  },
+  {
+    "word": "ORGULHO",
+    "clue": "Sentimento / Satisfacao por conquista ou qualidade"
+  },
+  {
+    "word": "VERGONHA",
+    "clue": "Sentimento / Desconforto diante de exposicao social"
+  },
+  {
+    "word": "CULPA",
+    "clue": "Sentimento / Peso por atitude considerada errada"
+  },
+  {
+    "word": "INVEJA",
+    "clue": "Sentimento / Desejo do que pertence a outro"
+  },
+  {
+    "word": "CIUME",
+    "clue": "Sentimento / Inseguranca diante de rival afetivo"
+  },
+  {
+    "word": "EMPATIA",
+    "clue": "Sentimento / Capacidade de compreender a vivencia alheia"
+  },
+  {
+    "word": "GRATIDAO",
+    "clue": "Sentimento / Reconhecimento por algo recebido"
+  },
+  {
+    "word": "ALIVIO",
+    "clue": "Sentimento / Sensacao apos fim de tensao"
+  },
+  {
+    "word": "SURPRESA",
+    "clue": "Sentimento / Reacao diante do inesperado"
+  },
+  {
+    "word": "CONFIANCA",
+    "clue": "Sentimento / Seguranca depositada em alguem"
+  },
+  {
+    "word": "ZEUS",
+    "clue": "Mitologia / Soberano dos deuses do Olimpo"
+  },
+  {
+    "word": "HERA",
+    "clue": "Mitologia / Deusa grega ligada ao casamento"
+  },
+  {
+    "word": "POSEIDON",
+    "clue": "Mitologia / Senhor grego dos mares"
+  },
+  {
+    "word": "ATENA",
+    "clue": "Mitologia / Deusa da sabedoria e estrategia"
+  },
+  {
+    "word": "ARES",
+    "clue": "Mitologia / Divindade grega da guerra"
+  },
+  {
+    "word": "APOLO",
+    "clue": "Mitologia / Deus ligado a musica e profecia"
+  },
+  {
+    "word": "ARTEMIS",
+    "clue": "Mitologia / Deusa grega da caça e lua"
+  },
+  {
+    "word": "AFRODITE",
+    "clue": "Mitologia / Deusa grega do amor e beleza"
+  },
+  {
+    "word": "HERMES",
+    "clue": "Mitologia / Mensageiro veloz dos deuses"
+  },
+  {
+    "word": "HEFESTO",
+    "clue": "Mitologia / Deus ferreiro do Olimpo"
+  },
+  {
+    "word": "HADES",
+    "clue": "Mitologia / Senhor grego do mundo subterraneo"
+  },
+  {
+    "word": "DIONISIO",
+    "clue": "Mitologia / Deus grego do vinho e teatro"
+  },
+  {
+    "word": "ODIN",
+    "clue": "Mitologia / Principal deus da tradicao nordica"
+  },
+  {
+    "word": "THOR",
+    "clue": "Mitologia / Deus nordico associado ao trovao"
+  },
+  {
+    "word": "LOKI",
+    "clue": "Mitologia / Figura nordica ligada a travessuras"
+  },
+  {
+    "word": "FREYA",
+    "clue": "Mitologia / Deusa nordica do amor e magia"
+  },
+  {
+    "word": "ANUBIS",
+    "clue": "Mitologia / Divindade egipcia com cabeca de chacal"
+  },
+  {
+    "word": "ISIS",
+    "clue": "Mitologia / Deusa egipcia de magia e maternidade"
+  },
+  {
+    "word": "DRAGAO",
+    "clue": "RPG / Criatura fantastica que cospe fogo"
+  },
+  {
+    "word": "ELFO",
+    "clue": "RPG / Ser fantastico de vida longa"
+  },
+  {
+    "word": "GOBLIN",
+    "clue": "RPG / Criatura pequena e astuta"
+  },
+  {
+    "word": "TROLL",
+    "clue": "RPG / Ser fantastico de grande forca"
+  },
+  {
+    "word": "GIGANTE",
+    "clue": "RPG / Humanoide de tamanho extraordinario"
+  },
+  {
+    "word": "UNICORNIO",
+    "clue": "RPG / Criatura semelhante a cavalo com chifre"
+  },
+  {
+    "word": "GRIFO",
+    "clue": "RPG / Criatura com corpo de leao e asas"
+  },
+  {
+    "word": "FENIX",
+    "clue": "RPG / Ave lendaria que renasce das cinzas"
+  },
+  {
+    "word": "CENTAURO",
+    "clue": "RPG / Ser mitico com corpo de cavalo"
+  },
+  {
+    "word": "MINOTAURO",
+    "clue": "RPG / Criatura com corpo humano e cabeca bovina"
+  },
+  {
+    "word": "BASILISCO",
+    "clue": "RPG / Reptil lendario de olhar mortal"
+  },
+  {
+    "word": "HIDRA",
+    "clue": "RPG / Monstro aquatico de varias cabecas"
+  },
+  {
+    "word": "VAMPIRO",
+    "clue": "RPG / Criatura noturna que bebe sangue"
+  },
+  {
+    "word": "ZUMBI",
+    "clue": "RPG / Morto reanimado em historias de terror"
+  },
+  {
+    "word": "LICH",
+    "clue": "RPG / Feiticeiro morto vivo de grande poder"
+  },
+  {
+    "word": "PALADINO",
+    "clue": "RPG / Guerreiro sagrado que protege inocentes"
+  },
+  {
+    "word": "BARDO",
+    "clue": "RPG / Aventureiro que usa arte e magia"
+  },
+  {
+    "word": "MAGO",
+    "clue": "RPG / Usuario de poderes arcanos"
+  },
+  {
+    "word": "GUERREIRO",
+    "clue": "RPG / Combatente especializado em armas"
+  },
+  {
+    "word": "FIREWALL",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "BACKUP",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "DOWNLOAD",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "UPLOAD",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "SOFTWARE",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "HARDWARE",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "FIRMWARE",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "BLUETOOTH",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "INTERNET",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "INTRANET",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "WEBSITE",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "WEBPAGE",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "DOMINIO",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "HOSPEDAGEM",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "NUVEM",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "CRIPTOGRAFIA",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "TOKEN",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "PIXEL",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "SENSOR",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "DISPLAY",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "TOUCHSCREEN",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "JOYSTICK",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "GAMEPAD",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "CONSOLE",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "HEADSET",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "WEBCAM",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "PLOTTER",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "GABINETE",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "PLACA",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "COOLER",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "VENTOINHA",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "CHIPSET",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "BIOS",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "UEFI",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "LINUX",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "WINDOWS",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "ANDROID",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "FIREFOX",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "CHROME",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "SAFARI",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "OPENSOURCE",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "DATABASE",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "PLANILHA",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "EDITOR",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "TERMINAL",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "SCRIPT",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "CODIGO",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "FONTE",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "COMPILADOR",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "DEBUGGER",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "JSON",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "PYTHON",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "JAVASCRIPT",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "RUBY",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "JAVA",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "KOTLIN",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "SWIFT",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "HTML",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "REACT",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "ANGULAR",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "DOCKER",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "GITHUB",
+    "clue": "Tecnologia / Recurso usado em sistemas digitais"
+  },
+  {
+    "word": "TERRARIA",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "STARDEW",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "CELESTE",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "HOLLOWKNIGHT",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "UNDERTALE",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "CUPHEAD",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "LIMBO",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "INSIDE",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "PORTAL",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "SKYRIM",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "FALLOUT",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "CYBERPUNK",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "WITCHER",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "DIABLO",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "DOFUS",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "RUNESCAPE",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "DOTA",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "APEXLEGENDS",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "PUBG",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "DESTINY",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "WARFRAME",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "ELDENRING",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "BLOODBORNE",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "DARKSOULS",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "SEKIRO",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "NIER",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "AUTOMATA",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "METROID",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "KIRBY",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "DONKEYKONG",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "YOSHI",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "SPLATOON",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "FIREEMBLEM",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "FINALFANTASY",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "SPYRO",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "RAYMAN",
+    "clue": "Games / Elemento conhecido do universo dos jogos"
+  },
+  {
+    "word": "CASABLANCA",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "PSICOSE",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "ROCKY",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "RAMBO",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "ALIEN",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "PREDADOR",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "TERMINATOR",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "ROBOCOP",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "TROIA",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "CORINGA",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "LOGAN",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "COCOUPA",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "WALL",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "PROCURANDO",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "NEMO",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "MONSTROS",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "ENCANTO",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "MOANA",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "MULAN",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "ALADDIN",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "HERCULES",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "TARZAN",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "BAMBI",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "DUMBO",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "PINOCCHIO",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "CINDERELA",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "RAPUNZEL",
+    "clue": "Filme / Obra audiovisual de ficcao"
+  },
+  {
+    "word": "LAMBADA",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "XOTE",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "XAXADO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "BAIAO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "TOADA",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "MODINHA",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "CHORO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "CHORINHO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "LUNDUM",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "CIRANDA",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "CARIMBO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "SIRIRI",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "CATIRA",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "GUARANIA",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "MILONGA",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "FLAMENCO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "FADO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "POLCA",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "BOLERO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "MERENGUE",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "SALSA",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "MAMBO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "CALIPSO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "TRANCE",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "TECHNO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "DISCO",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "SOUL",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "BLUESGRASS",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "COUNTRY",
+    "clue": "Musica / Genero ou forma musical reconhecida"
+  },
+  {
+    "word": "AGOGO",
+    "clue": "Instrumento / Objeto usado para produzir sons musicais"
+  },
+  {
+    "word": "CUICA",
+    "clue": "Instrumento / Objeto usado para produzir sons musicais"
+  },
+  {
+    "word": "RECO",
+    "clue": "Instrumento / Objeto usado para produzir sons musicais"
+  },
+  {
+    "word": "TRIANGULO",
+    "clue": "Instrumento / Objeto usado para produzir sons musicais"
+  },
+  {
+    "word": "CASTANHOLA",
+    "clue": "Instrumento / Objeto usado para produzir sons musicais"
+  },
+  {
+    "word": "AFEGANISTAO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ALBANIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ANDORRA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ANGOLA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ARMENIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "AUSTRIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "AZERBAIJAO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BAHAMAS",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BAHREIN",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BANGLADESH",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BARBADOS",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BELGICA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BELIZE",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BENIN",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BUTAO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BOTSUANA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BRUNEI",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BULGARIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "BURUNDI",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "CAMAROES",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "CAMBOJA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "CHADE",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "CHIPRE",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "CONGO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "CROACIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "DINAMARCA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "EGITO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ERITREIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ESLOVAQUIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ESLOVENIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ESTONIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ETIOPIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "FILIPINAS",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "GABAO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "GAMBIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "GEORGIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "GANA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "GRANADA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "GUATEMALA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "GUIANA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "HAITI",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "HONDURAS",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "HUNGRIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "IEMEN",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "INDIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "INDONESIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "IRAQUE",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "IRLANDA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ISRAEL",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "JAPAO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "JORDANIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "KAZAQUISTAO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "QUENIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "KUWAIT",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "LAOS",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "LIBANO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "LIBERIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "LIBIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "LITUANIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "LUXEMBURGO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "MADAGASCAR",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "MALASIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "MALDIVAS",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "MALI",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "MALTA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "MARROCOS",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "MAURICIO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "MOCAMBIQUE",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "MONGOLIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "NAMIBIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "NEPAL",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "NICARAGUA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "NIGER",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "NIGERIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "PAQUISTAO",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "PANAMA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "POLONIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "QATAR",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ROMENIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "RUANDA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "RUSSIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "SENEGAL",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "SERVIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "SINGAPURA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "SOMALIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "SUICA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "SURINAME",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "TAILANDIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "TANZANIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "TUNISIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "TURQUIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "UCRANIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "UGANDA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ZAMBIA",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "ZIMBABUE",
+    "clue": "Pais / Nacao reconhecida no mapa mundial"
+  },
+  {
+    "word": "AMSTERDA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "BARCELONA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "SEVILHA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "VALENCIA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "PORTO",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "COIMBRA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "FLORENCA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "VENEZA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "MILAO",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "NAPOLES",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "TURIM",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "GENEBRA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "ZURIQUE",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "PRAGA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "VIENA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "BUDAPESTE",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "VARSOVIA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "CRACOVIA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "MOSCOU",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "KIEV",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "ISTAMBUL",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "ANKARA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "DUBAI",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "DHABI",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "DOHA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "RIAD",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "JERUSALEM",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "AVIV",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "MUMBAI",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "CALCUTA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "BANGALORE",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "XANGAI",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "HONGKONG",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "OSAKA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "QUIOTO",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "HIROSHIMA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "JACARTA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "MANILA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "HANOI",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "SAIGON",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "KATMANDU",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "DHAKA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "CARACAS",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "QUITO",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "LIMA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "BOGOTA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "MEDELLIN",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "SANTIAGO",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "MONTEVIDEO",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "ASSUNCAO",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "CORDOBA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "ROSARIO",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "RECIFE",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "FORTALEZA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "NATAL",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "GOIANIA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "CUIABA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "CURITIBA",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "PORTOALEGRE",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "CAMPINAS",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "SANTOS",
+    "clue": "Cidade / Centro urbano conhecido por sua historia"
+  },
+  {
+    "word": "ESTUARIO",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "DELTA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "NASCENTE",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "CORREDEIRA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "RIACHO",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "RIBEIRAO",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "LAGOA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "LAGO",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "REPRESA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "AQUIFERO",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "PANTANO",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "BREJO",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "TURFEIRA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "OASIS",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "FALESIA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "ATOL",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "FIORDES",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "BAIA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "GOLFO",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "ESTREITO",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "CANION",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "DESFILADEIRO",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "CHAPADA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "SERRA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "CORDILHEIRA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "CUME",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "ENCOSTA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "CRATERA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "CALDEIRA",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "GEISER",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "TERMAL",
+    "clue": "Natureza / Elemento natural da paisagem terrestre"
+  },
+  {
+    "word": "ARIDEZ",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "TROPICAL",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "TEMPERADO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "POLAR",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "SUBTROPICAL",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "EQUATORIAL",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "MEDITERRANEO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "CONTINENTAL",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "MARITIMO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "ALISIO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "CUMULONIMBO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "CIRRUS",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "ESTRATO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "CUMULUS",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "FRONTAL",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "ANTICICLONE",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "PRESSAO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "TERMICA",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "INVERSAO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "BAROMETRO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "ANEMOMETRO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "PLUVIOMETRO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "HIGROMETRO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "TERMOMETRO",
+    "clue": "Clima / Condicao ou fenomeno atmosferico"
+  },
+  {
+    "word": "COSMOS",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "UNIVERSO",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "ASTRO",
+    "clue": "Astronomia / Corpo celeste luminoso ou opaco no universo"
+  },
+  {
+    "word": "CONSTELACAO",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "ZODIACO",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "SUPERNOVA",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "PULSAR",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "QUASAR",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "MAGNETAR",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "BURACONEGRO",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "EXOPLANETA",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "COSMOLOGIA",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "HELIOSFERA",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "ECLIPTICA",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "SOLSTICIO",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "EQUINOX",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "ZENITE",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "NADIR",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "APOGEU",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "PERIGEU",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "PERIELIO",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "AFELIO",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "ASTRONAUTA",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "TELESCOPIO",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "OBSERVATORIO",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "RADIACAO",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "GRAVIDADE",
+    "clue": "Astronomia / Objeto ou conceito do espaco"
+  },
+  {
+    "word": "ATOMO",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "MOLECULA",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "PROTON",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "ELETRON",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "NEUTRON",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "NEUTRINO",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "FOTON",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "QUARK",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "ISOTOPO",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "ELEMENTO",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "COMPOSTO",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  },
+  {
+    "word": "REACAO",
+    "clue": "Ciencia / Conceito estudado em areas cientificas"
+  }
+]

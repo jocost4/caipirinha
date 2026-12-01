@@ -133,6 +133,12 @@ func (d *DB) initSchema() error {
 		feature_key TEXT NOT NULL,
 		PRIMARY KEY(group_jid, feature_key)
 	);`)
+	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS word_game_decks (
+		deck_key TEXT PRIMARY KEY,
+		order_json TEXT NOT NULL,
+		deck_index INTEGER NOT NULL DEFAULT 0,
+		total_words INTEGER NOT NULL DEFAULT 0
+	);`)
 
 	if err := d.InitCobaltSchema(); err != nil {
 		return err
@@ -996,4 +1002,32 @@ func (d *DB) StealBankBalance(fromJID, toJID string, amount int) (int, error) {
 		return 0, err
 	}
 	return actualStolen, nil
+}
+
+// GetWordDeck loads a persisted shuffled word deck for a given key (e.g. groupJID|anagrama)
+func (d *DB) GetWordDeck(deckKey string) (orderJSON string, idx int, total int, found bool) {
+	if d == nil || d.sql == nil {
+		return "", 0, 0, false
+	}
+	err := d.sql.QueryRow(`SELECT order_json, deck_index, total_words FROM word_game_decks WHERE deck_key = ?`, deckKey).Scan(&orderJSON, &idx, &total)
+	if err != nil {
+		return "", 0, 0, false
+	}
+	return orderJSON, idx, total, true
+}
+
+// SaveWordDeck persists a shuffled word deck state so words never repeat across restarts
+func (d *DB) SaveWordDeck(deckKey, orderJSON string, idx, total int) error {
+	if d == nil || d.sql == nil {
+		return nil
+	}
+	_, err := d.sql.Exec(`
+		INSERT INTO word_game_decks (deck_key, order_json, deck_index, total_words)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(deck_key) DO UPDATE SET
+			order_json = excluded.order_json,
+			deck_index = excluded.deck_index,
+			total_words = excluded.total_words;
+	`, deckKey, orderJSON, idx, total)
+	return err
 }

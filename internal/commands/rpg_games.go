@@ -42,6 +42,19 @@ type WordItem struct {
 }
 
 
+var ptAccentReplacer = strings.NewReplacer(
+	"Á", "A", "À", "A", "Â", "A", "Ã", "A", "Ä", "A",
+	"É", "E", "È", "E", "Ê", "E", "Ë", "E",
+	"Í", "I", "Ì", "I", "Î", "I", "Ï", "I",
+	"Ó", "O", "Ò", "O", "Ô", "O", "Õ", "O", "Ö", "O",
+	"Ú", "U", "Ù", "U", "Û", "U", "Ü", "U",
+	"Ç", "C",
+)
+
+func normalizePTWord(s string) string {
+	return ptAccentReplacer.Replace(strings.ToUpper(strings.TrimSpace(s)))
+}
+
 func scrambleWord(s string) string {
 	runes := []rune(s)
 	for i := range runes {
@@ -142,7 +155,7 @@ func RegisterRPGGameCommands(r *Registry) {
 					return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Não há nenhum anagrama ativo no momento! Comece um com `%sanagrama`.", ctx.Config.Prefix))
 				}
 
-				guess := strings.ToUpper(strings.TrimSpace(ctx.Args[0]))
+				guess := normalizePTWord(ctx.Args[0])
 				if guess == sess.Original {
 					anagramMutex.Lock()
 					// Double check under lock to avoid TOCTOU double payout
@@ -178,8 +191,8 @@ func RegisterRPGGameCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("⏳ Já existe um anagrama rolando neste grupo!\n\n🔤 Embaralhada: *%s*\n💡 Dica: *%s*\n\nResponda com `%sanagrama [palavra]`!", sess.Scrambled, sess.Clue, ctx.Config.Prefix))
 			}
 
-			// Pick a random word
-			item := getRandomWordNoRepeat()
+			// Pick a random word from this group's non-repeating persisted deck
+			item, pos, total := getRandomWordNoRepeatForDeck(ctx.Storage, groupJID+"|anagrama")
 			scrambled := scrambleWord(item.Original)
 
 			newSess := &AnagramSession{
@@ -198,10 +211,11 @@ func RegisterRPGGameCommands(r *Registry) {
 				"Descubra a palavra correta antes de todo mundo!\n\n"+
 				"🔤 Letras: 👉 *%s* 👈\n"+
 				"💡 Categoria: _%s_\n"+
+				"📚 Rodada: *#%d/%d* (sem repetição)\n"+
 				"🎁 Recompensa: *+150 Moedas* 💰 | *+50 XP* ⭐\n"+
 				"\n────────────────────────────\n"+
 				"⏳ *Como responder:* Digite `%sanagrama [sua resposta]`",
-				scrambled, item.Clue, ctx.Config.Prefix)
+				scrambled, item.Clue, pos, total, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})
@@ -227,7 +241,7 @@ func RegisterRPGGameCommands(r *Registry) {
 
 			// If no session exists or user typed !forca novo / !forca reset
 			if !exists || (len(ctx.Args) > 0 && (ctx.Args[0] == "novo" || ctx.Args[0] == "reset")) {
-				item := getRandomWordNoRepeat()
+				item, _, _ := getRandomWordNoRepeatForDeck(ctx.Storage, groupJID+"|forca")
 				newSess := &HangmanSession{
 					Word:           item.Original,
 					Clue:           item.Clue,
