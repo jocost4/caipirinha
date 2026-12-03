@@ -107,6 +107,7 @@ func (d *DB) initSchema() error {
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_steal INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_robbed INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_bank_heist INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN pickaxe_level INTEGER DEFAULT 1;`)
 	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS marriages (
 		user1_jid TEXT NOT NULL,
 		user2_jid TEXT NOT NULL,
@@ -323,18 +324,19 @@ func (d *DB) GetWarnings(groupJID, userJID string) (int, error) {
 // User Economy & Leveling
 
 type UserData struct {
-	JID         string
-	Balance     int
-	BankBalance int
-	XP          int
-	Level       int
-	LastDaily   string
-	LastMine    int64
-	ShieldUntil int64
-	Aura        int
-	CustomTitle string
-	CrowbarUses int
-	HabeasUses  int
+	JID          string
+	Balance      int
+	BankBalance  int
+	XP           int
+	Level        int
+	LastDaily    string
+	LastMine     int64
+	ShieldUntil  int64
+	Aura         int
+	CustomTitle  string
+	CrowbarUses  int
+	HabeasUses   int
+	PickaxeLevel int
 }
 
 type MarriageInfo struct {
@@ -347,17 +349,55 @@ func (d *DB) GetUserEconomy(jid string) (*UserData, error) {
 	u.JID = jid
 	err := d.sql.QueryRow(`
 		SELECT balance, COALESCE(bank_balance, 0), xp, level, COALESCE(last_daily, ''), COALESCE(last_mine, 0), COALESCE(shield_until, 0),
-		       COALESCE(aura, 0), COALESCE(custom_title, ''), COALESCE(crowbar_uses, 0), COALESCE(habeas_uses, 0)
+		       COALESCE(aura, 0), COALESCE(custom_title, ''), COALESCE(crowbar_uses, 0), COALESCE(habeas_uses, 0), COALESCE(pickaxe_level, 1)
 		FROM users WHERE jid = ?
-	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine, &u.ShieldUntil, &u.Aura, &u.CustomTitle, &u.CrowbarUses, &u.HabeasUses)
+	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine, &u.ShieldUntil, &u.Aura, &u.CustomTitle, &u.CrowbarUses, &u.HabeasUses, &u.PickaxeLevel)
 	if err == sql.ErrNoRows {
-		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine, shield_until, aura, custom_title, crowbar_uses, habeas_uses) VALUES (?, 100, 0, 0, 1, '', 0, 0, 0, '', 0, 0)`, jid)
-		return &UserData{JID: jid, Balance: 100, BankBalance: 0, XP: 0, Level: 1, LastMine: 0}, nil
+		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine, shield_until, aura, custom_title, crowbar_uses, habeas_uses, pickaxe_level) VALUES (?, 100, 0, 0, 1, '', 0, 0, 0, '', 0, 0, 1)`, jid)
+		return &UserData{JID: jid, Balance: 100, BankBalance: 0, XP: 0, Level: 1, LastMine: 0, PickaxeLevel: 1}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	if u.PickaxeLevel < 1 {
+		u.PickaxeLevel = 1
+	}
 	return &u, nil
+}
+
+// UpgradePickaxe atomically deducts cost from wallet and increments pickaxe_level up to maxLevel.
+func (d *DB) UpgradePickaxe(jid string, cost int, maxLevel int) (int, int, error) {
+	if _, err := d.GetUserEconomy(jid); err != nil {
+		return 0, 0, err
+	}
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+
+	var bal, lvl int
+	if err := tx.QueryRow(`SELECT balance, COALESCE(pickaxe_level, 1) FROM users WHERE jid = ?`, jid).Scan(&bal, &lvl); err != nil {
+		return 0, 0, err
+	}
+	if lvl < 1 {
+		lvl = 1
+	}
+	if lvl >= maxLevel {
+		return lvl, bal, fmt.Errorf("picareta já está no nível máximo")
+	}
+	if bal < cost {
+		return lvl, bal, fmt.Errorf("saldo insuficiente")
+	}
+	newLvl := lvl + 1
+	newBal := bal - cost
+	if _, err := tx.Exec(`UPDATE users SET balance = ?, pickaxe_level = ? WHERE jid = ?`, newBal, newLvl, jid); err != nil {
+		return lvl, bal, err
+	}
+	if err := tx.Commit(); err != nil {
+		return lvl, bal, err
+	}
+	return newLvl, newBal, nil
 }
 
 // AddAura adds (or subtracts) aura points for a user and returns the new aura total

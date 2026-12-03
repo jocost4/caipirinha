@@ -167,15 +167,18 @@ func RegisterRPGGameCommands(r *Registry) {
 					delete(activeAnagrams, groupJID)
 					anagramMutex.Unlock()
 
-					rewardCoins := 150
-					rewardXP := 50
+					rewardCoins, rewardXP, isWeekend := ApplyWeekendBonus(60, 35)
 					userJID := ctx.EcoKey(ctx.Sender)
 					_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
 					_, newLevel, leveledUp, _ := ctx.Storage.AddXP(userJID, rewardXP)
 
 					_ = ctx.React("🎉")
-					msg := fmt.Sprintf("🎊 *PARABÉNS @%s!* 🎊\n\nVocê decifrou o anagrama!\n🔤 Palavra: *%s*\n\n🎁 Recompensas: +%d Moedas 💰 | +%d XP ⭐",
-						ctx.GetUserPhone(ctx.Sender), sess.Original, rewardCoins, rewardXP)
+					eventTag := ""
+					if isWeekend {
+						eventTag = "\n🔥 *Evento Fim de Semana (2x) ativo!*"
+					}
+					msg := fmt.Sprintf("🎊 *PARABÉNS @%s!* 🎊\n\nVocê decifrou o anagrama!\n🔤 Palavra: *%s*\n\n🎁 Recompensas: +%d Moedas 💰 | +%d XP ⭐%s",
+						ctx.GetUserPhone(ctx.Sender), sess.Original, rewardCoins, rewardXP, eventTag)
 					if leveledUp {
 						msg += fmt.Sprintf("\n🎖️ *SUBIU DE NÍVEL!* Você agora é Nível *%d* (%s)!", newLevel, GetMilitaryRank(newLevel))
 					}
@@ -207,15 +210,20 @@ func RegisterRPGGameCommands(r *Registry) {
 			anagramMutex.Unlock()
 
 			_ = ctx.React("🔤")
+			previewCoins, previewXP, isWeekend := ApplyWeekendBonus(60, 35)
+			eventTag := ""
+			if isWeekend {
+				eventTag = " _(🔥 2x Fim de Semana!)_"
+			}
 			msg := fmt.Sprintf("🧩 ─── *DESAFIO: ANAGRAMA* ─── 🧩\n\n"+
 				"Descubra a palavra correta antes de todo mundo!\n\n"+
 				"🔤 Letras: 👉 *%s* 👈\n"+
 				"💡 Categoria: _%s_\n"+
 				"📚 Rodada: *#%d/%d* (sem repetição)\n"+
-				"🎁 Recompensa: *+150 Moedas* 💰 | *+50 XP* ⭐\n"+
+				"🎁 Recompensa: *+%d Moedas* 💰 | *+%d XP* ⭐%s\n"+
 				"\n────────────────────────────\n"+
 				"⏳ *Como responder:* Digite `%sanagrama [sua resposta]`",
-				scrambled, item.Clue, pos, total, ctx.Config.Prefix)
+				scrambled, item.Clue, pos, total, previewCoins, previewXP, eventTag, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})
@@ -296,14 +304,17 @@ func RegisterRPGGameCommands(r *Registry) {
 					delete(activeHangmans, groupJID)
 					hangmanMutex.Unlock()
 
-					rewardCoins := 200
-					rewardXP := 70
+					rewardCoins, rewardXP, isWeekend := ApplyWeekendBonus(80, 45)
 					userJID := ctx.EcoKey(ctx.Sender)
 					_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
 					_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
 
 					_ = ctx.React("👑")
-					return ctx.ReplyQuoted(fmt.Sprintf("🎉 *GENIAL!* @%s acertou a palavra secreta na lata!\nPalavra: *%s*\n\n🎁 Recompensa: +%d Moedas | +%d XP", ctx.GetUserPhone(ctx.Sender), sess.Word, rewardCoins, rewardXP))
+					eventTag := ""
+					if isWeekend {
+						eventTag = " _(🔥 2x Fim de Semana!)_"
+					}
+					return ctx.ReplyQuoted(fmt.Sprintf("🎉 *GENIAL!* @%s acertou a palavra secreta na lata!\nPalavra: *%s*\n\n🎁 Recompensa: +%d Moedas | +%d XP%s", ctx.GetUserPhone(ctx.Sender), sess.Word, rewardCoins, rewardXP, eventTag))
 				}
 				sess.WrongGuesses++
 			} else {
@@ -338,14 +349,17 @@ func RegisterRPGGameCommands(r *Registry) {
 				delete(activeHangmans, groupJID)
 				hangmanMutex.Unlock()
 
-				rewardCoins := 180
-				rewardXP := 60
+				rewardCoins, rewardXP, isWeekend := ApplyWeekendBonus(70, 40)
 				userJID := ctx.EcoKey(ctx.Sender)
 				_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
 				_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
 
 				_ = ctx.React("🏆")
-				return ctx.ReplyQuoted(fmt.Sprintf("🎉 *VITÓRIA!* Todas as letras foram descobertas!\nPalavra: *%s*\n\n🎁 @%s e o grupo salvaram o enforcado! (+%d Moedas e +%d XP)", sess.Word, ctx.GetUserPhone(ctx.Sender), rewardCoins, rewardXP))
+				eventTag := ""
+				if isWeekend {
+					eventTag = " _(🔥 2x Fim de Semana!)_"
+				}
+				return ctx.ReplyQuoted(fmt.Sprintf("🎉 *VITÓRIA!* Todas as letras foram descobertas!\nPalavra: *%s*\n\n🎁 @%s e o grupo salvaram o enforcado! (+%d Moedas e +%d XP)%s", sess.Word, ctx.GetUserPhone(ctx.Sender), rewardCoins, rewardXP, eventTag))
 			}
 
 			// Check game over

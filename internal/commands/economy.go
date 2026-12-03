@@ -131,40 +131,64 @@ func RegisterEconomyCommands(r *Registry) {
 
 			_ = ctx.React("⛏️")
 
-			roll := rand.Intn(100)
+			eco, _ := ctx.Storage.GetUserEconomy(userJID)
+			pickaxeLvl := 1
+			if eco != nil && eco.PickaxeLevel > 0 {
+				pickaxeLvl = eco.PickaxeLevel
+			}
+			pickaxe := GetPickaxeTier(pickaxeLvl)
+
+			roll := rand.Intn(100) + pickaxe.LuckBonus
+			if roll > 99 {
+				roll = 99
+			}
 			var rewardCoins int
 			var rewardXP int
 			var resultMsg string
 
 			switch {
-			case roll < 15: // 15% azar
+			case roll < 15: // azar (reduz com sorte da picareta)
 				rewardXP = 5
 				resultMsg = "💥 Sua picareta bateu numa pedra vulcânica dura e entortou! Você encontrou apenas um pouco de cascalho."
-			case roll < 55: // 40% comum
-				rewardCoins = rand.Intn(50) + 20
-				rewardXP = 15
-				resultMsg = fmt.Sprintf("🪨 Você escavou e encontrou carvão e ferro bruto!\nVendido por *%d moedas*.", rewardCoins)
-			case roll < 85: // 30% bom
-				rewardCoins = rand.Intn(120) + 70
-				rewardXP = 35
-				resultMsg = fmt.Sprintf("✨ Brilhou forte! Você encontrou uma generosa pepita de *OURO* puro!\nVendido por *%d moedas*.", rewardCoins)
-			case roll < 97: // 12% raro
-				rewardCoins = rand.Intn(250) + 150
-				rewardXP = 75
-				resultMsg = fmt.Sprintf("💎 *DEPÓSITO DE DIAMANTE!* Você encontrou um diamante bruto reluzente!\nVendendo aos mercadores por *%d moedas*!", rewardCoins)
-			default: // 3% lendário
-				rewardCoins = rand.Intn(600) + 400
-				rewardXP = 200
-				resultMsg = fmt.Sprintf("🔮 *ARTEFATO ANCESTRAL LENDÁRIO!* Você desenterrou uma relíquia mística banhada em platina!\nOs colecionadores pagaram *%d moedas*!", rewardCoins)
+			case roll < 55: // comum
+				rewardCoins = rand.Intn(26) + 10 // 10..35
+				rewardXP = 10
+				resultMsg = "🪨 Você escavou e encontrou carvão e ferro bruto!"
+			case roll < 85: // bom
+				rewardCoins = rand.Intn(51) + 35 // 35..85
+				rewardXP = 25
+				resultMsg = "✨ Brilhou forte! Você encontrou uma pepita de *OURO* puro!"
+			case roll < 97: // raro
+				rewardCoins = rand.Intn(101) + 80 // 80..180
+				rewardXP = 55
+				resultMsg = "💎 *DEPÓSITO DE DIAMANTE!* Você encontrou um diamante bruto reluzente!"
+			default: // lendário
+				rewardCoins = rand.Intn(241) + 180 // 180..420
+				rewardXP = 120
+				resultMsg = "🔮 *ARTEFATO ANCESTRAL LENDÁRIO!* Você desenterrou uma relíquia mística banhada em platina!"
 			}
+
+			// Aplica multiplicador da picareta
+			if rewardCoins > 0 {
+				rewardCoins = int(float64(rewardCoins) * pickaxe.Multiplier)
+			}
+			rewardXP = int(float64(rewardXP) * pickaxe.Multiplier)
+
+			// Aplica Evento de Fim de Semana (2x)
+			rewardCoins, rewardXP, isWeekend := ApplyWeekendBonus(rewardCoins, rewardXP)
 
 			if rewardCoins > 0 {
 				_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
 			}
 			newXP, newLevel, leveledUp, _ := ctx.Storage.AddXP(userJID, rewardXP)
 
-			msg := fmt.Sprintf("⛏️ *MINERAÇÃO CAIPIRINHA* ⛏️\n\n👤 Minerador: @%s\n%s\n\n⭐ Ganho: +%d XP",
-				ctx.GetUserPhone(ctx.Sender), resultMsg, rewardXP)
+			eventTag := ""
+			if isWeekend {
+				eventTag = "\n🔥 *Evento Fim de Semana (2x Moedas & XP) ativo!*"
+			}
+
+			msg := fmt.Sprintf("⛏️ *MINERAÇÃO CAIPIRINHA* ⛏️\n\n👤 Minerador: @%s\n🛠️ Ferramenta: %s *%s* (Nv.%d • %.2fx)\n%s%s\n\n⭐ Ganho: +%d XP",
+				ctx.GetUserPhone(ctx.Sender), pickaxe.Emoji, pickaxe.Name, pickaxe.Level, pickaxe.Multiplier, resultMsg, eventTag, rewardXP)
 
 			if rewardCoins > 0 {
 				msg += fmt.Sprintf(" | +%d Moedas 💰", rewardCoins)
@@ -202,6 +226,7 @@ func RegisterEconomyCommands(r *Registry) {
 
 			_ = ctx.React("💰")
 			rank := GetMilitaryRank(data.Level)
+			pickaxe := GetPickaxeTier(data.PickaxeLevel)
 			totalWealth := data.Balance + data.BankBalance
 			extraHeader := ""
 			if data.CustomTitle != "" {
@@ -214,7 +239,8 @@ func RegisterEconomyCommands(r *Registry) {
 				"👤 *Titular:* @%s\n"+
 				"%s"+
 				"🎖️ *Patente:* %s (Nível %d)\n"+
-				"✨ *Aura:* %d (%s)\n\n"+
+				"✨ *Aura:* %d (%s)\n"+
+				"⛏️ *Picareta:* %s %s (Nv.%d • %.2fx)\n\n"+
 				"💵 *SALDO ATUAL*\n"+
 				"├ 👛 Carteira: *%d moedas*\n"+
 				"├ 🏦 Cofre do Banco: *%d moedas*\n"+
@@ -224,11 +250,12 @@ func RegisterEconomyCommands(r *Registry) {
 				"🎯 *AÇÕES RECOMENDADAS:*\n"+
 				"• Guardar no cofre: `%sguardar <valor|tudo>`\n"+
 				"• Sacar do cofre: `%ssacar <valor|tudo>`\n"+
-				"• Resgatar diário: `%sdaily` | Loja VIP: `%sloja`\n"+
-				"• Transferir: `%spix @usuario quantia`",
+				"• Resgatar diário: `%sdaily` | Picareta: `%spicareta`\n"+
+				"• Loja VIP: `%sloja` | Evento FDS: `%sevento`",
 				targetName, extraHeader, rank, data.Level, data.Aura, GetAuraRank(data.Aura),
+				pickaxe.Emoji, pickaxe.Name, pickaxe.Level, pickaxe.Multiplier,
 				data.Balance, data.BankBalance, totalWealth, data.XP,
-				ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
+				ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})
@@ -237,16 +264,17 @@ func RegisterEconomyCommands(r *Registry) {
 	r.Register(&Command{
 		Name:         "daily",
 		Aliases:      []string{"diario", "recompensa"},
-		Description:  "Resgata sua recompensa diária de 500 moedas",
+		Description:  "Resgata sua recompensa diária de 250 moedas (2x nos fins de semana)",
 		Category:     "Economia & RPG",
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			userJID := ctx.EcoKey(ctx.Sender)
-			bonus := 500
+			bonus := 250
 			isTop1 := isGroupTop1Rich(ctx, userJID)
 			if isTop1 {
-				bonus += 250
+				bonus += 125
 			}
+			bonus, _, isWeekend := ApplyWeekendBonus(bonus, 0)
 			success, newBal, err := ctx.Storage.ClaimDaily(userJID, bonus)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao resgatar recompensa diária: %v", err))
@@ -254,13 +282,16 @@ func RegisterEconomyCommands(r *Registry) {
 
 			if !success {
 				_ = ctx.React("⏳")
-				return ctx.ReplyQuoted(fmt.Sprintf("⏳ @%s, você já resgatou sua recompensa de hoje! Volte amanhã para pegar mais moedas.\n💰 Saldo atual: *%d moedas*", ctx.GetUserPhone(ctx.Sender), newBal))
+				return ctx.ReplyQuoted(fmt.Sprintf("⏳ @%s, você já resgatou sua recompensa de hoje! Volte amanhã (após 00h horário de Cuiabá) para pegar mais moedas.\n💰 Saldo atual: *%d moedas*", ctx.GetUserPhone(ctx.Sender), newBal))
 			}
 
 			_ = ctx.React("🎁")
 			extraNote := ""
 			if isTop1 {
-				extraNote = "\n👑 *Dividendos de Magnata (#1 do Grupo):* +250 moedas inclusas!"
+				extraNote += "\n👑 *Dividendos de Magnata (#1 do Grupo):* +125 moedas base inclusas!"
+			}
+			if isWeekend {
+				extraNote += "\n🔥 *Evento Fim de Semana (2x):* Recompensa dobrada!"
 			}
 			return ctx.ReplyQuoted(fmt.Sprintf("🎁 *RECOMPENSA DIÁRIA RESGATADA!*\n\nVocê recebeu *+%d moedas*!%s\n💰 Novo saldo: *%d moedas*", bonus, extraNote, newBal))
 		},

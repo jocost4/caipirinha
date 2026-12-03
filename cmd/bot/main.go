@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 
 	"caipirinha/internal/bot"
@@ -27,6 +28,13 @@ const banner = `
 `
 
 func main() {
+	// Synchronize process timezone with Cuiabá/MT (America/Cuiaba, UTC-4)
+	if loc, err := time.LoadLocation("America/Cuiaba"); err == nil {
+		time.Local = loc
+	} else {
+		time.Local = time.FixedZone("America/Cuiaba", -4*3600)
+	}
+
 	phoneFlag := flag.String("phone", "", "Número de telefone com DDI e DDD para autenticação por código (ex: 5511999999999)")
 	flag.Parse()
 
@@ -70,6 +78,7 @@ func main() {
 	commands.RegisterActivityCommands(registry)
 	commands.RegisterGamblingPvPCommands(registry)
 	commands.RegisterShopAuraCommands(registry)
+	commands.RegisterEventsAndPickaxeCommands(registry)
 	log.Printf("[INFO] %d comandos registrados com sucesso.", len(registry.All()))
 
 	// Initialize WhatsApp client

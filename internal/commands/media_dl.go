@@ -112,17 +112,42 @@ func detectPlatformName(queryOrURL string) string {
 	return "O YouTube"
 }
 
-func getYTDLPCookiesArg() []string {
+func findCookiesFilePath() string {
 	if path := os.Getenv("YTDLP_COOKIES"); path != "" {
 		if _, err := os.Stat(path); err == nil {
-			return []string{"--cookies", path}
+			return path
 		}
 	}
 	if _, err := os.Stat("cookies.txt"); err == nil {
-		return []string{"--cookies", "cookies.txt"}
+		return "cookies.txt"
 	}
 	if _, err := os.Stat("caipirinha/cookies.txt"); err == nil {
-		return []string{"--cookies", "caipirinha/cookies.txt"}
+		return "caipirinha/cookies.txt"
+	}
+	return ""
+}
+
+// prepareTempCookiesArg copies cookies.txt to an isolated temp file so yt-dlp
+// never overwrites, corrupts, or races on the master cookies.txt file.
+func prepareTempCookiesArg() (args []string, cleanup func()) {
+	src := findCookiesFilePath()
+	if src == "" {
+		return nil, func() {}
+	}
+	data, err := os.ReadFile(src)
+	if err != nil || len(data) == 0 {
+		return nil, func() {}
+	}
+	tmpPath := filepath.Join(os.TempDir(), fmt.Sprintf("caipi_cookies_%d.txt", time.Now().UnixNano()))
+	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+		return []string{"--cookies", src}, func() {}
+	}
+	return []string{"--cookies", tmpPath}, func() { _ = os.Remove(tmpPath) }
+}
+
+func getYTDLPCookiesArg() []string {
+	if p := findCookiesFilePath(); p != "" {
+		return []string{"--cookies", p}
 	}
 	return nil
 }
@@ -154,7 +179,9 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 		"--match-filter", "duration <=? 900",
 		"--no-playlist",
 	}
-	if cArgs := getYTDLPCookiesArg(); len(cArgs) > 0 {
+	cArgs, cleanupCookies := prepareTempCookiesArg()
+	defer cleanupCookies()
+	if len(cArgs) > 0 {
 		args = append(args, cArgs...)
 	}
 	args = append(args, "-o", outTemplate, searchArg)
@@ -255,7 +282,9 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 		"--match-filter", "duration <=? 900",
 		"--no-playlist",
 	}
-	if cArgs := getYTDLPCookiesArg(); len(cArgs) > 0 {
+	cArgs, cleanupCookies := prepareTempCookiesArg()
+	defer cleanupCookies()
+	if len(cArgs) > 0 {
 		args = append(args, cArgs...)
 	}
 	args = append(args, "-o", outTemplate, searchArg)
@@ -552,24 +581,28 @@ func downloadTwitterFixTweet(targetURL string) ([]byte, string, bool, error) {
 		return nil, "", false, fmt.Errorf("fxtwitter retornou status %d", resp.StatusCode)
 	}
 
+	type fxMediaBlock struct {
+		Videos []struct {
+			URL    string `json:"url"`
+			Format string `json:"format"`
+			Type   string `json:"type"`
+		} `json:"videos"`
+		Photos []struct {
+			URL string `json:"url"`
+		} `json:"photos"`
+		All []struct {
+			URL    string `json:"url"`
+			Type   string `json:"type"`
+			Format string `json:"format"`
+		} `json:"all"`
+	}
 	var data struct {
 		Code  int `json:"code"`
 		Tweet struct {
-			Media struct {
-				Videos []struct {
-					URL    string `json:"url"`
-					Format string `json:"format"`
-					Type   string `json:"type"`
-				} `json:"videos"`
-				Photos []struct {
-					URL string `json:"url"`
-				} `json:"photos"`
-				All []struct {
-					URL    string `json:"url"`
-					Type   string `json:"type"`
-					Format string `json:"format"`
-				} `json:"all"`
-			} `json:"media"`
+			Media fxMediaBlock `json:"media"`
+			Quote *struct {
+				Media fxMediaBlock `json:"media"`
+			} `json:"quote"`
 		} `json:"tweet"`
 	}
 
@@ -577,29 +610,27 @@ func downloadTwitterFixTweet(targetURL string) ([]byte, string, bool, error) {
 		return nil, "", false, err
 	}
 
-	var mediaURL string
-	var mimeType string
-	var isGif bool
-
-	if len(data.Tweet.Media.Videos) > 0 {
-		mediaURL = data.Tweet.Media.Videos[0].URL
-		mimeType = "video/mp4"
-		if data.Tweet.Media.Videos[0].Type == "gif" || strings.Contains(mediaURL, "tweet_video") {
-			isGif = true
+	extractMedia := func(m fxMediaBlock) (string, string, bool) {
+		if len(m.Videos) > 0 {
+			u := m.Videos[0].URL
+			return u, "video/mp4", m.Videos[0].Type == "gif" || strings.Contains(u, "tweet_video")
 		}
-	} else if len(data.Tweet.Media.Photos) > 0 {
-		mediaURL = data.Tweet.Media.Photos[0].URL
-		mimeType = "image/jpeg"
-	} else if len(data.Tweet.Media.All) > 0 {
-		mediaURL = data.Tweet.Media.All[0].URL
-		if data.Tweet.Media.All[0].Type == "photo" {
-			mimeType = "image/jpeg"
-		} else {
-			mimeType = "video/mp4"
-			if data.Tweet.Media.All[0].Type == "gif" || strings.Contains(mediaURL, "tweet_video") {
-				isGif = true
+		if len(m.Photos) > 0 {
+			return m.Photos[0].URL, "image/jpeg", false
+		}
+		if len(m.All) > 0 {
+			u := m.All[0].URL
+			if m.All[0].Type == "photo" {
+				return u, "image/jpeg", false
 			}
+			return u, "video/mp4", m.All[0].Type == "gif" || strings.Contains(u, "tweet_video")
 		}
+		return "", "", false
+	}
+
+	mediaURL, mimeType, isGif := extractMedia(data.Tweet.Media)
+	if mediaURL == "" && data.Tweet.Quote != nil {
+		mediaURL, mimeType, isGif = extractMedia(data.Tweet.Quote.Media)
 	}
 
 	if mediaURL == "" {

@@ -249,15 +249,18 @@ func (c *Client) DownloadMedia(ctx context.Context, mediaURL string, isAudioOnly
 
 		var clientErr *ClientInputError
 		if errors.As(err, &clientErr) {
-			// Only penalize instance on server/auth/rate-limit errors, not user-input errors
+			// Only penalize instance on server/auth/rate-limit errors, not user-input or platform-specific errors
 			msgLow := strings.ToLower(clientErr.Message)
-			isUserErr := strings.Contains(msgLow, "link.invalid") ||
+			isNonInstanceErr := strings.Contains(msgLow, "link.invalid") ||
 				strings.Contains(msgLow, "link.unsupported") ||
 				strings.Contains(msgLow, "content.video.unavailable") ||
+				strings.Contains(msgLow, "content.video.age") ||
 				strings.Contains(msgLow, "content.post.unavailable") ||
 				strings.Contains(msgLow, "content.post.private") ||
-				strings.Contains(msgLow, "content.too_long")
-			if !isUserErr && strings.Contains(msgLow, "error.api.") && c.Storage != nil {
+				strings.Contains(msgLow, "content.too_long") ||
+				strings.Contains(msgLow, "youtube.login") ||
+				strings.Contains(msgLow, "fetch.empty")
+			if !isNonInstanceErr && strings.Contains(msgLow, "error.api.") && c.Storage != nil {
 				_ = c.Storage.RecordCobaltResult(baseURL, false, latency)
 			}
 			lastErr = err

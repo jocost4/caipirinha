@@ -48,8 +48,8 @@ func RegisterExtraGameCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ NA CADEIA!* 🔒⛓️\nVocê está preso cumprindo pena de assalto! Restam *%d minuto(s)* para ser solto.", rem))
 			}
 
-			// Cooldown persistente de 120 minutos (2 horas) no SQLite
-			const heistCooldownSecs int64 = 120 * 60
+			// Cooldown persistente de 45 minutos no SQLite
+			const heistCooldownSecs int64 = 45 * 60
 			if active, remSec := ctx.Storage.IsUnderCooldown(thiefJID, "last_bank_heist", heistCooldownSecs); active {
 				_ = ctx.React("⏳")
 				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *O Banco Central está em alerta vermelho!* As viaturas ainda estão vigiando o perímetro. Aguarde mais *%dm%02ds* para tentar outro assalto.", remSec/60, remSec%60))
@@ -85,7 +85,7 @@ func RegisterExtraGameCommands(r *Registry) {
 			d20Banner := formatD20Banner(d20Val, d20PreRolled)
 
 			// Verifica se tem Pé-de-Cabra / Kit Hacker da /loja (+15% chance)
-			baseChance := 20
+			baseChance := 15
 			if thiefEco.CrowbarUses > 0 {
 				if ok, _ := ctx.Storage.ConsumeShopItem(thiefJID, "crowbar_uses"); ok {
 					baseChance += 15
@@ -112,19 +112,19 @@ func RegisterExtraGameCommands(r *Registry) {
 					d20Banner, thiefPhone, lostCoins, ctx.Config.Prefix, ctx.Config.Prefix, thiefPhone))
 			}
 
-			// Base 20% (+15% com pé-de-cabra), modificada pelo D20 (teto 50%; 20 Natural = sucesso garantido)
-			chance := applyD20ChanceModifier(baseChance, d20Val, 50)
+			// Base 15% (+15% com pé-de-cabra), modificada pelo D20 (teto 40%; 20 Natural = sucesso garantido)
+			chance := applyD20ChanceModifier(baseChance, d20Val, 40)
 			roll := rand.Intn(100) + 1
 
 			if d20Val == 20 || roll <= chance {
 				// SUCESSO!
-				stolenAmount := 1000 + rand.Intn(2000)
-				xpGain := 100
-				auraGain := 150
+				stolenAmount := 600 + rand.Intn(901) // 600..1500
+				xpGain := 80
+				auraGain := 120
 				if d20Val == 20 {
 					stolenAmount = int(float64(stolenAmount) * 1.5)
-					xpGain = 200
-					auraGain = 300
+					xpGain = 160
+					auraGain = 240
 				}
 				_, _ = ctx.Storage.AddBalance(thiefJID, stolenAmount)
 				_, _, _, _ = ctx.Storage.AddXP(thiefJID, xpGain)
@@ -242,12 +242,12 @@ func RegisterExtraGameCommands(r *Registry) {
 			raspadinhaMutex.Unlock()
 
 			if len(ctx.Args) == 0 {
-				return ctx.ReplyQuoted(fmt.Sprintf("🎫 *LOTERIA & RASPARDINHA CAIPIRINHA* 🎫\n\n"+
+				return ctx.ReplyQuoted(fmt.Sprintf("🎫 *LOTERIA & RASPADINHA CAIPIRINHA* 🎫\n\n"+
 					"Escolha o nível da sua raspadinha:\n"+
-					"🥉 *Bronze:* Custa 50 moedas (Prêmio de até 250 moedas)\n"+
-					"🥈 *Prata:* Custa 200 moedas (Prêmio de até 1.000 moedas)\n"+
-					"🥇 *Ouro:* Custa 500 moedas (Prêmio de até 3.500 moedas)\n"+
-					"💎 *Platina:* Custa 1.000 moedas (Prêmio de até 10.000 moedas!)\n\n"+
+					"🥉 *Bronze:* Custa 50 moedas (Prêmio de até 150 moedas)\n"+
+					"🥈 *Prata:* Custa 200 moedas (Prêmio de até 600 moedas)\n"+
+					"🥇 *Ouro:* Custa 500 moedas (Prêmio de até 2.000 moedas)\n"+
+					"💎 *Platina:* Custa 1.000 moedas (Prêmio de até 5.500 moedas!)\n\n"+
 					"👉 Para comprar, digite: `%sraspadinha [categoria]`\n"+
 					"Exemplo: `%sraspadinha ouro`", ctx.Config.Prefix, ctx.Config.Prefix))
 			}
@@ -259,32 +259,32 @@ func RegisterExtraGameCommands(r *Registry) {
 			var symPool []string
 			var maxJackpot int
 
-			// Pools calibrados (9 símbolos: 2 jackpot, 1 ❌, 6 comuns -> RTP ~78%-83%, sem exploit de lucro infinito)
+			// Pools calibrados (9 símbolos: 2 jackpot, 1 ❌, 6 comuns -> RTP ~65%-70%)
 			switch tier {
 			case "bronze", "b":
 				tierName = "BRONZE"
 				cost = 50
 				jackpotSym = "🥉"
 				symPool = []string{"🥉", "🥉", "🥔", "🥔", "🪙", "🪙", "🌰", "🍀", "❌"}
-				maxJackpot = 250
+				maxJackpot = 150
 			case "prata", "p", "silver":
 				tierName = "PRATA"
 				cost = 200
 				jackpotSym = "🥈"
 				symPool = []string{"🥈", "🥈", "💍", "💍", "🪙", "🪙", "💎", "⭐", "❌"}
-				maxJackpot = 1000
+				maxJackpot = 600
 			case "ouro", "o", "gold":
 				tierName = "OURO"
 				cost = 500
 				jackpotSym = "🥇"
 				symPool = []string{"🥇", "🥇", "👑", "👑", "💰", "💰", "💎", "🔥", "❌"}
-				maxJackpot = 3500
+				maxJackpot = 2000
 			case "platina", "plat", "platinum", "vip":
 				tierName = "PLATINA VIP"
 				cost = 1000
 				jackpotSym = "💎"
 				symPool = []string{"💎", "💎", "👑", "👑", "🎰", "🎰", "🔥", "⚡", "❌"}
-				maxJackpot = 10000
+				maxJackpot = 5500
 			default:
 				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Categoria de raspadinha inválida! Escolha entre: `bronze`, `prata`, `ouro` ou `platina`.\nExemplo: `%sraspadinha ouro`", ctx.Config.Prefix))
 			}
@@ -317,10 +317,10 @@ func RegisterExtraGameCommands(r *Registry) {
 				payout = maxJackpot
 				outcomeMsg = fmt.Sprintf("🎉🔥 *JACKPOT MÁXIMO! TRINCA PREMIADA!* 🔥🎉\nIncrível! Você acertou a combinação máxima e faturou a bolada de *+%d moedas*! 💰🏆", payout)
 			} else if s1 == s2 && s2 == s3 && s1 != "❌" {
-				payout = int(float64(cost) * 3.5)
+				payout = int(float64(cost) * 2.5)
 				outcomeMsg = fmt.Sprintf("🎉 *TRIPLICOU! TRINCA COMPLETA!* 🎉\nTrês símbolos iguais! Você ganhou *+%d moedas*! 💰", payout)
 			} else if (s1 == s2 || s2 == s3 || s1 == s3) && (s1 != "❌" && s2 != "❌" && s3 != "❌") {
-				payout = int(float64(cost) * 1.75)
+				payout = int(float64(cost) * 1.5)
 				outcomeMsg = fmt.Sprintf("✨ *PAR PREMIADO!* ✨\nVocê acertou dois símbolos e faturou *+%d moedas* de prêmio! 🪙", payout)
 			} else {
 				payout = 0

@@ -650,10 +650,14 @@ func TestEconomyCommands(t *testing.T) {
 	}
 	ctx.MockReplies = nil
 
-	// 2. Claim Daily (+500 -> 600)
+	// 2. Claim Daily (+250 -> 350 weekday, or +500 -> 600 on 2x weekend event)
 	_ = daily.Handler(ctx)
-	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], "600 moedas") {
-		t.Errorf("expected 600 coins after daily, got %v", ctx.MockReplies)
+	expectedBal := "350 moedas"
+	if commands.IsWeekendFarmEventActive() {
+		expectedBal = "600 moedas"
+	}
+	if len(ctx.MockReplies) == 0 || !strings.Contains(ctx.MockReplies[0], expectedBal) {
+		t.Errorf("expected %s after daily, got %v", expectedBal, ctx.MockReplies)
 	}
 	ctx.MockReplies = nil
 

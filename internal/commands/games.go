@@ -216,7 +216,7 @@ func RegisterGameCommands(r *Registry) {
 			userJID := ctx.EcoKey(ctx.Sender)
 			userPhone := ctx.GetUserPhone(ctx.Sender)
 			now := time.Now()
-			cooldown := 20 * time.Minute
+			cooldown := 15 * time.Minute
 
 			d20Mutex.Lock()
 			if p, ok := pendingD20[userJID]; ok && now.Before(p.ExpiresAt) {
@@ -375,8 +375,8 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				return ctx.ReplyQuoted(fmt.Sprintf("🚨 *VOCÊ ESTÁ PRESO!* 🔒⛓️\nVocê foi detido pela polícia e está na solitária!\nAinda restam *%d minuto(s)* de cadeia antes de poder cometer novos crimes.", rem))
 			}
 
-			// 2. Cooldown persistente de 60 minutos no SQLite entre tentativas de roubo
-			const stealCooldownSecs int64 = 60 * 60
+			// 2. Cooldown persistente de 25 minutos no SQLite entre tentativas de roubo
+			const stealCooldownSecs int64 = 25 * 60
 			if active, remSec := ctx.Storage.IsUnderCooldown(thiefJID, "last_steal", stealCooldownSecs); active {
 				_ = ctx.React("⏳")
 				return ctx.ReplyQuoted(fmt.Sprintf("⏳ *Acalme os ânimos!* Aguarde mais *%dm%02ds* para tentar outro roubo (a polícia ainda está rondando a área). 🚓", remSec/60, remSec%60))
@@ -521,16 +521,16 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				roll := rand.Intn(100) + 1
 
 				if d20Val == 20 || roll <= chance {
-					pct := 0.05 + (rand.Float64() * 0.10)
+					pct := 0.04 + (rand.Float64() * 0.06)
 					stealAmount := int(float64(victimEco.BankBalance) * pct)
-					if stealAmount < 50 {
-						stealAmount = 50
+					if stealAmount < 40 {
+						stealAmount = 40
 					}
 					if d20Val == 20 {
 						stealAmount = int(float64(stealAmount) * 1.5)
 					}
-					if stealAmount > 4500 {
-						stealAmount = 4500
+					if stealAmount > 2500 {
+						stealAmount = 2500
 					}
 					if stealAmount > victimEco.BankBalance {
 						stealAmount = victimEco.BankBalance
@@ -593,13 +593,13 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			// SUCESSO!
 			if d20Val == 20 || roll <= chance {
 				var stealAmount int
-				isJackpot := (rand.Float64() <= 0.01) // 1% de chance de levar todo o patrimônio
+				isJackpot := (rand.Float64() <= 0.004) // 0.4% de chance raríssima de levar todo o patrimônio
 				if isJackpot {
 					stealAmount = victimEco.Balance
 				} else {
-					// Rouba entre 10% e 35% do saldo da vítima
-					minSteal := int(float64(victimEco.Balance) * 0.10)
-					maxSteal := int(float64(victimEco.Balance) * 0.35)
+					// Rouba entre 8% e 22% do saldo da vítima
+					minSteal := int(float64(victimEco.Balance) * 0.08)
+					maxSteal := int(float64(victimEco.Balance) * 0.22)
 					if minSteal < 10 {
 						minSteal = 10
 					}
