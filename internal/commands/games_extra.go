@@ -84,8 +84,12 @@ func RegisterExtraGameCommands(r *Registry) {
 			d20Val, d20PreRolled := consumeOrRollD20(thiefJID)
 			d20Banner := formatD20Banner(d20Val, d20PreRolled)
 
-			// Verifica se tem Pé-de-Cabra / Kit Hacker da /loja (+15% chance)
+			// Verifica se tem Classe Ladrão (+10%) e Pé-de-Cabra / Kit Hacker da /loja (+15% chance)
 			baseChance := 15
+			if HasRPGClass(thiefEco, "ladrao") {
+				baseChance += 10
+				d20Banner += "🥷 *Classe Ladrão:* +10% de chance!\n"
+			}
 			if thiefEco.CrowbarUses > 0 {
 				if ok, _ := ctx.Storage.ConsumeShopItem(thiefJID, "crowbar_uses"); ok {
 					baseChance += 15
@@ -195,7 +199,10 @@ func RegisterExtraGameCommands(r *Registry) {
 
 			fiancaCost := 500
 			payerEco, err := ctx.Storage.GetUserEconomy(payerJID)
-			if err != nil || payerEco.Balance < fiancaCost {
+			if HasRPGClass(payerEco, "advogado") {
+				fiancaCost = 250 // Classe Advogado: fiança pela metade!
+			}
+			if err != nil || payerEco == nil || payerEco.Balance < fiancaCost {
 				curr := 0
 				if payerEco != nil {
 					curr = payerEco.Balance

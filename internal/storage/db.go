@@ -108,6 +108,8 @@ func (d *DB) initSchema() error {
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_robbed INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN last_bank_heist INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN pickaxe_level INTEGER DEFAULT 1;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN rpg_class TEXT DEFAULT '';`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN class_changed_at INTEGER DEFAULT 0;`)
 	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS marriages (
 		user1_jid TEXT NOT NULL,
 		user2_jid TEXT NOT NULL,
@@ -139,6 +141,35 @@ func (d *DB) initSchema() error {
 		order_json TEXT NOT NULL,
 		deck_index INTEGER NOT NULL DEFAULT 0,
 		total_words INTEGER NOT NULL DEFAULT 0
+	);`)
+	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS group_bounties (
+		group_jid TEXT NOT NULL,
+		target_jid TEXT NOT NULL,
+		amount INTEGER NOT NULL DEFAULT 0,
+		posted_by TEXT NOT NULL DEFAULT '',
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY(group_jid, target_jid)
+	);`)
+	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS season_hall_of_fame (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		group_jid TEXT NOT NULL,
+		season_label TEXT NOT NULL,
+		rank_pos INTEGER NOT NULL,
+		user_jid TEXT NOT NULL,
+		wealth INTEGER NOT NULL DEFAULT 0,
+		level INTEGER NOT NULL DEFAULT 1,
+		aura INTEGER NOT NULL DEFAULT 0,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);`)
+	_, _ = d.sql.Exec(`CREATE INDEX IF NOT EXISTS idx_hall_group ON season_hall_of_fame(group_jid, id DESC);`)
+	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS season_meta (
+		group_jid TEXT PRIMARY KEY,
+		last_season TEXT NOT NULL DEFAULT ''
+	);`)
+	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS bot_changelog (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		content TEXT NOT NULL,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);`)
 
 	if err := d.InitCobaltSchema(); err != nil {
@@ -324,19 +355,21 @@ func (d *DB) GetWarnings(groupJID, userJID string) (int, error) {
 // User Economy & Leveling
 
 type UserData struct {
-	JID          string
-	Balance      int
-	BankBalance  int
-	XP           int
-	Level        int
-	LastDaily    string
-	LastMine     int64
-	ShieldUntil  int64
-	Aura         int
-	CustomTitle  string
-	CrowbarUses  int
-	HabeasUses   int
-	PickaxeLevel int
+	JID            string
+	Balance        int
+	BankBalance    int
+	XP             int
+	Level          int
+	LastDaily      string
+	LastMine       int64
+	ShieldUntil    int64
+	Aura           int
+	CustomTitle    string
+	CrowbarUses    int
+	HabeasUses     int
+	PickaxeLevel   int
+	RPGClass       string
+	ClassChangedAt int64
 }
 
 type MarriageInfo struct {
@@ -349,11 +382,12 @@ func (d *DB) GetUserEconomy(jid string) (*UserData, error) {
 	u.JID = jid
 	err := d.sql.QueryRow(`
 		SELECT balance, COALESCE(bank_balance, 0), xp, level, COALESCE(last_daily, ''), COALESCE(last_mine, 0), COALESCE(shield_until, 0),
-		       COALESCE(aura, 0), COALESCE(custom_title, ''), COALESCE(crowbar_uses, 0), COALESCE(habeas_uses, 0), COALESCE(pickaxe_level, 1)
+		       COALESCE(aura, 0), COALESCE(custom_title, ''), COALESCE(crowbar_uses, 0), COALESCE(habeas_uses, 0), COALESCE(pickaxe_level, 1),
+		       COALESCE(rpg_class, ''), COALESCE(class_changed_at, 0)
 		FROM users WHERE jid = ?
-	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine, &u.ShieldUntil, &u.Aura, &u.CustomTitle, &u.CrowbarUses, &u.HabeasUses, &u.PickaxeLevel)
+	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine, &u.ShieldUntil, &u.Aura, &u.CustomTitle, &u.CrowbarUses, &u.HabeasUses, &u.PickaxeLevel, &u.RPGClass, &u.ClassChangedAt)
 	if err == sql.ErrNoRows {
-		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine, shield_until, aura, custom_title, crowbar_uses, habeas_uses, pickaxe_level) VALUES (?, 100, 0, 0, 1, '', 0, 0, 0, '', 0, 0, 1)`, jid)
+		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine, shield_until, aura, custom_title, crowbar_uses, habeas_uses, pickaxe_level, rpg_class, class_changed_at) VALUES (?, 100, 0, 0, 1, '', 0, 0, 0, '', 0, 0, 1, '', 0)`, jid)
 		return &UserData{JID: jid, Balance: 100, BankBalance: 0, XP: 0, Level: 1, LastMine: 0, PickaxeLevel: 1}, nil
 	}
 	if err != nil {
@@ -363,6 +397,15 @@ func (d *DB) GetUserEconomy(jid string) (*UserData, error) {
 		u.PickaxeLevel = 1
 	}
 	return &u, nil
+}
+
+// SetRPGClass sets the user's RPG class and records the change timestamp.
+func (d *DB) SetRPGClass(jid, className string) error {
+	if _, err := d.GetUserEconomy(jid); err != nil {
+		return err
+	}
+	_, err := d.sql.Exec(`UPDATE users SET rpg_class = ?, class_changed_at = ? WHERE jid = ?`, className, time.Now().Unix(), jid)
+	return err
 }
 
 // UpgradePickaxe atomically deducts cost from wallet and increments pickaxe_level up to maxLevel.
@@ -1069,5 +1112,247 @@ func (d *DB) SaveWordDeck(deckKey, orderJSON string, idx, total int) error {
 			deck_index = excluded.deck_index,
 			total_words = excluded.total_words;
 	`, deckKey, orderJSON, idx, total)
+	return err
+}
+
+// BountyEntry represents an active wanted bounty in a group
+type BountyEntry struct {
+	GroupJID  string
+	TargetJID string
+	Amount    int
+	PostedBy  string
+}
+
+// AddBounty stacks a bounty on targetJID within groupJID and returns the new total bounty
+func (d *DB) AddBounty(groupJID, targetJID, postedBy string, amount int) (int, error) {
+	if amount <= 0 {
+		return 0, fmt.Errorf("valor inválido")
+	}
+	_, err := d.sql.Exec(`
+		INSERT INTO group_bounties (group_jid, target_jid, amount, posted_by, updated_at)
+		VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+		ON CONFLICT(group_jid, target_jid) DO UPDATE SET
+			amount = amount + excluded.amount,
+			posted_by = excluded.posted_by,
+			updated_at = CURRENT_TIMESTAMP;
+	`, groupJID, targetJID, amount, postedBy)
+	if err != nil {
+		return 0, err
+	}
+	var total int
+	_ = d.sql.QueryRow(`SELECT amount FROM group_bounties WHERE group_jid = ? AND target_jid = ?`, groupJID, targetJID).Scan(&total)
+	return total, nil
+}
+
+// GetBounties returns active wanted targets in a group sorted by highest reward
+func (d *DB) GetBounties(groupJID string) ([]BountyEntry, error) {
+	rows, err := d.sql.Query(`
+		SELECT group_jid, target_jid, amount, posted_by
+		FROM group_bounties
+		WHERE group_jid = ? AND amount > 0
+		ORDER BY amount DESC
+		LIMIT 15
+	`, groupJID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []BountyEntry
+	for rows.Next() {
+		var b BountyEntry
+		if err := rows.Scan(&b.GroupJID, &b.TargetJID, &b.Amount, &b.PostedBy); err == nil {
+			list = append(list, b)
+		}
+	}
+	return list, nil
+}
+
+// ClaimBounty atomically removes and returns the bounty amount for targetJID in groupJID (0 if none)
+func (d *DB) ClaimBounty(groupJID, targetJID string) (int, error) {
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var amount int
+	err = tx.QueryRow(`SELECT amount FROM group_bounties WHERE group_jid = ? AND target_jid = ?`, groupJID, targetJID).Scan(&amount)
+	if err == sql.ErrNoRows || amount <= 0 {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(`DELETE FROM group_bounties WHERE group_jid = ? AND target_jid = ?`, groupJID, targetJID); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return amount, nil
+}
+
+// HallOfFameEntry represents a monthly season podium record
+type HallOfFameEntry struct {
+	GroupJID    string
+	SeasonLabel string
+	RankPos     int
+	UserJID     string
+	Wealth      int
+	Level       int
+	Aura        int
+}
+
+func (d *DB) GetLastSeason(groupJID string) string {
+	var s string
+	_ = d.sql.QueryRow(`SELECT last_season FROM season_meta WHERE group_jid = ?`, groupJID).Scan(&s)
+	return s
+}
+
+func (d *DB) GetAllActiveRPGGroupJIDs() ([]string, error) {
+	rows, err := d.sql.Query(`
+		SELECT DISTINCT substr(jid, 1, instr(jid, '|') - 1) AS grp
+		FROM users
+		WHERE instr(jid, '|') > 1
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var groups []string
+	for rows.Next() {
+		var g string
+		if err := rows.Scan(&g); err == nil && g != "" {
+			groups = append(groups, g)
+		}
+	}
+	return groups, nil
+}
+
+// CloseSeasonForGroup snapshots the Top 3 richest players into season_hall_of_fame
+// and performs a soft reset (balance=100, bank_balance=0, aura=0), preserving levels,
+// pickaxes, classes, titles, marriages, and permanent Hall of Fame medals.
+func (d *DB) CloseSeasonForGroup(groupJID, seasonLabel string) ([]HallOfFameEntry, error) {
+	top, err := d.GetTopBalanceByGroup(groupJID, 3)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	var podium []HallOfFameEntry
+	for idx, u := range top {
+		wealth := u.Balance
+		entry := HallOfFameEntry{
+			GroupJID:    groupJID,
+			SeasonLabel: seasonLabel,
+			RankPos:     idx + 1,
+			UserJID:     u.JID,
+			Wealth:      wealth,
+			Level:       u.Level,
+			Aura:        u.Aura,
+		}
+		if _, err := tx.Exec(`
+			INSERT INTO season_hall_of_fame (group_jid, season_label, rank_pos, user_jid, wealth, level, aura)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+		`, entry.GroupJID, entry.SeasonLabel, entry.RankPos, entry.UserJID, entry.Wealth, entry.Level, entry.Aura); err != nil {
+			return nil, err
+		}
+		podium = append(podium, entry)
+	}
+
+	// Soft reset coins + aura + bounties for this group (keep level, xp, pickaxe, class, titles, marriages)
+	if _, err := tx.Exec(`UPDATE users SET balance = 100, bank_balance = 0, aura = 0 WHERE jid LIKE ?`, groupJID+"|%"); err != nil {
+		return nil, err
+	}
+	_, _ = tx.Exec(`DELETE FROM group_bounties WHERE group_jid = ?`, groupJID)
+	if _, err := tx.Exec(`
+		INSERT INTO season_meta (group_jid, last_season) VALUES (?, ?)
+		ON CONFLICT(group_jid) DO UPDATE SET last_season = excluded.last_season
+	`, groupJID, seasonLabel); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return podium, nil
+}
+
+func (d *DB) GetHallOfFame(groupJID string, limit int) ([]HallOfFameEntry, error) {
+	if limit <= 0 {
+		limit = 18
+	}
+	rows, err := d.sql.Query(`
+		SELECT group_jid, season_label, rank_pos, user_jid, wealth, level, aura
+		FROM season_hall_of_fame
+		WHERE group_jid = ?
+		ORDER BY id DESC
+		LIMIT ?
+	`, groupJID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []HallOfFameEntry
+	for rows.Next() {
+		var e HallOfFameEntry
+		if err := rows.Scan(&e.GroupJID, &e.SeasonLabel, &e.RankPos, &e.UserJID, &e.Wealth, &e.Level, &e.Aura); err == nil {
+			list = append(list, e)
+		}
+	}
+	return list, nil
+}
+
+func (d *DB) GetUserMedals(groupJID, userEcoKey string) (gold, silver, bronze int) {
+	if d == nil || d.sql == nil {
+		return 0, 0, 0
+	}
+	rows, err := d.sql.Query(`SELECT rank_pos FROM season_hall_of_fame WHERE group_jid = ? AND user_jid = ?`, groupJID, userEcoKey)
+	if err != nil {
+		return 0, 0, 0
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var pos int
+		if err := rows.Scan(&pos); err == nil {
+			switch pos {
+			case 1:
+				gold++
+			case 2:
+				silver++
+			case 3:
+				bronze++
+			}
+		}
+	}
+	return gold, silver, bronze
+}
+
+// GetChangelog returns the stored changelog text and its last updated timestamp
+func (d *DB) GetChangelog() (string, string) {
+	if d == nil || d.sql == nil {
+		return "", ""
+	}
+	var content, updatedAt string
+	err := d.sql.QueryRow(`SELECT content, COALESCE(updated_at, '') FROM bot_changelog WHERE id = 1`).Scan(&content, &updatedAt)
+	if err != nil {
+		return "", ""
+	}
+	return content, updatedAt
+}
+
+// SetChangelog updates the bot's editable patch notes text
+func (d *DB) SetChangelog(content string) error {
+	if d == nil || d.sql == nil {
+		return nil
+	}
+	_, err := d.sql.Exec(`
+		INSERT INTO bot_changelog (id, content, updated_at)
+		VALUES (1, ?, CURRENT_TIMESTAMP)
+		ON CONFLICT(id) DO UPDATE SET content = excluded.content, updated_at = CURRENT_TIMESTAMP
+	`, content)
 	return err
 }

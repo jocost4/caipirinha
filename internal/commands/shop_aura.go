@@ -147,9 +147,12 @@ func RegisterShopAuraCommands(r *Registry) {
 			const (
 				costTitle   = 2000
 				costCrowbar = 350
-				costHabeas  = 400
 				costAura    = 500
 			)
+			costHabeas := 400
+			if HasRPGClass(userEco, "advogado") {
+				costHabeas = 200 // Classe Advogado: Habeas Corpus pela metade!
+			}
 
 			if len(ctx.Args) == 0 {
 				_ = ctx.React("🛒")

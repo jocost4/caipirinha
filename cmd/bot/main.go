@@ -79,6 +79,9 @@ func main() {
 	commands.RegisterGamblingPvPCommands(registry)
 	commands.RegisterShopAuraCommands(registry)
 	commands.RegisterEventsAndPickaxeCommands(registry)
+	commands.RegisterRPGExpansionCommands(registry)
+	commands.RegisterRaceSeasonChangelogCommands(registry)
+	commands.StartSeasonRolloverLoop(db)
 	log.Printf("[INFO] %d comandos registrados com sucesso.", len(registry.All()))
 
 	// Initialize WhatsApp client

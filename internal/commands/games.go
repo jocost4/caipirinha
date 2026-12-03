@@ -487,6 +487,9 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				if shieldRoll <= 80 {
 					_ = ctx.React("🛡️")
 					shockFine := 50
+					if HasRPGClass(victimEco, "seguranca") {
+						shockFine = 120 // Classe Segurança: contra-ataque reforçado!
+					}
 					if thiefEco.Balance < shockFine {
 						shockFine = thiefEco.Balance
 					}
@@ -514,10 +517,14 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				if chance > 30 {
 					chance = 30
 				}
+				if HasRPGClass(thiefEco, "ladrao") {
+					chance += 10
+					d20Banner += "🥷 *Classe Ladrão:* +10% de chance!\n"
+				}
 				if usedCrowbar {
 					chance += 15
 				}
-				chance = applyD20ChanceModifier(chance, d20Val, 50)
+				chance = applyD20ChanceModifier(chance, d20Val, 55)
 				roll := rand.Intn(100) + 1
 
 				if d20Val == 20 || roll <= chance {
@@ -554,10 +561,18 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 						auraGain += 120
 						bountyNote = "\n🎯👑 *CABEÇA A PRÊMIO COLETADA! Você derrubou o Magnata #1 do grupo!* (+50 XP | +120 Aura)"
 					}
+					wantedReward := 0
+					if ctx.IsGroup {
+						if bAmt, _ := ctx.Storage.ClaimBounty(ctx.Chat.ToNonAD().String(), victimJID); bAmt > 0 {
+							wantedReward = bAmt
+							_, _ = ctx.Storage.AddBalance(thiefJID, bAmt)
+							bountyNote += fmt.Sprintf("\n🤠🎯 *PROCURADO CAPTURADO!* Você resgatou *+%d moedas* do mural de Procurados!", bAmt)
+						}
+					}
 					_, _, _, _ = ctx.Storage.AddXP(thiefJID, xpGain)
 					_, _ = ctx.Storage.AddAura(thiefJID, auraGain)
 					_ = ctx.React("💳")
-					return ctx.ReplyQuoted(fmt.Sprintf("%s💳📱 *GOLPE DO PIX / CONTA BANCÁRIA INVADIDA!* 🕵️‍♂️💸\n\n@%s viu que @%s não tinha nada na carteira e aplicou um *Golpe Hacker / Clone de Chip* direto no cofre do banco!\n\n💸 *Valor drenado do cofre:* *%d moedas*!\n💰 *Seu novo saldo na carteira:* %d moedas\n⭐ *+%d XP* | ✨ *+%d Aura*%s", d20Banner, thiefPhone, victimPhone, actualStolen, thiefEco.Balance+actualStolen, xpGain, auraGain, bountyNote))
+					return ctx.ReplyQuoted(fmt.Sprintf("%s💳📱 *GOLPE DO PIX / CONTA BANCÁRIA INVADIDA!* 🕵️‍♂️💸\n\n@%s viu que @%s não tinha nada na carteira e aplicou um *Golpe Hacker / Clone de Chip* direto no cofre do banco!\n\n💸 *Valor drenado do cofre:* *%d moedas*!\n💰 *Seu novo saldo na carteira:* %d moedas\n⭐ *+%d XP* | ✨ *+%d Aura*%s", d20Banner, thiefPhone, victimPhone, actualStolen, thiefEco.Balance+actualStolen+wantedReward, xpGain, auraGain, bountyNote))
 				}
 
 				fine := 150
@@ -583,10 +598,14 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			if chance > 45 {
 				chance = 45
 			}
+			if HasRPGClass(thiefEco, "ladrao") {
+				chance += 10
+				d20Banner += "🥷 *Classe Ladrão:* +10% de chance!\n"
+			}
 			if usedCrowbar {
 				chance += 15
 			}
-			chance = applyD20ChanceModifier(chance, d20Val, 65)
+			chance = applyD20ChanceModifier(chance, d20Val, 70)
 
 			roll := rand.Intn(100) + 1 // 1 a 100
 
@@ -634,15 +653,23 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 					auraGain += 120
 					bountyNote = "\n🎯👑 *CABEÇA A PRÊMIO COLETADA! Você derrubou o Magnata #1 do grupo!* (+50 XP | +120 Aura)"
 				}
+				wantedReward := 0
+				if ctx.IsGroup {
+					if bAmt, _ := ctx.Storage.ClaimBounty(ctx.Chat.ToNonAD().String(), victimJID); bAmt > 0 {
+						wantedReward = bAmt
+						_, _ = ctx.Storage.AddBalance(thiefJID, bAmt)
+						bountyNote += fmt.Sprintf("\n🤠🎯 *PROCURADO CAPTURADO!* Você resgatou *+%d moedas* do mural de Procurados!", bAmt)
+					}
+				}
 				_, _, _, _ = ctx.Storage.AddXP(thiefJID, xpGain)
 				_, _ = ctx.Storage.AddAura(thiefJID, auraGain)
 
 				_ = ctx.React("💰")
 				if isJackpot {
-					return ctx.ReplyQuoted(fmt.Sprintf("%s🔥👑 *O GOLPE DO SÉCULO!* 👑🔥\n\n@%s aplicou um golpe de mestre e limpou TUDO de @%s!\n💸 *Saque total:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+%d XP* | ✨ *+%d Aura*%s", d20Banner, thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount, xpGain, auraGain, bountyNote))
+					return ctx.ReplyQuoted(fmt.Sprintf("%s🔥👑 *O GOLPE DO SÉCULO!* 👑🔥\n\n@%s aplicou um golpe de mestre e limpou TUDO de @%s!\n💸 *Saque total:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+%d XP* | ✨ *+%d Aura*%s", d20Banner, thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount+wantedReward, xpGain, auraGain, bountyNote))
 				}
 
-				return ctx.ReplyQuoted(fmt.Sprintf("%s🥷 *ROUBO COM SUCESSO!* 💰\n\n@%s bateu a carteira de @%s sorrateiramente!\n💸 *Valor surrupiado:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+%d XP* | ✨ *+%d Aura*%s", d20Banner, thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount, xpGain, auraGain, bountyNote))
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🥷 *ROUBO COM SUCESSO!* 💰\n\n@%s bateu a carteira de @%s sorrateiramente!\n💸 *Valor surrupiado:* %d moedas!\n💰 *Seu novo saldo:* %d moedas\n⭐ *+%d XP* | ✨ *+%d Aura*%s", d20Banner, thiefPhone, victimPhone, stealAmount, thiefEco.Balance+stealAmount+wantedReward, xpGain, auraGain, bountyNote))
 			}
 
 			// FRACASSO: POLÍCIA FLAGROU!

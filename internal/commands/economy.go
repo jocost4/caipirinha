@@ -168,11 +168,17 @@ func RegisterEconomyCommands(r *Registry) {
 				resultMsg = "🔮 *ARTEFATO ANCESTRAL LENDÁRIO!* Você desenterrou uma relíquia mística banhada em platina!"
 			}
 
-			// Aplica multiplicador da picareta
-			if rewardCoins > 0 {
-				rewardCoins = int(float64(rewardCoins) * pickaxe.Multiplier)
+			// Aplica multiplicador da picareta + bônus de classe Minerador (+15%)
+			totalMult := pickaxe.Multiplier
+			minerBonusTag := ""
+			if HasRPGClass(eco, "minerador") {
+				totalMult *= 1.15
+				minerBonusTag = " + ⛏️ Classe Minerador (+15%)"
 			}
-			rewardXP = int(float64(rewardXP) * pickaxe.Multiplier)
+			if rewardCoins > 0 {
+				rewardCoins = int(float64(rewardCoins) * totalMult)
+			}
+			rewardXP = int(float64(rewardXP) * totalMult)
 
 			// Aplica Evento de Fim de Semana (2x)
 			rewardCoins, rewardXP, isWeekend := ApplyWeekendBonus(rewardCoins, rewardXP)
@@ -187,8 +193,8 @@ func RegisterEconomyCommands(r *Registry) {
 				eventTag = "\n🔥 *Evento Fim de Semana (2x Moedas & XP) ativo!*"
 			}
 
-			msg := fmt.Sprintf("⛏️ *MINERAÇÃO CAIPIRINHA* ⛏️\n\n👤 Minerador: @%s\n🛠️ Ferramenta: %s *%s* (Nv.%d • %.2fx)\n%s%s\n\n⭐ Ganho: +%d XP",
-				ctx.GetUserPhone(ctx.Sender), pickaxe.Emoji, pickaxe.Name, pickaxe.Level, pickaxe.Multiplier, resultMsg, eventTag, rewardXP)
+			msg := fmt.Sprintf("⛏️ *MINERAÇÃO CAIPIRINHA* ⛏️\n\n👤 Minerador: @%s\n🛠️ Ferramenta: %s *%s* (Nv.%d • %.2fx%s)\n%s%s\n\n⭐ Ganho: +%d XP",
+				ctx.GetUserPhone(ctx.Sender), pickaxe.Emoji, pickaxe.Name, pickaxe.Level, pickaxe.Multiplier, minerBonusTag, resultMsg, eventTag, rewardXP)
 
 			if rewardCoins > 0 {
 				msg += fmt.Sprintf(" | +%d Moedas 💰", rewardCoins)
@@ -235,10 +241,16 @@ func RegisterEconomyCommands(r *Registry) {
 			for _, b := range getGroupTop1Badges(ctx, targetJID) {
 				extraHeader += fmt.Sprintf("%s\n", b)
 			}
+			if ctx.IsGroup {
+				if medals := FormatUserMedals(ctx.Storage, ctx.Chat.ToNonAD().String(), targetJID); medals != "" {
+					extraHeader += fmt.Sprintf("🏆 *Medalhas (Hall):* %s\n", medals)
+				}
+			}
 			msg := fmt.Sprintf("💳 *BANCO CAIPIRINHA*\n"+
 				"👤 *Titular:* @%s\n"+
 				"%s"+
 				"🎖️ *Patente:* %s (Nível %d)\n"+
+				"🎭 *Classe:* %s\n"+
 				"✨ *Aura:* %d (%s)\n"+
 				"⛏️ *Picareta:* %s %s (Nv.%d • %.2fx)\n\n"+
 				"💵 *SALDO ATUAL*\n"+
@@ -250,12 +262,12 @@ func RegisterEconomyCommands(r *Registry) {
 				"🎯 *AÇÕES RECOMENDADAS:*\n"+
 				"• Guardar no cofre: `%sguardar <valor|tudo>`\n"+
 				"• Sacar do cofre: `%ssacar <valor|tudo>`\n"+
-				"• Resgatar diário: `%sdaily` | Picareta: `%spicareta`\n"+
-				"• Loja VIP: `%sloja` | Evento FDS: `%sevento`",
-				targetName, extraHeader, rank, data.Level, data.Aura, GetAuraRank(data.Aura),
+				"• Diário: `%sdaily` | Picareta: `%spicareta` | Classe: `%sclasse`\n"+
+				"• Loja VIP: `%sloja` | Evento FDS: `%sevento` | Hall: `%shall`",
+				targetName, extraHeader, rank, data.Level, FormatRPGClass(data.RPGClass), data.Aura, GetAuraRank(data.Aura),
 				pickaxe.Emoji, pickaxe.Name, pickaxe.Level, pickaxe.Multiplier,
 				data.Balance, data.BankBalance, totalWealth, data.XP,
-				ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
+				ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},
 	})
@@ -702,6 +714,9 @@ func RegisterEconomyCommands(r *Registry) {
 				cost = 150 // 25% desconto VIP para o Magnata #1 do grupo
 			}
 			duration := 24 * time.Hour
+			if HasRPGClass(userEco, "seguranca") {
+				duration = 36 * time.Hour // Classe Segurança: escudo dura 36h!
+			}
 
 			// Comprar / Ativar
 			if len(ctx.Args) > 0 {
