@@ -93,7 +93,7 @@ func RegisterRPGExpansionCommands(r *Registry) {
 
 			if len(ctx.Args) == 0 {
 				var sb strings.Builder
-				sb.WriteString("🎭 ─── *CLASSES & PROFISSÕES RPG* ─── 🎭\n\n")
+				sb.WriteString("🎭 *CLASSES & PROFISSÕES*\n──────────────────\n")
 				sb.WriteString(fmt.Sprintf("👤 *Jogador:* @%s\n", userPhone))
 				sb.WriteString(fmt.Sprintf("🏷️ *Classe atual:* *%s*\n\n", FormatRPGClass(eco.RPGClass)))
 				sb.WriteString("📋 *CLASSES DISPONÍVEIS:*\n")

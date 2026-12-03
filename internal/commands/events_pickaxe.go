@@ -238,7 +238,7 @@ func RegisterEventsAndPickaxeCommands(r *Registry) {
 
 			// Status & tiers table
 			var sb strings.Builder
-			sb.WriteString("⛏️ ─── *FORJA DE PICARETAS* ─── ⛏️\n\n")
+			sb.WriteString("⛏️ *FORJA DE PICARETAS*\n──────────────────\n")
 			sb.WriteString(fmt.Sprintf("👤 *Minerador:* @%s\n", userPhone))
 			sb.WriteString(fmt.Sprintf("🛠️ *Atual:* %s *%s* (Nv. %d/%d)\n", currTier.Emoji, currTier.Name, currTier.Level, MaxPickaxeLevel))
 			sb.WriteString(fmt.Sprintf("📈 *Multiplicador:* %.2fx Moedas/XP | 🍀 *Sorte Rara:* +%d%%\n", currTier.Multiplier, currTier.LuckBonus))

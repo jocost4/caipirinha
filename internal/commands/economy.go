@@ -93,7 +93,7 @@ func RegisterEconomyCommands(r *Registry) {
 				"├ 🏦 Cofre do Banco: *%d moedas* 🛡️ _(100%% seguro)_\n" +
 				"├ 💎 Patrimônio Total: *%d moedas*\n" +
 				"└ ⭐ Experiência: *%d XP*\n" +
-				"\n────────────────────────────\n" +
+				"\n──────────────────\n" +
 				"🎯 *AÇÕES FINANCEIRAS:*\n" +
 				"• Proteger carteira: `%sescudo`\n" +
 				"• Guardar no cofre: `%sguardar [quantia|tudo]`\n" +
@@ -258,12 +258,12 @@ func RegisterEconomyCommands(r *Registry) {
 				"├ 🏦 Cofre do Banco: *%d moedas*\n"+
 				"├ 💎 Patrimônio Total: *%d moedas*\n"+
 				"└ ⭐ Experiência: *%d XP*\n"+
-				"\n────────────────────────────\n"+
-				"🎯 *AÇÕES RECOMENDADAS:*\n"+
-				"• Guardar no cofre: `%sguardar <valor|tudo>`\n"+
-				"• Sacar do cofre: `%ssacar <valor|tudo>`\n"+
-				"• Diário: `%sdaily` | Picareta: `%spicareta` | Classe: `%sclasse`\n"+
-				"• Loja VIP: `%sloja` | Evento FDS: `%sevento` | Hall: `%shall`",
+				"\n──────────────────\n"+
+				"🎯 *ATALHOS:*\n"+
+				"• `%sguardar` / `%ssacar`\n"+
+				"• `%sdaily` • `%spicareta`\n"+
+				"• `%sclasse` • `%sloja`\n"+
+				"• `%sevento` • `%shall`",
 				targetName, extraHeader, rank, data.Level, FormatRPGClass(data.RPGClass), data.Aura, GetAuraRank(data.Aura),
 				pickaxe.Emoji, pickaxe.Name, pickaxe.Level, pickaxe.Multiplier,
 				data.Balance, data.BankBalance, totalWealth, data.XP,

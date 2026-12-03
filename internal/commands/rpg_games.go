@@ -215,14 +215,14 @@ func RegisterRPGGameCommands(r *Registry) {
 			if isWeekend {
 				eventTag = " _(🔥 2x Fim de Semana!)_"
 			}
-			msg := fmt.Sprintf("🧩 ─── *DESAFIO: ANAGRAMA* ─── 🧩\n\n"+
-				"Descubra a palavra correta antes de todo mundo!\n\n"+
+			msg := fmt.Sprintf("🧩 *DESAFIO: ANAGRAMA*\n"+
+				"──────────────────\n"+
 				"🔤 Letras: 👉 *%s* 👈\n"+
-				"💡 Categoria: _%s_\n"+
-				"📚 Rodada: *#%d/%d* (sem repetição)\n"+
-				"🎁 Recompensa: *+%d Moedas* 💰 | *+%d XP* ⭐%s\n"+
-				"\n────────────────────────────\n"+
-				"⏳ *Como responder:* Digite `%sanagrama [sua resposta]`",
+				"💡 Dica: _%s_\n"+
+				"📚 Rodada: *#%d/%d*\n"+
+				"🎁 Prêmio: *+%d* 💰 | *+%d XP* ⭐%s\n"+
+				"──────────────────\n"+
+				"⏳ Responder: `%sanagrama [palavra]`",
 				scrambled, item.Clue, pos, total, previewCoins, previewXP, eventTag, ctx.Config.Prefix)
 			return ctx.ReplyQuoted(msg)
 		},

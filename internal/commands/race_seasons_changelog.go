@@ -100,7 +100,7 @@ func resolveRace(sess *activeRaceSession) {
 
 	// Monta visual da linha de chegada
 	var track strings.Builder
-	track.WriteString("🏁 ─── *RESULTADO DA CORRIDA!* ─── 🏁\n\n")
+	track.WriteString("🏁 *RESULTADO DA CORRIDA!*\n──────────────────\n")
 	for _, h := range raceHorses {
 		if h.Number == winner.Number {
 			track.WriteString(fmt.Sprintf("🏆 *#%d %s %s* ━━━━━━━🏁 *CAMPEÃO!*\n", h.Number, h.Emoji, h.Name))

@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
@@ -726,6 +728,160 @@ func RegisterAdminCommands(r *Registry) {
 			}
 			_ = ctx.Storage.SetGoodbye(ctx.Chat.String(), true, customMsg)
 			return ctx.ReplyQuoted(fmt.Sprintf("👋 *Mensagem de despedida atualizada e ativada!*\nNova mensagem: \"%s\"", customMsg))
+		},
+	})
+
+	// Link de convite do grupo
+	r.Register(&Command{
+		Name:            "link",
+		Aliases:         []string{"linkgrupo", "convite", "invite"},
+		Description:     "Pega o link de convite do grupo (use 'reset' para gerar um novo)",
+		Category:        "Administração",
+		RequireGroup:    true,
+		RequireAdmin:    true,
+		RequireBotAdmin: true,
+		Handler: func(ctx *Context) error {
+			reset := false
+			if len(ctx.Args) > 0 {
+				sub := strings.ToLower(strings.TrimSpace(ctx.Args[0]))
+				if sub == "reset" || sub == "novo" || sub == "revogar" {
+					reset = true
+				}
+			}
+
+			link, err := ctx.Client.GetGroupInviteLink(context.Background(), ctx.Chat, reset)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Não foi possível obter o link do grupo: %v", err))
+			}
+
+			_ = ctx.React("🔗")
+			if reset {
+				return ctx.ReplyQuoted(fmt.Sprintf("🔄🔗 *NOVO LINK DO GRUPO*\n_(o link anterior foi revogado)_\n\n%s", link))
+			}
+			return ctx.ReplyQuoted(fmt.Sprintf("🔗 *LINK DO GRUPO*\n\n%s\n\n💡 Para revogar e gerar outro: `%slink reset`", link, ctx.Config.Prefix))
+		},
+	})
+
+	// Fixar mensagem no grupo (/fixar [24h|7d|30d])
+	r.Register(&Command{
+		Name:            "fixar",
+		Aliases:         []string{"pin", "pinar"},
+		Description:     "Fixa a mensagem respondida no grupo (24h, 7d ou 30d)",
+		Category:        "Administração",
+		RequireGroup:    true,
+		RequireAdmin:    true,
+		RequireBotAdmin: true,
+		Handler: func(ctx *Context) error {
+			if ctx.Event == nil || ctx.Event.Message == nil {
+				return ctx.ReplyQuoted("⚠️ Responda à mensagem que deseja fixar!")
+			}
+			ext := ctx.Event.Message.GetExtendedTextMessage()
+			if ext == nil || ext.GetContextInfo() == nil || ext.GetContextInfo().GetStanzaID() == "" {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚠️ Responda à mensagem que deseja fixar!\nExemplo: responda a uma mensagem com `%sfixar` _(ou `%sfixar 24h`, `7d`, `30d`)_", ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
+			ci := ext.GetContextInfo()
+			stanzaID := ci.GetStanzaID()
+			participant := ci.GetParticipant()
+
+			isFromMe := false
+			if ctx.Client != nil && ctx.Client.Store != nil && ctx.Client.Store.ID != nil {
+				botUser := ctx.Client.Store.ID.ToNonAD().User
+				if pJID, err := types.ParseJID(participant); err == nil && pJID.User == botUser {
+					isFromMe = true
+				}
+			}
+
+			var durationSecs uint32 = 604800 // 7 dias padrão
+			durLabel := "7 dias"
+			if len(ctx.Args) > 0 {
+				switch strings.ToLower(strings.TrimSpace(ctx.Args[0])) {
+				case "24h", "1d", "dia":
+					durationSecs = 86400
+					durLabel = "24 horas"
+				case "30d", "mes", "mês", "30":
+					durationSecs = 2592000
+					durLabel = "30 dias"
+				case "7d", "semana", "7":
+					durationSecs = 604800
+					durLabel = "7 dias"
+				}
+			}
+
+			pinMsg := &waE2E.Message{
+				PinInChatMessage: &waE2E.PinInChatMessage{
+					Key: &waCommon.MessageKey{
+						RemoteJID:   proto.String(ctx.Chat.String()),
+						FromMe:      proto.Bool(isFromMe),
+						ID:          proto.String(stanzaID),
+						Participant: proto.String(participant),
+					},
+					Type:              waE2E.PinInChatMessage_PIN_FOR_ALL.Enum(),
+					SenderTimestampMS: proto.Int64(time.Now().UnixMilli()),
+				},
+				MessageContextInfo: &waE2E.MessageContextInfo{
+					MessageAddOnDurationInSecs: proto.Uint32(durationSecs),
+				},
+			}
+
+			if _, err := ctx.Client.SendMessage(context.Background(), ctx.Chat, pinMsg); err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao fixar mensagem: %v", err))
+			}
+
+			_ = ctx.React("📌")
+			return ctx.ReplyQuoted(fmt.Sprintf("📌 *Mensagem fixada por %s!*", durLabel))
+		},
+	})
+
+	// Desfixar mensagem no grupo (/desfixar)
+	r.Register(&Command{
+		Name:            "desfixar",
+		Aliases:         []string{"unpin", "despinar"},
+		Description:     "Desfixa a mensagem respondida no grupo",
+		Category:        "Administração",
+		RequireGroup:    true,
+		RequireAdmin:    true,
+		RequireBotAdmin: true,
+		Handler: func(ctx *Context) error {
+			if ctx.Event == nil || ctx.Event.Message == nil {
+				return ctx.ReplyQuoted("⚠️ Responda à mensagem que deseja desfixar!")
+			}
+			ext := ctx.Event.Message.GetExtendedTextMessage()
+			if ext == nil || ext.GetContextInfo() == nil || ext.GetContextInfo().GetStanzaID() == "" {
+				return ctx.ReplyQuoted("⚠️ Responda à mensagem fixada que deseja remover!")
+			}
+
+			ci := ext.GetContextInfo()
+			stanzaID := ci.GetStanzaID()
+			participant := ci.GetParticipant()
+
+			isFromMe := false
+			if ctx.Client != nil && ctx.Client.Store != nil && ctx.Client.Store.ID != nil {
+				botUser := ctx.Client.Store.ID.ToNonAD().User
+				if pJID, err := types.ParseJID(participant); err == nil && pJID.User == botUser {
+					isFromMe = true
+				}
+			}
+
+			unpinMsg := &waE2E.Message{
+				PinInChatMessage: &waE2E.PinInChatMessage{
+					Key: &waCommon.MessageKey{
+						RemoteJID:   proto.String(ctx.Chat.String()),
+						FromMe:      proto.Bool(isFromMe),
+						ID:          proto.String(stanzaID),
+						Participant: proto.String(participant),
+					},
+					Type:              waE2E.PinInChatMessage_UNPIN_FOR_ALL.Enum(),
+					SenderTimestampMS: proto.Int64(time.Now().UnixMilli()),
+				},
+			}
+
+			if _, err := ctx.Client.SendMessage(context.Background(), ctx.Chat, unpinMsg); err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao desfixar mensagem: %v", err))
+			}
+
+			_ = ctx.React("✅")
+			return ctx.ReplyQuoted("📍 *Mensagem desfixada!*")
 		},
 	})
 }

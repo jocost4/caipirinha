@@ -345,14 +345,14 @@ func RegisterExtraGameCommands(r *Registry) {
 				finalBal = finalEco.Balance
 			}
 
-			cardText := fmt.Sprintf("🎫 ─── *RASPADINHA CAIPIRINHA* ─── 🎫\n"+
-				"Categoria: *%s* (Custo: %d moedas)\n"+
-				"Jogador: @%s\n\n"+
-				"┌───────────────────────┐\n"+
-				"│   [  %s   |   %s   |   %s  ]   │\n"+
-				"└───────────────────────┘\n\n"+
+			cardText := fmt.Sprintf("🎫 *RASPADINHA CAIPIRINHA*\n"+
+				"Categoria: *%s* (%d moedas)\n"+
+				"Jogador: @%s\n"+
+				"──────────────────\n"+
+				"🎰  [  %s  |  %s  |  %s  ]\n"+
+				"──────────────────\n"+
 				"%s\n\n"+
-				"💰 *Seu saldo atual:* %d moedas",
+				"💰 *Saldo atual:* %d moedas",
 				tierName, cost, userPhone, s1, s2, s3, outcomeMsg, finalBal)
 
 			return ctx.ReplyQuoted(cardText)

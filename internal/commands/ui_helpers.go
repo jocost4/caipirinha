@@ -15,7 +15,7 @@ func UICardHeader(title, subtitle string) string {
 }
 
 func UIDivider() string {
-	return "\n────────────────────────────\n"
+	return "\n──────────────────\n"
 }
 
 func UIProgressBar(percent int, length int) string {

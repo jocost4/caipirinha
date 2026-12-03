@@ -87,7 +87,7 @@ func RegisterSocialCommands(r *Registry) {
 				"📊 *Compatibilidade:* *%d%%*\n\n"+
 				"[%s]\n\n"+
 				"📜 *Diagnóstico dos Astros:*\n_%s_\n"+
-				"\n────────────────────────────\n"+
+				"\n──────────────────\n"+
 				"🔥 *Próximo passo:* Mande um beijo com `%sbeijar @%s`!",
 				p1, p2, percent, bar, comment, ctx.Config.Prefix, p2)
 
@@ -376,25 +376,34 @@ func RegisterSocialCommands(r *Registry) {
 			for _, b := range getGroupTop1Badges(ctx, targetJID) {
 				extraHeader += fmt.Sprintf("%s\n", b)
 			}
-			msg := fmt.Sprintf("╔════ 🪪 *PERFIL DO USUÁRIO* ════╗\n"+
+			if ctx.IsGroup {
+				if medals := FormatUserMedals(ctx.Storage, ctx.Chat.ToNonAD().String(), targetJID); medals != "" {
+					extraHeader += fmt.Sprintf("🏆 *Medalhas:* %s\n", medals)
+				}
+			}
+			pickaxe := GetPickaxeTier(userEco.PickaxeLevel)
+			msg := fmt.Sprintf("🪪 *PERFIL DO USUÁRIO*\n"+
+				"──────────────────\n"+
 				"👤 *Membro:* @%s\n"+
 				"%s"+
-				"🎖️ *Patente Militar:* %s\n"+
+				"🎖️ *Patente:* %s\n"+
+				"🎭 *Classe:* %s\n"+
+				"⛏️ *Picareta:* %s Nv.%d\n"+
 				"⭐ *Nível:* %d | *XP:* %d\n"+
 				"✨ *Aura:* %d (%s)\n"+
-				"📊 *Progresso:* [%s] %d%%\n"+
-				"─────────────────────────────\n"+
+				"📊 [%s] %d%%\n"+
+				"──────────────────\n"+
 				"💰 *PATRIMÔNIO*\n"+
-				"├ 👛 Carteira: *%d moedas*\n"+
-				"├ 🏦 Cofre do Banco: *%d moedas*\n"+
+				"├ 👛 Carteira: *%d*\n"+
+				"├ 🏦 Banco: *%d*\n"+
 				"└ 💎 Total: *%d moedas*\n"+
-				"─────────────────────────────\n"+
+				"──────────────────\n"+
 				"❤️ *RELACIONAMENTO*\n"+
 				"└ %s\n"+
-				"─────────────────────────────\n"+
-				"⚠️ *ADVERTÊNCIAS NO GRUPO:* %d/3\n"+
-				"╚═════════════════════════════╝",
-				targetName, extraHeader, rank, userEco.Level, userEco.XP, userEco.Aura, GetAuraRank(userEco.Aura), progressBar, xpInLevel,
+				"──────────────────\n"+
+				"⚠️ *Avisos no grupo:* %d/3",
+				targetName, extraHeader, rank, FormatRPGClass(userEco.RPGClass), pickaxe.Emoji, pickaxe.Level,
+				userEco.Level, userEco.XP, userEco.Aura, GetAuraRank(userEco.Aura), progressBar, xpInLevel,
 				userEco.Balance, userEco.BankBalance, totalWealth,
 				relStatus, warnCount)
 

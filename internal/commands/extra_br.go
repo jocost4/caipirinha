@@ -106,7 +106,7 @@ func RegisterBrazilUtilCommands(r *Registry) {
 				"🏘️ *Bairro:* %s\n"+
 				"🛣️ *Logradouro:* %s\n"+
 				"📞 *DDD:* (%s)\n"+
-				"\n────────────────────────────\n"+
+				"\n──────────────────\n"+
 				"💡 _Pesquise outro digitando `%scep [número]`_",
 				cepData.CEP, cepData.Localidade, cepData.UF, bairro, logradouro, cepData.DDD, ctx.Config.Prefix)
 
