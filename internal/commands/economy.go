@@ -115,7 +115,7 @@ func RegisterEconomyCommands(r *Registry) {
 		RequireGroup: true,
 		Handler: func(ctx *Context) error {
 			userJID := ctx.EcoKey(ctx.Sender)
-			cooldownSecs := int64(1800) // 30 minutos de recarga
+			cooldownSecs := int64(1200) // 20 minutos de recarga
 
 			allowed, rem, err := ctx.Storage.AttemptMine(userJID, cooldownSecs)
 			if err != nil {
