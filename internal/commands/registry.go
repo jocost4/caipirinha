@@ -164,7 +164,7 @@ func (c *Context) extractMentionedJIDs(text string) []string {
 // GetUserPhone returns a clean, human-readable phone number (e.g. 5565...) for a JID,
 // resolving internal WhatsApp LIDs to the participant's actual phone number in groups.
 // GetUserName returns a user display name (PushName, FullName, FirstName) if available,
-// falling back to their full phone number (e.g. 5565996295932).
+// falling back to their full phone number (e.g. 5511999999999).
 func (c *Context) GetUserName(jid types.JID) string {
 	if jid.IsEmpty() {
 		return ""

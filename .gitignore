@@ -13,3 +13,6 @@ caipirinha
 data/
 caipirinha-bin
 *.bak
+
+!internal/commands/data/
+!internal/commands/data/words_1000.json
