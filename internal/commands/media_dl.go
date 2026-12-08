@@ -276,7 +276,7 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 	}
 
 	args := []string{
-		"-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+		"-f", "bestvideo[height<=720][vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/best[vcodec^=avc1][ext=mp4]/best[ext=mp4]/best",
 		"--merge-output-format", "mp4",
 		"--max-filesize", "25M",
 		"--match-filter", "duration <=? 900",
@@ -668,7 +668,76 @@ func downloadTwitterFixTweet(targetURL string) ([]byte, string, bool, error) {
 	return buf, mimeType, isGif, nil
 }
 
+// normalizeMediaURL prepends https:// when a user pastes a known media URL without scheme (e.g. www.instagram.com/...)
+func normalizeMediaURL(raw string) string {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") {
+		return s
+	}
+	low := strings.ToLower(s)
+	knownHosts := []string{
+		"www.instagram.com/", "instagram.com/", "instagr.am/",
+		"www.tiktok.com/", "tiktok.com/", "vm.tiktok.com/", "vt.tiktok.com/",
+		"www.youtube.com/", "youtube.com/", "m.youtube.com/", "youtu.be/",
+		"x.com/", "www.x.com/", "twitter.com/", "www.twitter.com/", "mobile.twitter.com/",
+		"open.spotify.com/", "spotify.link/",
+		"www.facebook.com/", "facebook.com/", "fb.watch/",
+	}
+	for _, prefix := range knownHosts {
+		if strings.HasPrefix(low, prefix) {
+			return "https://" + s
+		}
+	}
+	return s
+}
+
+// ensureWhatsAppCompatibleMP4 checks the video codec with ffprobe; if it is not H.264 (e.g. VP9/AV1/HEVC
+// from Instagram DASH or YouTube), transcodes to H.264 + AAC + yuv420p + faststart so WhatsApp mobile
+// can always download and play it cleanly.
+func ensureWhatsAppCompatibleMP4(videoBytes []byte) []byte {
+	if len(videoBytes) == 0 {
+		return videoBytes
+	}
+	tmpDir := os.TempDir()
+	id := fmt.Sprintf("%d", time.Now().UnixNano())
+	inPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_chk_%s.mp4", id))
+	outPath := filepath.Join(tmpDir, fmt.Sprintf("caipi_h264_%s.mp4", id))
+	if err := os.WriteFile(inPath, videoBytes, 0600); err != nil {
+		return videoBytes
+	}
+	defer os.Remove(inPath)
+	defer os.Remove(outPath)
+
+	probeCtx, cancelProbe := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelProbe()
+	probeOut, err := exec.CommandContext(probeCtx, "ffprobe", "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "stream=codec_name,pix_fmt", "-of", "csv=p=0", inPath).Output()
+	if err == nil {
+		line := strings.ToLower(strings.TrimSpace(string(probeOut)))
+		if strings.HasPrefix(line, "h264") && (strings.Contains(line, "yuv420p") || !strings.Contains(line, "10le")) {
+			return videoBytes
+		}
+	}
+
+	// Non-H.264 (e.g. vp9, av1, hevc) -> transcode to WhatsApp-safe H.264/AAC MP4
+	ffCtx, cancelFF := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancelFF()
+	cmd := exec.CommandContext(ffCtx, "ffmpeg", "-y", "-i", inPath,
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p",
+		"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+		"-c:a", "aac", "-b:a", "128k",
+		"-movflags", "+faststart", outPath)
+	if err := cmd.Run(); err != nil {
+		return videoBytes
+	}
+	if converted, err := os.ReadFile(outPath); err == nil && len(converted) > 0 && len(converted) <= cobalt.MaxWhatsAppMediaBytes {
+		return converted
+	}
+	return videoBytes
+}
+
 func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
+	queryOrURL = normalizeMediaURL(queryOrURL)
 	targetURL := cobalt.CleanMediaURL(queryOrURL)
 	if isSpotifyURL(targetURL) {
 		spQuery, err := resolveSpotifyTrackQuery(targetURL)
@@ -701,6 +770,7 @@ func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, err
 }
 
 func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, bool, error) {
+	queryOrURL = normalizeMediaURL(queryOrURL)
 	targetURL := cobalt.CleanMediaURL(queryOrURL)
 	if isSpotifyURL(targetURL) {
 		spQuery, err := resolveSpotifyTrackQuery(targetURL)
@@ -764,6 +834,9 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 		if isInstagram {
 			triedIG = true
 			if igData, igMime, igIsGif, igErr := downloadInstagramMedia(targetURL); igErr == nil && len(igData) > 0 {
+				if strings.HasPrefix(igMime, "video/") {
+					igData = ensureWhatsAppCompatibleMP4(igData)
+				}
 				return igData, igMime, igIsGif, nil
 			}
 		}
@@ -777,6 +850,9 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 	if err != nil {
 		if !triedIG && (strings.Contains(strings.ToLower(targetURL), "instagram.com") || strings.Contains(strings.ToLower(targetURL), "instagr.am")) {
 			if igData, igMime, igIsGif, igErr := downloadInstagramMedia(targetURL); igErr == nil && len(igData) > 0 {
+				if strings.HasPrefix(igMime, "video/") {
+					igData = ensureWhatsAppCompatibleMP4(igData)
+				}
 				return igData, igMime, igIsGif, nil
 			}
 		}
@@ -786,6 +862,9 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 		if mp4, convErr := convertGIFToMP4(data); convErr == nil && len(mp4) > 0 {
 			return mp4, "video/mp4", true, nil
 		}
+	}
+	if strings.HasPrefix(mime, "video/") {
+		data = ensureWhatsAppCompatibleMP4(data)
 	}
 	isGif := strings.Contains(targetURL, "tweet_video")
 	return data, mime, isGif, nil
