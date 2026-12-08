@@ -6,6 +6,16 @@ Conta com **100+ comandos** organizados em um `/menu` compacto (otimizado para t
 
 ---
 
+## ⚡ Instalação Rápida (1 comando — Ubuntu / Debian / WSL)
+
+Instala automaticamente todas as dependências (`Go`, `FFmpeg`, `ImageMagick`, `yt-dlp`, `Deno`), clona o repositório, abre um assistente interativo para configurar o número do dono/bot no `.env`, compila e já pergunta se quer iniciar:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/jocost4/caipirinha/master/install.sh | bash
+```
+
+---
+
 ## 📂 Estrutura do Projeto
 
 ```text
