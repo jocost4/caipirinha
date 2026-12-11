@@ -171,6 +171,11 @@ func (d *DB) initSchema() error {
 		content TEXT NOT NULL,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);`)
+	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS group_bank_vault (
+		group_jid TEXT PRIMARY KEY,
+		balance INTEGER NOT NULL DEFAULT 1000,
+		last_tax_date TEXT NOT NULL DEFAULT ''
+	);`)
 
 	if err := d.InitCobaltSchema(); err != nil {
 		return err
@@ -1355,4 +1360,189 @@ func (d *DB) SetChangelog(content string) error {
 		ON CONFLICT(id) DO UPDATE SET content = excluded.content, updated_at = CURRENT_TIMESTAMP
 	`, content)
 	return err
+}
+
+// DepositorHit records how much was drained from a top bank depositor during a bank heist
+type DepositorHit struct {
+	UserEcoKey string
+	Drained    int
+	Remaining  int
+}
+
+// GetBankVault returns the current Central Bank vault balance for a group (starts at 1000)
+func (d *DB) GetBankVault(groupJID string) int {
+	if d == nil || d.sql == nil || groupJID == "" {
+		return 1000
+	}
+	var bal int
+	err := d.sql.QueryRow(`SELECT balance FROM group_bank_vault WHERE group_jid = ?`, groupJID).Scan(&bal)
+	if err == sql.ErrNoRows {
+		_, _ = d.sql.Exec(`INSERT OR IGNORE INTO group_bank_vault (group_jid, balance, last_tax_date) VALUES (?, 1000, '')`, groupJID)
+		return 1000
+	}
+	if err != nil {
+		return 1000
+	}
+	return bal
+}
+
+// AddToBankVault adds (or subtracts) coins from a group's Central Bank vault, floored at 0
+func (d *DB) AddToBankVault(groupJID string, delta int) (int, error) {
+	if d == nil || d.sql == nil || groupJID == "" {
+		return 1000, nil
+	}
+	_ = d.GetBankVault(groupJID)
+	_, err := d.sql.Exec(`
+		UPDATE group_bank_vault
+		SET balance = MAX(0, balance + ?)
+		WHERE group_jid = ?
+	`, delta, groupJID)
+	if err != nil {
+		return 0, err
+	}
+	return d.GetBankVault(groupJID), nil
+}
+
+// CollectDailyBankTaxForGroup collects a 2% daily wealth maintenance tax from bank accounts >= 1000
+// in the given group (once per calendar day) and deposits the collected tax into group_bank_vault.
+func (d *DB) CollectDailyBankTaxForGroup(groupJID, today string) (int, int, error) {
+	if d == nil || d.sql == nil || groupJID == "" {
+		return 0, 0, nil
+	}
+	_ = d.GetBankVault(groupJID)
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+
+	var lastDate string
+	_ = tx.QueryRow(`SELECT COALESCE(last_tax_date, '') FROM group_bank_vault WHERE group_jid = ?`, groupJID).Scan(&lastDate)
+	if lastDate == today {
+		return 0, 0, nil
+	}
+
+	rows, err := tx.Query(`SELECT jid, COALESCE(bank_balance, 0) FROM users WHERE jid LIKE ? AND COALESCE(bank_balance, 0) >= 1000`, groupJID+"|%")
+	if err != nil {
+		return 0, 0, err
+	}
+	type acct struct {
+		jid string
+		bal int
+	}
+	var accts []acct
+	for rows.Next() {
+		var a acct
+		if err := rows.Scan(&a.jid, &a.bal); err == nil {
+			accts = append(accts, a)
+		}
+	}
+	rows.Close()
+
+	totalTax := 0
+	for _, a := range accts {
+		tax := int(math.Round(float64(a.bal) * 0.02))
+		if tax < 20 {
+			tax = 20
+		}
+		if tax > a.bal {
+			tax = a.bal
+		}
+		if _, err := tx.Exec(`UPDATE users SET bank_balance = bank_balance - ? WHERE jid = ?`, tax, a.jid); err != nil {
+			return 0, 0, err
+		}
+		totalTax += tax
+	}
+
+	if _, err := tx.Exec(`UPDATE group_bank_vault SET balance = balance + ?, last_tax_date = ? WHERE group_jid = ?`, totalTax, today, groupJID); err != nil {
+		return 0, 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	return totalTax, len(accts), nil
+}
+
+// GetTopBankDepositors returns the richest bank accounts (>= minBank) in a group
+func (d *DB) GetTopBankDepositors(groupJID string, minBank int, limit int, excludeJIDs ...string) ([]UserData, error) {
+	if d == nil || d.sql == nil || groupJID == "" {
+		return nil, nil
+	}
+	excl := make(map[string]bool, len(excludeJIDs))
+	for _, e := range excludeJIDs {
+		excl[e] = true
+	}
+	rows, err := d.sql.Query(`
+		SELECT jid, balance, COALESCE(bank_balance, 0), level
+		FROM users
+		WHERE jid LIKE ? AND COALESCE(bank_balance, 0) >= ?
+		ORDER BY bank_balance DESC
+		LIMIT ?
+	`, groupJID+"|%", minBank, limit+len(excludeJIDs)+2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []UserData
+	for rows.Next() {
+		var u UserData
+		if err := rows.Scan(&u.JID, &u.Balance, &u.BankBalance, &u.Level); err == nil {
+			if excl[u.JID] {
+				continue
+			}
+			list = append(list, u)
+			if len(list) >= limit {
+				break
+			}
+		}
+	}
+	return list, nil
+}
+
+// DrainTopDepositors atomically drains pct (capped at perVictimCap) from up to maxVictims top bank accounts (>= minBank)
+func (d *DB) DrainTopDepositors(groupJID string, pct float64, perVictimCap int, minBank int, maxVictims int, excludeJIDs ...string) (int, []DepositorHit, error) {
+	targets, err := d.GetTopBankDepositors(groupJID, minBank, maxVictims, excludeJIDs...)
+	if err != nil || len(targets) == 0 {
+		return 0, nil, err
+	}
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return 0, nil, err
+	}
+	defer tx.Rollback()
+
+	total := 0
+	var hits []DepositorHit
+	for _, t := range targets {
+		var currBank int
+		if err := tx.QueryRow(`SELECT COALESCE(bank_balance, 0) FROM users WHERE jid = ?`, t.JID).Scan(&currBank); err != nil || currBank < minBank {
+			continue
+		}
+		amt := int(math.Round(float64(currBank) * pct))
+		if amt < 50 {
+			amt = 50
+		}
+		if perVictimCap > 0 && amt > perVictimCap {
+			amt = perVictimCap
+		}
+		if amt > currBank {
+			amt = currBank
+		}
+		if amt <= 0 {
+			continue
+		}
+		if _, err := tx.Exec(`UPDATE users SET bank_balance = bank_balance - ? WHERE jid = ?`, amt, t.JID); err != nil {
+			return 0, nil, err
+		}
+		total += amt
+		hits = append(hits, DepositorHit{
+			UserEcoKey: t.JID,
+			Drained:    amt,
+			Remaining:  currBank - amt,
+		})
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, nil, err
+	}
+	return total, hits, nil
 }

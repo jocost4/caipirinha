@@ -293,11 +293,12 @@ func RegisterRPGExpansionCommands(r *Registry) {
 						return ctx.ReplyQuoted(fmt.Sprintf("💸 @%s, você precisa de *%d moedas* na carteira para os explosivos! (Saldo: %d)", senderPhone, squadEntryCost, pEco.Balance))
 					}
 
-					// Marca cooldown e debita custo de entrada de ambos
+					// Marca cooldown e debita custo de entrada de ambos (vai pro Cofre do Banco Central)
 					_ = ctx.Storage.TouchCooldown(inv.LeaderEcoKey, "last_bank_heist")
 					_ = ctx.Storage.TouchCooldown(senderKey, "last_bank_heist")
 					lBalAfter, _ := ctx.Storage.AddBalance(inv.LeaderEcoKey, -squadEntryCost)
 					pBalAfter, _ := ctx.Storage.AddBalance(senderKey, -squadEntryCost)
+					_, _ = ctx.Storage.AddToBankVault(groupJID, squadEntryCost*2)
 
 					// D20 do líder + bônus de classe + pé-de-cabra
 					d20Val, d20Pre := consumeOrRollD20(inv.LeaderEcoKey)
@@ -345,16 +346,41 @@ func RegisterRPGExpansionCommands(r *Registry) {
 					roll := rand.Intn(100) + 1
 
 					if d20Val == 20 || roll <= chance {
-						totalLoot := 1100 + rand.Intn(1301) // 1100..2400
+						vaultBal := ctx.Storage.GetBankVault(groupJID)
+						vaultPct := 0.55 + rand.Float64()*0.20 // 55% a 75% do cofre
 						if d20Val == 20 {
-							totalLoot = int(float64(totalLoot) * 1.5)
+							vaultPct = 0.80 + rand.Float64()*0.15
 						}
-						half := totalLoot / 2
-						xpGain := 90
-						auraGain := 130
+						vaultCut := int(float64(vaultBal) * vaultPct)
+						if vaultCut > vaultBal {
+							vaultCut = vaultBal
+						}
+						if vaultCut > 0 {
+							_, _ = ctx.Storage.AddToBankVault(groupJID, -vaultCut)
+						}
+						minReserve := 900 + rand.Intn(601)
 						if d20Val == 20 {
-							xpGain = 180
-							auraGain = 260
+							minReserve = int(float64(minReserve) * 1.5)
+						}
+						if vaultCut < minReserve {
+							vaultCut = minReserve
+						}
+
+						depPct := 0.06 + rand.Float64()*0.04
+						perCap := 1500
+						if d20Val == 20 {
+							depPct = 0.12
+							perCap = 2500
+						}
+						drainedTotal, hits, _ := ctx.Storage.DrainTopDepositors(groupJID, depPct, perCap, 1000, 3, inv.LeaderEcoKey, senderKey)
+
+						totalLoot := vaultCut + drainedTotal
+						half := totalLoot / 2
+						xpGain := 100
+						auraGain := 140
+						if d20Val == 20 {
+							xpGain = 200
+							auraGain = 280
 						}
 						_, _ = ctx.Storage.AddBalance(inv.LeaderEcoKey, half)
 						_, _ = ctx.Storage.AddBalance(senderKey, half)
@@ -363,12 +389,23 @@ func RegisterRPGExpansionCommands(r *Registry) {
 						_, _ = ctx.Storage.AddAura(inv.LeaderEcoKey, auraGain)
 						_, _ = ctx.Storage.AddAura(senderKey, auraGain)
 
+						victimsBlock := ""
+						if len(hits) > 0 {
+							var parts []string
+							for _, h := range hits {
+								p := strings.Split(ExtractUserJID(h.UserEcoKey), "@")[0]
+								parts = append(parts, fmt.Sprintf("@%s (-%d)", p, h.Drained))
+							}
+							victimsBlock = fmt.Sprintf("\n💥 *Contas atingidas:* %s", strings.Join(parts, ", "))
+						}
+
 						_ = ctx.React("💰")
 						return ctx.ReplyQuoted(fmt.Sprintf("%s\n🏦🔥 *GOLPE PERFEITO EM DUPLA!* 🔥🏦\n\n"+
-							"@%s e @%s invadiram o Banco Central em sincronia cirúrgica e limparam o cofre!\n\n"+
-							"💎 *Saque total:* *%d moedas*\n"+
+							"@%s e @%s invadiram o Banco Central e limparam o cofre + contas dos ricaços!\n\n"+
+							"🏛️ *Cofre Central:* +%d | 💎 *Ricaços:* +%d%s\n"+
+							"💰 *Saque total:* *%d moedas*\n"+
 							"🤝 *Divisão 50/50:* *+%d moedas* para cada!\n"+
-							"⭐ *+%d XP* | ✨ *+%d Aura* para ambos!", banner, inv.LeaderPhone, senderPhone, totalLoot, half, xpGain, auraGain))
+							"⭐ *+%d XP* | ✨ *+%d Aura* para ambos!", banner, inv.LeaderPhone, senderPhone, vaultCut, drainedTotal, victimsBlock, totalLoot, half, xpGain, auraGain))
 					}
 
 					// Fracasso: ambos perdem a carteira e vão presos juntos por 30 min

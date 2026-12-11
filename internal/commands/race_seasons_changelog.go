@@ -181,6 +181,32 @@ func FormatUserMedals(db *storage.DB, groupJID, ecoKey string) string {
 	return strings.Join(parts, " ")
 }
 
+// StartBankTaxLoop collects the daily 2% maintenance tax on bank accounts >= 1000
+// (Cuiabá calendar day) and deposits it into each group's Central Bank vault.
+func StartBankTaxLoop(db *storage.DB) {
+	if db == nil {
+		return
+	}
+	runOnce := func() {
+		today := CuiabaNow().Format("2006-01-02")
+		groups, err := db.GetAllActiveRPGGroupJIDs()
+		if err != nil {
+			return
+		}
+		for _, g := range groups {
+			_, _, _ = db.CollectDailyBankTaxForGroup(g, today)
+		}
+	}
+	go func() {
+		runOnce()
+		ticker := time.NewTicker(30 * time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			runOnce()
+		}
+	}()
+}
+
 // StartSeasonRolloverLoop checks hourly whether it is the 1st of a new month (Cuiabá time)
 // and automatically archives the previous month's Top 3 into the Hall of Fame + soft-resets coins/aura.
 func StartSeasonRolloverLoop(db *storage.DB) {

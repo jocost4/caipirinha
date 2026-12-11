@@ -76,9 +76,11 @@ func RegisterExtraGameCommands(r *Registry) {
 			lastBankHeist[thiefJID] = time.Now()
 			bankHeistMutex.Unlock()
 
-			// Debita o custo de equipamento (300 moedas)
+			// Debita o custo de equipamento (300 moedas) e alimenta o Cofre do Banco Central
 			remainingAfterCost, _ := ctx.Storage.AddBalance(thiefJID, -heistEntryCost)
 			thiefEco.Balance = remainingAfterCost
+			groupJID := ctx.Chat.ToNonAD().String()
+			_, _ = ctx.Storage.AddToBankVault(groupJID, heistEntryCost)
 
 			// Rola ou consome o D20 de RPG
 			d20Val, d20PreRolled := consumeOrRollD20(thiefJID)
@@ -121,26 +123,67 @@ func RegisterExtraGameCommands(r *Registry) {
 			roll := rand.Intn(100) + 1
 
 			if d20Val == 20 || roll <= chance {
-				// SUCESSO!
-				stolenAmount := 600 + rand.Intn(901) // 600..1500
-				xpGain := 80
-				auraGain := 120
+				// SUCESSO! Rouba do Cofre Real do Banco Central + drena os Top 3 maiores depositantes (>= 1000)
+				vaultBal := ctx.Storage.GetBankVault(groupJID)
+				vaultPct := 0.45 + rand.Float64()*0.20 // 45% a 65% do cofre
 				if d20Val == 20 {
-					stolenAmount = int(float64(stolenAmount) * 1.5)
-					xpGain = 160
-					auraGain = 240
+					vaultPct = 0.70 + rand.Float64()*0.15 // 70% a 85% do cofre no 20 Natural!
+				}
+				vaultCut := int(float64(vaultBal) * vaultPct)
+				if vaultCut > vaultBal {
+					vaultCut = vaultBal
+				}
+				if vaultCut > 0 {
+					_, _ = ctx.Storage.AddToBankVault(groupJID, -vaultCut)
+				}
+				// Piso de Reserva Federal se o cofre estava vazio
+				minReserve := 500 + rand.Intn(401)
+				if d20Val == 20 {
+					minReserve = int(float64(minReserve) * 1.5)
+				}
+				if vaultCut < minReserve {
+					vaultCut = minReserve
+				}
+
+				// Drena 5% a 8% (10% a 12% no 20 Natural) dos Top 3 depositantes com >= 1000 no banco
+				depPct := 0.05 + rand.Float64()*0.03
+				perCap := 1200
+				if d20Val == 20 {
+					depPct = 0.10 + rand.Float64()*0.02
+					perCap = 2000
+				}
+				drainedTotal, hits, _ := ctx.Storage.DrainTopDepositors(groupJID, depPct, perCap, 1000, 3, thiefJID)
+
+				stolenAmount := vaultCut + drainedTotal
+				xpGain := 90
+				auraGain := 130
+				if d20Val == 20 {
+					xpGain = 180
+					auraGain = 260
 				}
 				_, _ = ctx.Storage.AddBalance(thiefJID, stolenAmount)
 				_, _, _, _ = ctx.Storage.AddXP(thiefJID, xpGain)
 				_, _ = ctx.Storage.AddAura(thiefJID, auraGain)
 
+				victimsBlock := ""
+				if len(hits) > 0 {
+					var parts []string
+					for _, h := range hits {
+						p := strings.Split(ExtractUserJID(h.UserEcoKey), "@")[0]
+						parts = append(parts, fmt.Sprintf("@%s (-%d)", p, h.Drained))
+					}
+					victimsBlock = fmt.Sprintf("\n💥 *Contas atingidas no rombo:* %s", strings.Join(parts, ", "))
+				}
+
 				_ = ctx.React("💰")
-				return ctx.ReplyQuoted(fmt.Sprintf("%s🏦💥 *O GRANDE GOLPE! ASSALTO AO BANCO CONCLUÍDO!* 💥🏦\n\n"+
-					"@%s desativou as câmeras, explodiu a porta blindada com C4 e limpou o cofre principal!\n\n"+
-					"💸 *Saque milionário:* +%d moedas!\n"+
-					"💰 *Novo saldo da carteira:* %d moedas\n"+
+				return ctx.ReplyQuoted(fmt.Sprintf("%s🏦💥 *O GRANDE GOLPE! BANCO CENTRAL ARROMBADO!* 💥🏦\n\n"+
+					"@%s explodiu a porta blindada e limpou o cofre central + contas dos maiores depositantes!\n\n"+
+					"🏛️ *Cofre Central:* +%d moedas\n"+
+					"💎 *Contas dos Ricaços:* +%d moedas%s\n"+
+					"💸 *SAQUE TOTAL:* *+%d moedas!*\n"+
+					"💰 *Nova carteira:* %d moedas\n"+
 					"⭐ *+%d XP* | ✨ *+%d Aura* 🥷🔥",
-					d20Banner, thiefPhone, stolenAmount, thiefEco.Balance+stolenAmount, xpGain, auraGain))
+					d20Banner, thiefPhone, vaultCut, drainedTotal, victimsBlock, stolenAmount, thiefEco.Balance+stolenAmount, xpGain, auraGain))
 			}
 
 			// FRACASSO: O ALARME TOCOU, SWAT NO LOCAL!
@@ -211,6 +254,9 @@ func RegisterExtraGameCommands(r *Registry) {
 			}
 
 			_, _ = ctx.Storage.AddBalance(payerJID, -fiancaCost)
+			if ctx.IsGroup {
+				_, _ = ctx.Storage.AddToBankVault(ctx.Chat.ToNonAD().String(), fiancaCost)
+			}
 			releaseUserFromPrison(targetJID)
 
 			_ = ctx.React("🔓")

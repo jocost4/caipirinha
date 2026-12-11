@@ -630,18 +630,43 @@ func RegisterEconomyCommands(r *Registry) {
 			if amount <= 0 {
 				return ctx.ReplyQuoted("⚠️ Você não possui moedas na carteira para guardar!")
 			}
+			if userEco.Balance < amount {
+				return ctx.ReplyQuoted(fmt.Sprintf("💸 Saldo insuficiente na carteira! Você tem *%d moedas*.", userEco.Balance))
+			}
 
-			newWallet, newBank, err := ctx.Storage.DepositBank(userJID, amount)
+			// Taxa bancária de 3% (IOF) para o Cofre do Banco Central do grupo
+			tax := 0
+			if amount >= 50 {
+				tax = int(float64(amount) * 0.03)
+				if tax < 1 {
+					tax = 1
+				}
+			}
+			netDeposit := amount - tax
+
+			newWallet, newBank, err := ctx.Storage.DepositBank(userJID, netDeposit)
 			if err != nil {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha no depósito: %v", err))
 			}
+			if tax > 0 {
+				newWallet, _ = ctx.Storage.AddBalance(userJID, -tax)
+				if ctx.IsGroup {
+					_, _ = ctx.Storage.AddToBankVault(ctx.Chat.ToNonAD().String(), tax)
+				}
+			}
 
 			_ = ctx.React("🏦")
-			return ctx.ReplyQuoted(fmt.Sprintf("🏦 *DEPÓSITO NO COFRE REALIZADO!*\n\n" +
-				"Você guardou com sucesso *%d moedas* no banco!\n\n" +
-				"├ 👛 Carteira: *%d moedas*\n" +
-				"└ 🏦 Cofre do Banco: *%d moedas* 🛡️ _(100%% protegido contra roubos)_",
-				amount, newWallet, newBank))
+			taxNote := ""
+			if tax > 0 {
+				taxNote = fmt.Sprintf("🏛️ Taxa bancária (3%% → Banco Central): *-%d moedas*\n", tax)
+			}
+			return ctx.ReplyQuoted(fmt.Sprintf("🏦 *DEPÓSITO REALIZADO!*\n\n"+
+				"Você guardou *%d moedas* líquidas no banco!\n"+
+				"%s\n"+
+				"├ 👛 Carteira: *%d moedas*\n"+
+				"└ 🏦 Cofre Pessoal: *%d moedas*\n"+
+				"_(Contas ≥ 1.000 pagam 2%%/dia de manutenção pro `/cofre`)_",
+				netDeposit, taxNote, newWallet, newBank))
 		},
 	})
 
@@ -684,12 +709,70 @@ func RegisterEconomyCommands(r *Registry) {
 				return ctx.ReplyQuoted(fmt.Sprintf("❌ Falha no saque: %v", err))
 			}
 
+			// Taxa bancária de 3% (IOF) para o Cofre do Banco Central do grupo
+			tax := 0
+			if amount >= 50 {
+				tax = int(float64(amount) * 0.03)
+				if tax < 1 {
+					tax = 1
+				}
+			}
+			netWithdraw := amount - tax
+			if tax > 0 {
+				newWallet, _ = ctx.Storage.AddBalance(userJID, -tax)
+				if ctx.IsGroup {
+					_, _ = ctx.Storage.AddToBankVault(ctx.Chat.ToNonAD().String(), tax)
+				}
+			}
+
 			_ = ctx.React("💸")
-			return ctx.ReplyQuoted(fmt.Sprintf("💸 *SAQUE REALIZADO COM SUCESSO!*\n\n" +
-				"Você retirou *%d moedas* do banco para sua carteira.\n\n" +
-				"├ 👛 Carteira: *%d moedas*\n" +
-				"└ 🏦 Cofre do Banco: *%d moedas*",
-				amount, newWallet, newBank))
+			taxNote := ""
+			if tax > 0 {
+				taxNote = fmt.Sprintf("🏛️ Taxa bancária (3%% → Banco Central): *-%d moedas*\n", tax)
+			}
+			return ctx.ReplyQuoted(fmt.Sprintf("💸 *SAQUE REALIZADO!*\n\n"+
+				"Você sacou *%d moedas* líquidas para sua carteira.\n"+
+				"%s\n"+
+				"├ 👛 Carteira: *%d moedas*\n"+
+				"└ 🏦 Cofre Pessoal: *%d moedas*",
+				netWithdraw, taxNote, newWallet, newBank))
+		},
+	})
+
+	// Cofre do Banco Central & Sistema Tributário do Grupo
+	r.Register(&Command{
+		Name:         "cofre",
+		Aliases:      []string{"bancocentral", "tesouro", "imposto", "impostos"},
+		Description:  "Mostra o Cofre do Banco Central do grupo, regras tributárias e os Top 3 depositantes na mira",
+		Category:     "Economia & RPG",
+		RequireGroup: true,
+		Handler: func(ctx *Context) error {
+			groupJID := ctx.Chat.ToNonAD().String()
+			vault := ctx.Storage.GetBankVault(groupJID)
+			top, _ := ctx.Storage.GetTopBankDepositors(groupJID, 1000, 3)
+
+			var sb strings.Builder
+			sb.WriteString("🏛️ *BANCO CENTRAL DO GRUPO*\n")
+			sb.WriteString("──────────────────\n")
+			sb.WriteString(fmt.Sprintf("💰 *Cofre Acumulado:* *%d moedas*\n\n", vault))
+			sb.WriteString("📊 *SISTEMA TRIBUTÁRIO:*\n")
+			sb.WriteString("• *3%% IOF* em `/depositar` e `/sacar`\n")
+			sb.WriteString("• *2%%/dia* manutenção em contas ≥ 1.000\n")
+			sb.WriteString("• Fianças e C4 também vão pro cofre!\n\n")
+			sb.WriteString("🎯 *TOP 3 DEPOSITANTES NA MIRA:*\n")
+			if len(top) == 0 {
+				sb.WriteString("└ _Nenhuma conta com ≥ 1.000 moedas_\n")
+			} else {
+				medals := []string{"🥇", "🥈", "🥉"}
+				for i, u := range top {
+					phone := strings.Split(ExtractUserJID(u.JID), "@")[0]
+					sb.WriteString(fmt.Sprintf("%s @%s — 🏦 *%d moedas*\n", medals[i], phone, u.BankBalance))
+				}
+			}
+			sb.WriteString("──────────────────\n")
+			sb.WriteString(fmt.Sprintf("💥 `%sassaltarbanco` ou `%squadrilha` rouba o cofre + drena os Top 3!", ctx.Config.Prefix, ctx.Config.Prefix))
+			_ = ctx.React("🏛️")
+			return ctx.ReplyQuoted(sb.String())
 		},
 	})
 
