@@ -425,6 +425,9 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				} else {
 					return ctx.ReplyQuoted(fmt.Sprintf("💸 @%s está mais liso que sabonete molhado! Não tem nem 50 moedas na carteira nem 100 no banco para valer o risco do roubo.", victimPhone))
 				}
+			} else if victimEco.Balance < 150 && victimEco.BankBalance >= 300 {
+				// Anti-isca: deixar 50-149 moedas na carteira não protege mais um cofre cheio no banco
+				isBankHack = true
 			}
 
 			thiefEco, err := ctx.Storage.GetUserEconomy(thiefJID)
@@ -446,6 +449,11 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			// Rola ou consome o D20 de RPG
 			d20Val, d20PreRolled := consumeOrRollD20(thiefJID)
 			d20Banner := formatD20Banner(d20Val, d20PreRolled)
+
+			// 20 NATURAL mira automaticamente no cofre do banco se o banco tiver bem mais que a carteira!
+			if d20Val == 20 && !isBankHack && victimEco.BankBalance >= 300 && victimEco.BankBalance > victimEco.Balance*2 {
+				isBankHack = true
+			}
 
 			// Verifica se o ladrão tem Pé-de-Cabra / Kit Hacker da /loja (+15% chance)
 			usedCrowbar := false
@@ -528,16 +536,27 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 				roll := rand.Intn(100) + 1
 
 				if d20Val == 20 || roll <= chance {
-					pct := 0.04 + (rand.Float64() * 0.06)
-					stealAmount := int(float64(victimEco.BankBalance) * pct)
-					if stealAmount < 40 {
-						stealAmount = 40
-					}
+					var stealAmount int
 					if d20Val == 20 {
-						stealAmount = int(float64(stealAmount) * 1.5)
-					}
-					if stealAmount > 2500 {
-						stealAmount = 2500
+						// 20 Natural no cofre: 18% a 28% do banco (mín. 180, teto 6.000)
+						pct := 0.18 + (rand.Float64() * 0.10)
+						stealAmount = int(float64(victimEco.BankBalance) * pct)
+						if stealAmount < 180 {
+							stealAmount = 180
+						}
+						if stealAmount > 6000 {
+							stealAmount = 6000
+						}
+					} else {
+						// Normal no cofre: 8% a 16% do banco (mín. 80, teto 4.000)
+						pct := 0.08 + (rand.Float64() * 0.08)
+						stealAmount = int(float64(victimEco.BankBalance) * pct)
+						if stealAmount < 80 {
+							stealAmount = 80
+						}
+						if stealAmount > 4000 {
+							stealAmount = 4000
+						}
 					}
 					if stealAmount > victimEco.BankBalance {
 						stealAmount = victimEco.BankBalance
@@ -612,23 +631,32 @@ Você tomou o tiro e não sobreviveu! ⚰️💀
 			// SUCESSO!
 			if d20Val == 20 || roll <= chance {
 				var stealAmount int
-				isJackpot := (rand.Float64() <= 0.004) // 0.4% de chance raríssima de levar todo o patrimônio
+				isJackpot := (rand.Float64() <= 0.005) // 0.5% de chance raríssima de levar toda a carteira
 				if isJackpot {
 					stealAmount = victimEco.Balance
-				} else {
-					// Rouba entre 8% e 22% do saldo da vítima
-					minSteal := int(float64(victimEco.Balance) * 0.08)
-					maxSteal := int(float64(victimEco.Balance) * 0.22)
-					if minSteal < 10 {
-						minSteal = 10
+				} else if d20Val == 20 {
+					// 20 Natural na carteira: 40% a 60% do saldo (mín. 100 moedas)
+					minSteal := int(float64(victimEco.Balance) * 0.40)
+					maxSteal := int(float64(victimEco.Balance) * 0.60)
+					if minSteal < 100 {
+						minSteal = 100
 					}
 					if maxSteal <= minSteal {
 						stealAmount = minSteal
 					} else {
 						stealAmount = minSteal + rand.Intn(maxSteal-minSteal+1)
 					}
-					if d20Val == 20 {
-						stealAmount = int(float64(stealAmount) * 1.5)
+				} else {
+					// Normal na carteira: 18% a 35% do saldo (mín. 35 moedas)
+					minSteal := int(float64(victimEco.Balance) * 0.18)
+					maxSteal := int(float64(victimEco.Balance) * 0.35)
+					if minSteal < 35 {
+						minSteal = 35
+					}
+					if maxSteal <= minSteal {
+						stealAmount = minSteal
+					} else {
+						stealAmount = minSteal + rand.Intn(maxSteal-minSteal+1)
 					}
 				}
 				if stealAmount > victimEco.Balance {
