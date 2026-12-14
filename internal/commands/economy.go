@@ -183,18 +183,25 @@ func RegisterEconomyCommands(r *Registry) {
 			// Aplica Evento de Fim de Semana (2x)
 			rewardCoins, rewardXP, isWeekend := ApplyWeekendBonus(rewardCoins, rewardXP)
 
+			auditNote := ""
+			if ctx.Storage.IsFarmBanned(userJID, "minerar") {
+				rewardCoins = 0
+				rewardXP = 0
+				auditNote = "\n⚖️ *Conta sob auditoria da Receita Federal (uso de bot/automação):* ganhos zerados!"
+			}
+
 			if rewardCoins > 0 {
 				_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
 			}
 			newXP, newLevel, leveledUp, _ := ctx.Storage.AddXP(userJID, rewardXP)
 
 			eventTag := ""
-			if isWeekend {
+			if isWeekend && auditNote == "" {
 				eventTag = "\n🔥 *Evento Fim de Semana (2x Moedas & XP) ativo!*"
 			}
 
-			msg := fmt.Sprintf("⛏️ *MINERAÇÃO CAIPIRINHA* ⛏️\n\n👤 Minerador: @%s\n🛠️ Ferramenta: %s *%s* (Nv.%d • %.2fx%s)\n%s%s\n\n⭐ Ganho: +%d XP",
-				ctx.GetUserPhone(ctx.Sender), pickaxe.Emoji, pickaxe.Name, pickaxe.Level, pickaxe.Multiplier, minerBonusTag, resultMsg, eventTag, rewardXP)
+			msg := fmt.Sprintf("⛏️ *MINERAÇÃO CAIPIRINHA* ⛏️\n\n👤 Minerador: @%s\n🛠️ Ferramenta: %s *%s* (Nv.%d • %.2fx%s)\n%s%s%s\n\n⭐ Ganho: +%d XP",
+				ctx.GetUserPhone(ctx.Sender), pickaxe.Emoji, pickaxe.Name, pickaxe.Level, pickaxe.Multiplier, minerBonusTag, resultMsg, eventTag, auditNote, rewardXP)
 
 			if rewardCoins > 0 {
 				msg += fmt.Sprintf(" | +%d Moedas 💰", rewardCoins)
@@ -773,6 +780,110 @@ func RegisterEconomyCommands(r *Registry) {
 			sb.WriteString(fmt.Sprintf("💥 `%sassaltarbanco` ou `%squadrilha` rouba o cofre + drena os Top 3!", ctx.Config.Prefix, ctx.Config.Prefix))
 			_ = ctx.React("🏛️")
 			return ctx.ReplyQuoted(sb.String())
+		},
+	})
+
+	// Multar / Confiscar saldo de infrator (Exclusivo do Dono — valor vai pro Cofre do Banco Central)
+	r.Register(&Command{
+		Name:         "multar",
+		Aliases:      []string{"multa", "receita", "confiscar"},
+		Description:  "Aplica multa/confisco da Receita Federal a um membro e envia o valor ao Cofre do Banco Central (Dono)",
+		Category:     "Owner",
+		RequireGroup: true,
+		RequireOwner: true,
+		Handler: func(ctx *Context) error {
+			targets := getTargetJIDs(ctx)
+			if len(targets) == 0 || len(ctx.Args) < 2 {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚖️ Uso: `%smultar @usuario <valor|tudo> [motivo]`\nEx.: `%smultar @usuario 5000 Uso de bot/automação`", ctx.Config.Prefix, ctx.Config.Prefix))
+			}
+
+			targetKey := ctx.EcoKey(targets[0])
+			targetPhone := ctx.GetUserPhone(targets[0])
+			groupJID := ctx.Chat.ToNonAD().String()
+
+			all := false
+			amount := 0
+			motivoStart := 2
+			for i, a := range ctx.Args {
+				if strings.HasPrefix(a, "@") || a == targets[0].User {
+					continue
+				}
+				low := strings.ToLower(a)
+				if low == "tudo" || low == "all" {
+					all = true
+					motivoStart = i + 1
+					break
+				}
+				if v, err := strconv.Atoi(a); err == nil && v > 0 {
+					amount = v
+					motivoStart = i + 1
+					break
+				}
+			}
+			if !all && amount <= 0 {
+				return ctx.ReplyQuoted("⚠️ Informe um valor válido ou `tudo` para confiscar!")
+			}
+
+			motivo := "Irregularidade fiscal / uso de automação"
+			if motivoStart < len(ctx.Args) {
+				if m := strings.TrimSpace(strings.Join(ctx.Args[motivoStart:], " ")); m != "" {
+					motivo = m
+				}
+			}
+
+			fromW, fromB, err := ctx.Storage.ConfiscateUserWealth(groupJID, targetKey, amount, all)
+			if err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao aplicar multa: %v", err))
+			}
+			total := fromW + fromB
+			_, _ = ctx.Storage.AddAura(targetKey, -150)
+
+			_ = ctx.React("⚖️")
+			return ctx.ReplyQuoted(fmt.Sprintf("🦁⚖️ *AUTO DE INFRAÇÃO — RECEITA FEDERAL!* ⚖️🦁\n\n"+
+				"👤 *Autuado:* @%s\n"+
+				"📋 *Motivo:* %s\n"+
+				"💸 *Confiscado:* *%d moedas* _(Carteira: -%d | Banco: -%d)_\n"+
+				"💀 *-150 de Aura*\n"+
+				"🏛️ Todo o valor confiscado foi depositado no `/cofre` do Banco Central!",
+				targetPhone, motivo, total, fromW, fromB))
+		},
+	})
+
+	// Bloquear/zerar farm de comandos específicos para um usuário (Exclusivo do Dono)
+	r.Register(&Command{
+		Name:         "bloquearfarm",
+		Aliases:      []string{"banfarm", "zerarfarm"},
+		Description:  "Zera ganhos de comandos específicos (ex.: forca,minerar) para um infrator ou libera com 'off' (Dono)",
+		Category:     "Owner",
+		RequireGroup: true,
+		RequireOwner: true,
+		Handler: func(ctx *Context) error {
+			targets := getTargetJIDs(ctx)
+			if len(targets) == 0 {
+				return ctx.ReplyQuoted(fmt.Sprintf("⚖️ Uso: `%sbloquearfarm @usuario forca,minerar` (ou `off` para liberar)", ctx.Config.Prefix))
+			}
+			targetKey := ctx.EcoKey(targets[0])
+			targetPhone := ctx.GetUserPhone(targets[0])
+
+			cmds := "forca,minerar"
+			for _, a := range ctx.Args {
+				if strings.HasPrefix(a, "@") || a == targets[0].User {
+					continue
+				}
+				cmds = strings.ToLower(strings.TrimSpace(a))
+				break
+			}
+			if cmds == "off" || cmds == "liberar" || cmds == "limpar" || cmds == "none" {
+				_ = ctx.Storage.SetFarmBannedCmds(targetKey, "")
+				_ = ctx.React("✅")
+				return ctx.ReplyQuoted(fmt.Sprintf("✅ Auditoria fiscal removida de @%s — ganhos liberados novamente.", targetPhone))
+			}
+
+			if err := ctx.Storage.SetFarmBannedCmds(targetKey, cmds); err != nil {
+				return ctx.ReplyQuoted(fmt.Sprintf("❌ Erro ao atualizar bloqueio: %v", err))
+			}
+			_ = ctx.React("🚫")
+			return ctx.ReplyQuoted(fmt.Sprintf("🚫⚖️ *AUDITORIA FISCAL ATIVADA!*\n\n@%s agora recebe *0 moedas e 0 XP* em: `%s`.", targetPhone, cmds))
 		},
 	})
 

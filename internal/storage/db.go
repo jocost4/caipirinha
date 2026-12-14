@@ -110,6 +110,7 @@ func (d *DB) initSchema() error {
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN pickaxe_level INTEGER DEFAULT 1;`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN rpg_class TEXT DEFAULT '';`)
 	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN class_changed_at INTEGER DEFAULT 0;`)
+	_, _ = d.sql.Exec(`ALTER TABLE users ADD COLUMN farm_banned_cmds TEXT DEFAULT '';`)
 	_, _ = d.sql.Exec(`CREATE TABLE IF NOT EXISTS marriages (
 		user1_jid TEXT NOT NULL,
 		user2_jid TEXT NOT NULL,
@@ -375,6 +376,7 @@ type UserData struct {
 	PickaxeLevel   int
 	RPGClass       string
 	ClassChangedAt int64
+	FarmBannedCmds string
 }
 
 type MarriageInfo struct {
@@ -388,11 +390,11 @@ func (d *DB) GetUserEconomy(jid string) (*UserData, error) {
 	err := d.sql.QueryRow(`
 		SELECT balance, COALESCE(bank_balance, 0), xp, level, COALESCE(last_daily, ''), COALESCE(last_mine, 0), COALESCE(shield_until, 0),
 		       COALESCE(aura, 0), COALESCE(custom_title, ''), COALESCE(crowbar_uses, 0), COALESCE(habeas_uses, 0), COALESCE(pickaxe_level, 1),
-		       COALESCE(rpg_class, ''), COALESCE(class_changed_at, 0)
+		       COALESCE(rpg_class, ''), COALESCE(class_changed_at, 0), COALESCE(farm_banned_cmds, '')
 		FROM users WHERE jid = ?
-	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine, &u.ShieldUntil, &u.Aura, &u.CustomTitle, &u.CrowbarUses, &u.HabeasUses, &u.PickaxeLevel, &u.RPGClass, &u.ClassChangedAt)
+	`, jid).Scan(&u.Balance, &u.BankBalance, &u.XP, &u.Level, &u.LastDaily, &u.LastMine, &u.ShieldUntil, &u.Aura, &u.CustomTitle, &u.CrowbarUses, &u.HabeasUses, &u.PickaxeLevel, &u.RPGClass, &u.ClassChangedAt, &u.FarmBannedCmds)
 	if err == sql.ErrNoRows {
-		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine, shield_until, aura, custom_title, crowbar_uses, habeas_uses, pickaxe_level, rpg_class, class_changed_at) VALUES (?, 100, 0, 0, 1, '', 0, 0, 0, '', 0, 0, 1, '', 0)`, jid)
+		_, _ = d.sql.Exec(`INSERT INTO users (jid, balance, bank_balance, xp, level, last_daily, last_mine, shield_until, aura, custom_title, crowbar_uses, habeas_uses, pickaxe_level, rpg_class, class_changed_at, farm_banned_cmds) VALUES (?, 100, 0, 0, 1, '', 0, 0, 0, '', 0, 0, 1, '', 0, '')`, jid)
 		return &UserData{JID: jid, Balance: 100, BankBalance: 0, XP: 0, Level: 1, LastMine: 0, PickaxeLevel: 1}, nil
 	}
 	if err != nil {
@@ -402,6 +404,86 @@ func (d *DB) GetUserEconomy(jid string) (*UserData, error) {
 		u.PickaxeLevel = 1
 	}
 	return &u, nil
+}
+
+// SetFarmBannedCmds sets comma-separated commands whose coin/XP rewards are zeroed for this user
+func (d *DB) SetFarmBannedCmds(jid, cmds string) error {
+	if _, err := d.GetUserEconomy(jid); err != nil {
+		return err
+	}
+	_, err := d.sql.Exec(`UPDATE users SET farm_banned_cmds = ? WHERE jid = ?`, strings.ToLower(strings.TrimSpace(cmds)), jid)
+	return err
+}
+
+// IsFarmBanned returns true if cmdName (e.g. "minerar", "forca") is zeroed for this user
+func (d *DB) IsFarmBanned(jid, cmdName string) bool {
+	if d == nil || d.sql == nil || jid == "" {
+		return false
+	}
+	var raw string
+	if err := d.sql.QueryRow(`SELECT COALESCE(farm_banned_cmds, '') FROM users WHERE jid = ?`, jid).Scan(&raw); err != nil || raw == "" {
+		return false
+	}
+	target := strings.ToLower(strings.TrimSpace(cmdName))
+	for _, p := range strings.Split(raw, ",") {
+		p = strings.TrimSpace(strings.ToLower(p))
+		if p == target || p == "all" || p == "tudo" {
+			return true
+		}
+	}
+	return false
+}
+
+// ConfiscateUserWealth fines a user (wallet first, then bank) and deposits the confiscated amount into group_bank_vault
+func (d *DB) ConfiscateUserWealth(groupJID, jid string, amount int, all bool) (int, int, error) {
+	if _, err := d.GetUserEconomy(jid); err != nil {
+		return 0, 0, err
+	}
+	_ = d.GetBankVault(groupJID)
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+
+	var wallet, bank int
+	if err := tx.QueryRow(`SELECT balance, COALESCE(bank_balance, 0) FROM users WHERE jid = ?`, jid).Scan(&wallet, &bank); err != nil {
+		return 0, 0, err
+	}
+	var fromWallet, fromBank int
+	if all {
+		fromWallet = wallet
+		fromBank = bank
+	} else {
+		rem := amount
+		if rem > wallet {
+			fromWallet = wallet
+			rem -= wallet
+		} else {
+			fromWallet = rem
+			rem = 0
+		}
+		if rem > 0 {
+			if rem > bank {
+				fromBank = bank
+			} else {
+				fromBank = rem
+			}
+		}
+	}
+	total := fromWallet + fromBank
+	if total > 0 {
+		if _, err := tx.Exec(`UPDATE users SET balance = balance - ?, bank_balance = COALESCE(bank_balance, 0) - ? WHERE jid = ?`, fromWallet, fromBank, jid); err != nil {
+			return 0, 0, err
+		}
+		if groupJID != "" {
+			_, _ = tx.Exec(`UPDATE group_bank_vault SET balance = balance + ? WHERE group_jid = ?`, total, groupJID)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	return fromWallet, fromBank, nil
 }
 
 // SetRPGClass sets the user's RPG class and records the change timestamp.

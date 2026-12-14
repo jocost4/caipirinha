@@ -306,15 +306,25 @@ func RegisterRPGGameCommands(r *Registry) {
 
 					rewardCoins, rewardXP, isWeekend := ApplyWeekendBonus(80, 45)
 					userJID := ctx.EcoKey(ctx.Sender)
-					_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
-					_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
+					auditNote := ""
+					if ctx.Storage.IsFarmBanned(userJID, "forca") {
+						rewardCoins = 0
+						rewardXP = 0
+						auditNote = "\n⚖️ *Conta sob auditoria da Receita Federal:* ganhos zerados!"
+					}
+					if rewardCoins > 0 {
+						_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
+					}
+					if rewardXP > 0 {
+						_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
+					}
 
 					_ = ctx.React("👑")
 					eventTag := ""
-					if isWeekend {
+					if isWeekend && auditNote == "" {
 						eventTag = " _(🔥 2x Fim de Semana!)_"
 					}
-					return ctx.ReplyQuoted(fmt.Sprintf("🎉 *GENIAL!* @%s acertou a palavra secreta na lata!\nPalavra: *%s*\n\n🎁 Recompensa: +%d Moedas | +%d XP%s", ctx.GetUserPhone(ctx.Sender), sess.Word, rewardCoins, rewardXP, eventTag))
+					return ctx.ReplyQuoted(fmt.Sprintf("🎉 *GENIAL!* @%s acertou a palavra secreta na lata!\nPalavra: *%s*\n\n🎁 Recompensa: +%d Moedas | +%d XP%s%s", ctx.GetUserPhone(ctx.Sender), sess.Word, rewardCoins, rewardXP, eventTag, auditNote))
 				}
 				sess.WrongGuesses++
 			} else {
@@ -351,15 +361,25 @@ func RegisterRPGGameCommands(r *Registry) {
 
 				rewardCoins, rewardXP, isWeekend := ApplyWeekendBonus(70, 40)
 				userJID := ctx.EcoKey(ctx.Sender)
-				_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
-				_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
+				auditNote := ""
+				if ctx.Storage.IsFarmBanned(userJID, "forca") {
+					rewardCoins = 0
+					rewardXP = 0
+					auditNote = "\n⚖️ *Conta sob auditoria da Receita Federal:* ganhos zerados!"
+				}
+				if rewardCoins > 0 {
+					_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
+				}
+				if rewardXP > 0 {
+					_, _, _, _ = ctx.Storage.AddXP(userJID, rewardXP)
+				}
 
 				_ = ctx.React("🏆")
 				eventTag := ""
-				if isWeekend {
+				if isWeekend && auditNote == "" {
 					eventTag = " _(🔥 2x Fim de Semana!)_"
 				}
-				return ctx.ReplyQuoted(fmt.Sprintf("🎉 *VITÓRIA!* Todas as letras foram descobertas!\nPalavra: *%s*\n\n🎁 @%s e o grupo salvaram o enforcado! (+%d Moedas e +%d XP)%s", sess.Word, ctx.GetUserPhone(ctx.Sender), rewardCoins, rewardXP, eventTag))
+				return ctx.ReplyQuoted(fmt.Sprintf("🎉 *VITÓRIA!* Todas as letras foram descobertas!\nPalavra: *%s*\n\n🎁 @%s e o grupo salvaram o enforcado! (+%d Moedas e +%d XP)%s%s", sess.Word, ctx.GetUserPhone(ctx.Sender), rewardCoins, rewardXP, eventTag, auditNote))
 			}
 
 			// Check game over
