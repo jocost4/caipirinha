@@ -13,10 +13,15 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
 	"caipirinha/internal/cobalt"
+
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
+	"google.golang.org/protobuf/proto"
 )
 
 var (
@@ -27,6 +32,158 @@ var (
 func isSpotifyURL(raw string) bool {
 	low := strings.ToLower(raw)
 	return strings.Contains(low, "open.spotify.com/") || strings.Contains(low, "spotify.link/") || strings.Contains(low, "spotify.com/")
+}
+
+func isYouTubeURL(raw string) bool {
+	low := strings.ToLower(raw)
+	return strings.Contains(low, "youtube.com/") ||
+		strings.Contains(low, "youtu.be/") ||
+		strings.Contains(low, "music.youtube.com/")
+}
+
+func isTikTokURL(raw string) bool {
+	low := strings.ToLower(raw)
+	return strings.Contains(low, "tiktok.com/") ||
+		strings.Contains(low, "vm.tiktok.com/") ||
+		strings.Contains(low, "vt.tiktok.com/")
+}
+
+func isYouTubeTarget(queryOrURL string) bool {
+	if !strings.HasPrefix(queryOrURL, "http://") && !strings.HasPrefix(queryOrURL, "https://") {
+		return true // ytsearch1: query
+	}
+	return isYouTubeURL(queryOrURL)
+}
+
+func shouldRetryYTDLPWithoutCookies(lowerOut string) bool {
+	triggers := []string{
+		"sign in to confirm you",
+		"confirm you’re not a bot",
+		"confirm you're not a bot",
+		"http error 429",
+		"http error 403",
+		"too many requests",
+		"rate limit",
+		"use --cookies-from-browser or --cookies",
+		"login_required",
+		"requested format is not available",
+		"no video formats",
+		"no suitable formats",
+		"only images are available",
+		"failed to extract any player response",
+	}
+	for _, t := range triggers {
+		if strings.Contains(lowerOut, t) {
+			return true
+		}
+	}
+	return false
+}
+
+func isCookieAuthFailure(lowerOut string) bool {
+	triggers := []string{
+		"empty media response",
+		"sign in to confirm you",
+		"confirm you’re not a bot",
+		"confirm you're not a bot",
+		"use --cookies-from-browser or --cookies",
+		"login_required",
+		"http error 429",
+	}
+	for _, t := range triggers {
+		if strings.Contains(lowerOut, t) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	cookieAlertMu       sync.Mutex
+	cookieAlertLastSent = make(map[string]time.Time)
+	cookieAlertCooldown = 6 * time.Hour
+)
+
+func collectCookieAlertRecipients(ctx *Context) []string {
+	seen := make(map[string]bool)
+	var recipients []string
+	addPhone := func(raw string) {
+		var digits strings.Builder
+		for _, r := range raw {
+			if r >= '0' && r <= '9' {
+				digits.WriteRune(r)
+			}
+		}
+		d := digits.String()
+		if len(d) < 10 || seen[d] {
+			return
+		}
+		seen[d] = true
+		recipients = append(recipients, d)
+	}
+	if ctx != nil && ctx.Config != nil {
+		for _, o := range ctx.Config.OwnerNumbers {
+			addPhone(o)
+		}
+	}
+	if raw := strings.TrimSpace(os.Getenv("COOKIE_MANAGERS")); raw != "" {
+		for _, m := range strings.Split(raw, ",") {
+			addPhone(m)
+		}
+	}
+	return recipients
+}
+
+// notifyExpiredCookie sends a rate-limited (1x per 6h per platform) DM alert to owners and
+// delegated cookie managers when a platform actually rejects cookies/session.
+func notifyExpiredCookie(ctx *Context, platform, detail string) {
+	if ctx == nil || ctx.Client == nil {
+		return
+	}
+	key := strings.ToLower(strings.TrimSpace(platform))
+	if key == "" {
+		key = "youtube"
+	}
+
+	cookieAlertMu.Lock()
+	if last, ok := cookieAlertLastSent[key]; ok && time.Since(last) < cookieAlertCooldown {
+		cookieAlertMu.Unlock()
+		return
+	}
+	cookieAlertLastSent[key] = time.Now()
+	cookieAlertMu.Unlock()
+
+	recipients := collectCookieAlertRecipients(ctx)
+	if len(recipients) == 0 {
+		return
+	}
+
+	prefix := "."
+	if ctx.Config != nil && ctx.Config.Prefix != "" {
+		prefix = ctx.Config.Prefix
+	}
+	msg := fmt.Sprintf(
+		"🍪⚠️ *ALERTA DE COOKIES (%s)*\n\n"+
+			"O download falhou por sessão expirada ou bloqueio anti-bot mesmo após o fallback automático.\n"+
+			"📌 *Motivo:* %s\n\n"+
+			"👉 Atualize enviando `%scookies` respondendo ao novo arquivo `cookies.txt`.\n"+
+			"_(Próximo alerta desta plataforma em no mínimo 6h)_",
+		platform, detail, prefix,
+	)
+
+	go func() {
+		for _, phone := range recipients {
+			sendCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			jid := types.NewJID(phone, types.DefaultUserServer)
+			_, err := ctx.Client.SendMessage(sendCtx, jid, &waE2E.Message{
+				Conversation: proto.String(msg),
+			})
+			cancel()
+			if err != nil {
+				fmt.Printf("[COOKIE_ALERT_ERR] phone=%s err=%v\n", phone, err)
+			}
+		}
+	}()
 }
 
 func parseSpotifyOGMetadata(htmlBody string) (title, artist string) {
@@ -160,18 +317,19 @@ func cleanupTempGlob(pattern string) {
 	}
 }
 
-func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
+func downloadAudioYTDLP(ctx *Context, queryOrURL string) ([]byte, string, error) {
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	outTemplate := filepath.Join(tmpDir, fmt.Sprintf("caipi_audio_%s.%%(ext)s", randSuffix))
-	defer cleanupTempGlob(filepath.Join(tmpDir, fmt.Sprintf("caipi_audio_%s.*", randSuffix)))
+	tmpGlob := filepath.Join(tmpDir, fmt.Sprintf("caipi_audio_%s.*", randSuffix))
+	defer cleanupTempGlob(tmpGlob)
 
 	searchArg := queryOrURL
 	if !strings.HasPrefix(queryOrURL, "http://") && !strings.HasPrefix(queryOrURL, "https://") {
 		searchArg = fmt.Sprintf("ytsearch1:%s", queryOrURL)
 	}
 
-	args := []string{
+	baseArgs := []string{
 		"--extract-audio",
 		"--audio-format", "mp3",
 		"--audio-quality", "5",
@@ -179,20 +337,47 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 		"--match-filter", "duration <=? 900",
 		"--no-playlist",
 	}
-	cArgs, cleanupCookies := prepareTempCookiesArg()
-	defer cleanupCookies()
-	if len(cArgs) > 0 {
-		args = append(args, cArgs...)
+
+	runAttempt := func(useCookies bool, extraArgs ...string) (string, error) {
+		args := append([]string{}, baseArgs...)
+		if useCookies {
+			cArgs, cleanupCookies := prepareTempCookiesArg()
+			defer cleanupCookies()
+			if len(cArgs) > 0 {
+				args = append(args, cArgs...)
+			}
+		}
+		if len(extraArgs) > 0 {
+			args = append(args, extraArgs...)
+		}
+		args = append(args, "-o", outTemplate, searchArg)
+
+		ctxDL, cancelDL := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancelDL()
+		cmd := exec.CommandContext(ctxDL, "yt-dlp", args...)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
 	}
-	args = append(args, "-o", outTemplate, searchArg)
 
-	ctxDL, cancelDL := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancelDL()
-	cmd := exec.CommandContext(ctxDL, "yt-dlp", args...)
-
-	out, err := cmd.CombinedOutput()
-	outStr := string(out)
+	outStr, err := runAttempt(true)
 	lowerOut := strings.ToLower(outStr)
+
+	// Smart fallback: for YouTube targets, if cookies triggered bot-check / 403 / format error,
+	// retry without cookies using alternative player clients (powered by local PO Token server).
+	if err != nil && isYouTubeTarget(queryOrURL) && shouldRetryYTDLPWithoutCookies(lowerOut) {
+		fmt.Printf("[YTDLP_AUDIO_FALLBACK] retrying without cookies (android_vr,tv_downgraded,web_safari) for %s\n", queryOrURL)
+		cleanupTempGlob(tmpGlob)
+		fbOut, fbErr := runAttempt(false, "--extractor-args", "youtube:player_client=android_vr,tv_downgraded,web_safari")
+		if fbErr == nil {
+			outStr = fbOut
+			lowerOut = strings.ToLower(fbOut)
+			err = nil
+		} else {
+			outStr = fbOut
+			lowerOut = strings.ToLower(fbOut)
+			err = fbErr
+		}
+	}
 
 	if err != nil {
 		if strings.Contains(lowerOut, "does not pass filter") ||
@@ -209,19 +394,25 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 			strings.Contains(lowerOut, "confirm your age") ||
 			strings.Contains(lowerOut, "inappropriate for some users") ||
 			strings.Contains(lowerOut, "login_required") {
+			if strings.Contains(lowerOut, "login_required") {
+				notifyExpiredCookie(ctx, strings.TrimPrefix(detectPlatformName(queryOrURL), "O "), "login_required")
+			}
 			return nil, "", fmt.Errorf("⚠️ Este vídeo requer login ou verificação de idade (18+) no YouTube e não pode ser baixado publicamente.")
 		}
 
 		if strings.Contains(lowerOut, "empty media response") {
+			notifyExpiredCookie(ctx, strings.TrimPrefix(detectPlatformName(queryOrURL), "O "), "empty media response (sessão expirada)")
 			return nil, "", fmt.Errorf("⚠️ O %s exige conta conectada para liberar este vídeo/Reel. Os cookies atuais no bot estão sem a sessão ativa (falta o cookie 'sessionid' do Instagram).", detectPlatformName(queryOrURL))
 		}
 
 		if strings.Contains(lowerOut, "sign in to confirm you") ||
 			strings.Contains(lowerOut, "confirm you’re not a bot") ||
+			strings.Contains(lowerOut, "confirm you're not a bot") ||
 			strings.Contains(lowerOut, "http error 429") ||
 			strings.Contains(lowerOut, "too many requests") ||
 			strings.Contains(lowerOut, "rate limit") ||
 			strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
+			notifyExpiredCookie(ctx, strings.TrimPrefix(detectPlatformName(queryOrURL), "O "), "bloqueio anti-bot / HTTP 429")
 			return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot ou limite de requisições na VPS (HTTP 429). É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
 		}
 
@@ -264,38 +455,64 @@ func downloadAudioYTDLP(queryOrURL string) ([]byte, string, error) {
 	return data, "audio/mpeg", nil
 }
 
-func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
+func downloadVideoYTDLP(ctx *Context, queryOrURL string) ([]byte, string, error) {
 	tmpDir := os.TempDir()
 	randSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	outTemplate := filepath.Join(tmpDir, fmt.Sprintf("caipi_video_%s.%%(ext)s", randSuffix))
-	defer cleanupTempGlob(filepath.Join(tmpDir, fmt.Sprintf("caipi_video_%s.*", randSuffix)))
+	tmpGlob := filepath.Join(tmpDir, fmt.Sprintf("caipi_video_%s.*", randSuffix))
+	defer cleanupTempGlob(tmpGlob)
 
 	searchArg := queryOrURL
 	if !strings.HasPrefix(queryOrURL, "http://") && !strings.HasPrefix(queryOrURL, "https://") {
 		searchArg = fmt.Sprintf("ytsearch1:%s", queryOrURL)
 	}
 
-	args := []string{
+	baseArgs := []string{
 		"-f", "bestvideo[height<=720][vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/best[vcodec^=avc1][ext=mp4]/best[ext=mp4]/best",
 		"--merge-output-format", "mp4",
 		"--max-filesize", "25M",
 		"--match-filter", "duration <=? 900",
 		"--no-playlist",
 	}
-	cArgs, cleanupCookies := prepareTempCookiesArg()
-	defer cleanupCookies()
-	if len(cArgs) > 0 {
-		args = append(args, cArgs...)
+
+	runAttempt := func(useCookies bool, extraArgs ...string) (string, error) {
+		args := append([]string{}, baseArgs...)
+		if useCookies {
+			cArgs, cleanupCookies := prepareTempCookiesArg()
+			defer cleanupCookies()
+			if len(cArgs) > 0 {
+				args = append(args, cArgs...)
+			}
+		}
+		if len(extraArgs) > 0 {
+			args = append(args, extraArgs...)
+		}
+		args = append(args, "-o", outTemplate, searchArg)
+
+		ctxDL, cancelDL := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancelDL()
+		cmd := exec.CommandContext(ctxDL, "yt-dlp", args...)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
 	}
-	args = append(args, "-o", outTemplate, searchArg)
 
-	ctxDL, cancelDL := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancelDL()
-	cmd := exec.CommandContext(ctxDL, "yt-dlp", args...)
-
-	out, err := cmd.CombinedOutput()
-	outStr := string(out)
+	outStr, err := runAttempt(true)
 	lowerOut := strings.ToLower(outStr)
+
+	if err != nil && isYouTubeTarget(queryOrURL) && shouldRetryYTDLPWithoutCookies(lowerOut) {
+		fmt.Printf("[YTDLP_VIDEO_FALLBACK] retrying without cookies (android_vr,tv_downgraded,web_safari) for %s\n", queryOrURL)
+		cleanupTempGlob(tmpGlob)
+		fbOut, fbErr := runAttempt(false, "--extractor-args", "youtube:player_client=android_vr,tv_downgraded,web_safari")
+		if fbErr == nil {
+			outStr = fbOut
+			lowerOut = strings.ToLower(fbOut)
+			err = nil
+		} else {
+			outStr = fbOut
+			lowerOut = strings.ToLower(fbOut)
+			err = fbErr
+		}
+	}
 
 	if err != nil {
 		if strings.Contains(lowerOut, "does not pass filter") ||
@@ -312,19 +529,25 @@ func downloadVideoYTDLP(queryOrURL string) ([]byte, string, error) {
 			strings.Contains(lowerOut, "confirm your age") ||
 			strings.Contains(lowerOut, "inappropriate for some users") ||
 			strings.Contains(lowerOut, "login_required") {
+			if strings.Contains(lowerOut, "login_required") {
+				notifyExpiredCookie(ctx, strings.TrimPrefix(detectPlatformName(queryOrURL), "O "), "login_required")
+			}
 			return nil, "", fmt.Errorf("⚠️ Este vídeo requer login ou verificação de idade (18+) no YouTube e não pode ser baixado publicamente.")
 		}
 
 		if strings.Contains(lowerOut, "empty media response") {
+			notifyExpiredCookie(ctx, strings.TrimPrefix(detectPlatformName(queryOrURL), "O "), "empty media response (sessão expirada)")
 			return nil, "", fmt.Errorf("⚠️ O %s exige conta conectada para liberar este vídeo/Reel. Os cookies atuais no bot estão sem a sessão ativa (falta o cookie 'sessionid' do Instagram).", detectPlatformName(queryOrURL))
 		}
 
 		if strings.Contains(lowerOut, "sign in to confirm you") ||
 			strings.Contains(lowerOut, "confirm you’re not a bot") ||
+			strings.Contains(lowerOut, "confirm you're not a bot") ||
 			strings.Contains(lowerOut, "http error 429") ||
 			strings.Contains(lowerOut, "too many requests") ||
 			strings.Contains(lowerOut, "rate limit") ||
 			strings.Contains(lowerOut, "use --cookies-from-browser or --cookies") {
+			notifyExpiredCookie(ctx, strings.TrimPrefix(detectPlatformName(queryOrURL), "O "), "bloqueio anti-bot / HTTP 429")
 			return nil, "", fmt.Errorf("⚠️ %s bloqueou temporariamente o download por proteção anti-bot ou limite de requisições na VPS (HTTP 429). É necessário atualizar os cookies de autenticação no servidor.", detectPlatformName(queryOrURL))
 		}
 
@@ -736,6 +959,84 @@ func ensureWhatsAppCompatibleMP4(videoBytes []byte) []byte {
 	return videoBytes
 }
 
+// downloadTikTokTikWM fetches a watermark-free TikTok MP4 via the public TikWM API as a fast-path.
+func downloadTikTokTikWM(targetURL string) ([]byte, string, error) {
+	apiURL := "https://www.tikwm.com/api/?url=" + url.QueryEscape(targetURL)
+	client := &http.Client{Timeout: 15 * time.Second}
+	req, err := http.NewRequest("GET", apiURL, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("tikwm retornou status %d", resp.StatusCode)
+	}
+
+	var parsed struct {
+		Code int `json:"code"`
+		Data struct {
+			Play   string `json:"play"`
+			HDPlay string `json:"hdplay"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return nil, "", err
+	}
+	if parsed.Code != 0 {
+		return nil, "", fmt.Errorf("tikwm code=%d", parsed.Code)
+	}
+
+	videoURL := strings.TrimSpace(parsed.Data.Play)
+	if videoURL == "" {
+		videoURL = strings.TrimSpace(parsed.Data.HDPlay)
+	}
+	if videoURL == "" {
+		return nil, "", fmt.Errorf("tikwm não retornou URL de vídeo")
+	}
+	if strings.HasPrefix(videoURL, "/") {
+		videoURL = "https://www.tikwm.com" + videoURL
+	}
+
+	mReq, err := http.NewRequest("GET", videoURL, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	mReq.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+	mResp, err := client.Do(mReq)
+	if err != nil {
+		return nil, "", err
+	}
+	defer mResp.Body.Close()
+
+	if mResp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("tikwm mídia retornou status %d", mResp.StatusCode)
+	}
+	ct := strings.ToLower(mResp.Header.Get("Content-Type"))
+	if strings.Contains(ct, "text/html") || strings.Contains(ct, "application/json") {
+		return nil, "", fmt.Errorf("tikwm retornou conteúdo inválido (%s)", ct)
+	}
+
+	buf, err := io.ReadAll(io.LimitReader(mResp.Body, cobalt.MaxWhatsAppMediaBytes+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if len(buf) == 0 {
+		return nil, "", fmt.Errorf("tikwm retornou arquivo vazio")
+	}
+	if len(buf) > cobalt.MaxWhatsAppMediaBytes {
+		return nil, "", fmt.Errorf("⚠️ O vídeo do TikTok excede o tamanho máximo de 25MB.")
+	}
+	return buf, "video/mp4", nil
+}
+
 func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, error) {
 	queryOrURL = normalizeMediaURL(queryOrURL)
 	targetURL := cobalt.CleanMediaURL(queryOrURL)
@@ -755,7 +1056,8 @@ func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, err
 		}
 	}
 
-	if strings.HasPrefix(targetURL, "http://") || strings.HasPrefix(targetURL, "https://") {
+	// Skip public Cobalt instances for YouTube (they consistently fail with youtube.login and waste ~2-3s)
+	if (strings.HasPrefix(targetURL, "http://") || strings.HasPrefix(targetURL, "https://")) && !isYouTubeURL(targetURL) {
 		if ctx != nil && ctx.Storage != nil {
 			cClient := cobalt.NewClient(ctx.Storage)
 			ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
@@ -766,7 +1068,7 @@ func downloadAudioAdaptive(ctx *Context, queryOrURL string) ([]byte, string, err
 			}
 		}
 	}
-	return downloadAudioYTDLP(targetURL)
+	return downloadAudioYTDLP(ctx, targetURL)
 }
 
 func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, bool, error) {
@@ -794,6 +1096,8 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 		lower := strings.ToLower(targetURL)
 		isTwitter := strings.Contains(lower, "twitter.com") || strings.Contains(lower, "x.com")
 		isInstagram := strings.Contains(lower, "instagram.com") || strings.Contains(lower, "instagr.am")
+		isTikTok := isTikTokURL(targetURL)
+		isYouTube := isYouTubeURL(targetURL)
 
 		// 1. Para Twitter / X: FixTweet tem prioridade absoluta por ser instantâneo (<1s),
 		// não sofrer re-encode/upscale pesado e preservar os metadados de GIF vs Vídeo
@@ -803,7 +1107,7 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 			}
 			// Se FixTweet falhou para Twitter, tenta yt-dlp diretamente antes do Cobalt pool
 			triedYTDLP = true
-			if yData, yMime, yErr := downloadVideoYTDLP(targetURL); yErr == nil && len(yData) > 0 {
+			if yData, yMime, yErr := downloadVideoYTDLP(ctx, targetURL); yErr == nil && len(yData) > 0 {
 				if yMime == "image/gif" {
 					if mp4, convErr := convertGIFToMP4(yData); convErr == nil && len(mp4) > 0 {
 						return mp4, "video/mp4", true, nil
@@ -814,8 +1118,16 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 			}
 		}
 
-		// 2. Try Cobalt Pool
-		if ctx != nil && ctx.Storage != nil {
+		// 1b. Para TikTok: fast-path via TikWM (sem marca d'água, instantâneo) antes do Cobalt/yt-dlp
+		if isTikTok {
+			if ttData, ttMime, ttErr := downloadTikTokTikWM(targetURL); ttErr == nil && len(ttData) > 0 {
+				ttData = ensureWhatsAppCompatibleMP4(ttData)
+				return ttData, ttMime, false, nil
+			}
+		}
+
+		// 2. Try Cobalt Pool (skip YouTube, where public Cobalt returns youtube.login)
+		if !isYouTube && ctx != nil && ctx.Storage != nil {
 			cClient := cobalt.NewClient(ctx.Storage)
 			ctxTimeout, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 			data, mime, err := cClient.DownloadMedia(ctxTimeout, targetURL, false)
@@ -846,7 +1158,7 @@ func downloadVideoAdaptive(ctx *Context, queryOrURL string) ([]byte, string, boo
 	if triedYTDLP {
 		return nil, "", false, fmt.Errorf("⚠️ Não foi possível baixar a mídia deste link do Twitter/X.")
 	}
-	data, mime, err := downloadVideoYTDLP(targetURL)
+	data, mime, err := downloadVideoYTDLP(ctx, targetURL)
 	if err != nil {
 		if !triedIG && (strings.Contains(strings.ToLower(targetURL), "instagram.com") || strings.Contains(strings.ToLower(targetURL), "instagr.am")) {
 			if igData, igMime, igIsGif, igErr := downloadInstagramMedia(targetURL); igErr == nil && len(igData) > 0 {
