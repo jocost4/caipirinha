@@ -169,16 +169,34 @@ func RegisterRPGGameCommands(r *Registry) {
 
 					rewardCoins, rewardXP, isWeekend := ApplyWeekendBonus(60, 35)
 					userJID := ctx.EcoKey(ctx.Sender)
-					_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
-					_, newLevel, leveledUp, _ := ctx.Storage.AddXP(userJID, rewardXP)
+					extraNote := ""
+					if ctx.Storage.IsFarmBanned(userJID, "anagrama") {
+						rewardCoins = 0
+						rewardXP = 0
+						extraNote = "\n⚖️ *Conta sob auditoria da Receita Federal:* ganhos zerados!"
+					} else if okDay, _, capDay := ConsumeDailyWordReward(userJID); !okDay {
+						rewardCoins = 0
+						rewardXP = 10
+						extraNote = fmt.Sprintf("\n📊 *Limite diário (%d/%d) de jogos de palavras atingido* (+10 XP simbólico).", capDay, capDay)
+					} else if held, blitzMsg := CheckAntiFarmBlitz(ctx, userJID, ctx.GetUserPhone(ctx.Sender), "anagrama", rewardCoins, rewardXP); held {
+						return ctx.ReplyQuoted(blitzMsg)
+					}
+					if rewardCoins > 0 {
+						_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
+					}
+					var newLevel int
+					var leveledUp bool
+					if rewardXP > 0 {
+						_, newLevel, leveledUp, _ = ctx.Storage.AddXP(userJID, rewardXP)
+					}
 
 					_ = ctx.React("🎉")
 					eventTag := ""
-					if isWeekend {
+					if isWeekend && extraNote == "" {
 						eventTag = "\n🔥 *Evento Fim de Semana (2x) ativo!*"
 					}
-					msg := fmt.Sprintf("🎊 *PARABÉNS @%s!* 🎊\n\nVocê decifrou o anagrama!\n🔤 Palavra: *%s*\n\n🎁 Recompensas: +%d Moedas 💰 | +%d XP ⭐%s",
-						ctx.GetUserPhone(ctx.Sender), sess.Original, rewardCoins, rewardXP, eventTag)
+					msg := fmt.Sprintf("🎊 *PARABÉNS @%s!* 🎊\n\nVocê decifrou o anagrama!\n🔤 Palavra: *%s*\n\n🎁 Recompensas: +%d Moedas 💰 | +%d XP ⭐%s%s",
+						ctx.GetUserPhone(ctx.Sender), sess.Original, rewardCoins, rewardXP, eventTag, extraNote)
 					if leveledUp {
 						msg += fmt.Sprintf("\n🎖️ *SUBIU DE NÍVEL!* Você agora é Nível *%d* (%s)!", newLevel, GetMilitaryRank(newLevel))
 					}
@@ -311,6 +329,12 @@ func RegisterRPGGameCommands(r *Registry) {
 						rewardCoins = 0
 						rewardXP = 0
 						auditNote = "\n⚖️ *Conta sob auditoria da Receita Federal:* ganhos zerados!"
+					} else if okDay, _, capDay := ConsumeDailyWordReward(userJID); !okDay {
+						rewardCoins = 0
+						rewardXP = 10
+						auditNote = fmt.Sprintf("\n📊 *Limite diário (%d/%d) de jogos de palavras atingido* (+10 XP simbólico).", capDay, capDay)
+					} else if held, blitzMsg := CheckAntiFarmBlitz(ctx, userJID, ctx.GetUserPhone(ctx.Sender), "forca", rewardCoins, rewardXP); held {
+						return ctx.ReplyQuoted(blitzMsg)
 					}
 					if rewardCoins > 0 {
 						_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)
@@ -366,6 +390,12 @@ func RegisterRPGGameCommands(r *Registry) {
 					rewardCoins = 0
 					rewardXP = 0
 					auditNote = "\n⚖️ *Conta sob auditoria da Receita Federal:* ganhos zerados!"
+				} else if okDay, _, capDay := ConsumeDailyWordReward(userJID); !okDay {
+					rewardCoins = 0
+					rewardXP = 10
+					auditNote = fmt.Sprintf("\n📊 *Limite diário (%d/%d) de jogos de palavras atingido* (+10 XP simbólico).", capDay, capDay)
+				} else if held, blitzMsg := CheckAntiFarmBlitz(ctx, userJID, ctx.GetUserPhone(ctx.Sender), "forca", rewardCoins, rewardXP); held {
+					return ctx.ReplyQuoted(blitzMsg)
 				}
 				if rewardCoins > 0 {
 					_, _ = ctx.Storage.AddBalance(userJID, rewardCoins)

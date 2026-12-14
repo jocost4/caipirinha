@@ -81,6 +81,7 @@ func main() {
 	commands.RegisterEventsAndPickaxeCommands(registry)
 	commands.RegisterRPGExpansionCommands(registry)
 	commands.RegisterRaceSeasonChangelogCommands(registry)
+	commands.RegisterAntiFarmCommands(registry)
 	commands.StartSeasonRolloverLoop(db)
 	commands.StartBankTaxLoop(db)
 	log.Printf("[INFO] %d comandos registrados com sucesso.", len(registry.All()))

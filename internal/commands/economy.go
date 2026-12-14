@@ -188,6 +188,10 @@ func RegisterEconomyCommands(r *Registry) {
 				rewardCoins = 0
 				rewardXP = 0
 				auditNote = "\n⚖️ *Conta sob auditoria da Receita Federal (uso de bot/automação):* ganhos zerados!"
+			} else if rewardCoins > 0 || rewardXP > 0 {
+				if held, blitzMsg := CheckAntiFarmBlitz(ctx, userJID, ctx.GetUserPhone(ctx.Sender), "minerar", rewardCoins, rewardXP); held {
+					return ctx.ReplyQuoted(blitzMsg)
+				}
 			}
 
 			if rewardCoins > 0 {

@@ -347,6 +347,10 @@ func (h *Handler) handleMessage(evt *events.Message) {
 	}
 
 	if matchedPrefix == "" {
+		if isGroup {
+			tmpCtx := &commands.Context{Client: h.client, Storage: h.storage, Chat: chat, IsGroup: true}
+			commands.RecordNormalChatActivity(tmpCtx.EcoKey(sender))
+		}
 		hasMedia := evt.Message != nil && (evt.Message.ImageMessage != nil || evt.Message.VideoMessage != nil || evt.Message.StickerMessage != nil || evt.Message.AudioMessage != nil || evt.Message.AudioStickerMessage != nil)
 		mediaType := ""
 		if evt.Message != nil {
