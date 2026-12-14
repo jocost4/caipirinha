@@ -16,9 +16,45 @@ func RegisterCookiesCommand(r *Registry) {
 		Aliases:      []string{"cookie", "setcookies"},
 		Description:  "Gerencia e atualiza os cookies de autenticação do yt-dlp (YouTube, Instagram, X/Twitter)",
 		Category:     "owner",
-		RequireOwner: true,
+		RequireOwner: false,
 		Handler:      handleCookiesCommand,
 	})
+}
+
+func isAuthorizedCookieManager(ctx *Context) bool {
+	if ctx.IsOwner {
+		return true
+	}
+	raw := strings.TrimSpace(os.Getenv("COOKIE_MANAGERS"))
+	if raw == "" {
+		return false
+	}
+	candidates := []string{
+		ctx.Sender.ToNonAD().User,
+		ctx.GetUserPhone(ctx.Sender),
+	}
+	if ctx.Event != nil && !ctx.Event.Info.SenderAlt.IsEmpty() {
+		candidates = append(candidates, ctx.Event.Info.SenderAlt.ToNonAD().User)
+	}
+	for _, entry := range strings.Split(raw, ",") {
+		allowed := strings.TrimPrefix(strings.TrimSpace(entry), "+")
+		if allowed == "" {
+			continue
+		}
+		for _, cand := range candidates {
+			c := strings.TrimPrefix(strings.TrimSpace(cand), "+")
+			if c == "" {
+				continue
+			}
+			if c == allowed || strings.Contains(c, allowed) || strings.Contains(allowed, c) {
+				return true
+			}
+			if len(allowed) >= 8 && len(c) >= 8 && allowed[len(allowed)-8:] == c[len(c)-8:] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func getCookiesFilePath() string {
@@ -35,6 +71,9 @@ func getCookiesFilePath() string {
 }
 
 func handleCookiesCommand(ctx *Context) error {
+	if !isAuthorizedCookieManager(ctx) {
+		return ctx.ReplyQuoted("⛔ Comando restrito ao proprietário ou gerentes de cookies autorizados.")
+	}
 	cookiePath := getCookiesFilePath()
 
 	forceReplace := false
