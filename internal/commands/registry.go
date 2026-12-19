@@ -672,23 +672,32 @@ func (c *Context) SendAudioSticker(stickerData []byte, audioData []byte, seconds
 	}
 
 	now := time.Now().Unix()
+	nowMs := time.Now().UnixMilli()
 	stickerMsg := &waE2E.StickerMessage{
 		URL:               proto.String(respSticker.URL),
 		DirectPath:        proto.String(respSticker.DirectPath),
 		MediaKey:          respSticker.MediaKey,
 		Mimetype:          proto.String("image/webp"),
+		Height:            proto.Uint32(512),
+		Width:             proto.Uint32(512),
 		FileEncSHA256:     respSticker.FileEncSHA256,
 		FileSHA256:        respSticker.FileSHA256,
 		FileLength:        proto.Uint64(respSticker.FileLength),
 		MediaKeyTimestamp: proto.Int64(now),
 		IsAnimated:        proto.Bool(animated),
+		StickerSentTS:     proto.Int64(nowMs),
+		IsAvatar:          proto.Bool(false),
+		IsAiSticker:       proto.Bool(false),
+		IsLottie:          proto.Bool(false),
 	}
 
+	hasAudio := false
 	if len(audioData) > 0 {
 		respAudio, err := c.Client.Upload(context.Background(), audioData, whatsmeow.MediaAudio)
 		if err != nil {
 			fmt.Printf("[SEND_AUDIO_STICKER] Upload MediaAudio failed: %v\n", err)
 		} else {
+			hasAudio = true
 			stickerMsg.Audio = &waE2E.StickerMessage_AudioMessage{
 				AudioMessage: &waE2E.AudioMessage{
 					URL:               proto.String(respAudio.URL),
@@ -706,12 +715,26 @@ func (c *Context) SendAudioSticker(stickerData []byte, audioData []byte, seconds
 		}
 	}
 
-	msg := &waE2E.Message{
-		StickerMessage: stickerMsg,
+	var msg *waE2E.Message
+	if hasAudio {
+		// Wrap in official FutureProofMessage tag 134 (AudioStickerMessage) so iOS and Desktop
+		// preserve the embedded audio track when users save the sticker to favorites and resend it.
+		msg = &waE2E.Message{
+			AudioStickerMessage: &waE2E.FutureProofMessage{
+				Message: &waE2E.Message{
+					StickerMessage: stickerMsg,
+				},
+			},
+		}
+	} else {
+		msg = &waE2E.Message{
+			StickerMessage: stickerMsg,
+		}
 	}
+
 	sendResp, err := c.Client.SendMessage(context.Background(), c.Chat, msg)
 	if err == nil && sendResp.ID != "" {
-		CacheMedia(sendResp.ID, msg.StickerMessage)
+		CacheMedia(sendResp.ID, stickerMsg)
 	}
 	return err
 }
