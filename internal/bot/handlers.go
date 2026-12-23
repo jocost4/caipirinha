@@ -331,6 +331,24 @@ func (h *Handler) handleMessage(evt *events.Message) {
 		}
 	}
 
+	// 3b. Anti-Farm Blitz sticker verification (any sticker sent in group counts for step 1)
+	if !evt.Info.IsFromMe && isGroup && evt.Message != nil {
+		unwrapped := commands.UnwrapMessage(evt.Message)
+		if unwrapped != nil && unwrapped.GetStickerMessage() != nil {
+			stkCtx := &commands.Context{
+				Client:  h.client,
+				Event:   evt,
+				Storage: h.storage,
+				Config:  h.cfg,
+				Sender:  sender,
+				Chat:    chat,
+				IsGroup: true,
+				Prefix:  effectivePrefix,
+			}
+			commands.HandleBlitzSticker(stkCtx)
+		}
+	}
+
 	if rawText == "" {
 		return
 	}
